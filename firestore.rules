@@ -1,0 +1,193 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidObservation(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.localName is string && data.localName.size() > 0 && data.localName.size() <= 200 &&
+             data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 1000000 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() <= 150 &&
+             (!('speciesId' in data) || (data.speciesId is string && data.speciesId.size() <= 128)) &&
+             (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 200)) &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 200)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 150)) &&
+             (!('userPhoto' in data) || (data.userPhoto is string && data.userPhoto.size() <= 500)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidChatMessage(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.text is string && data.text.size() > 0 && data.text.size() <= 5000 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() <= 150 &&
+             (!('localName' in data) || (data.localName is string && data.localName.size() <= 200)) &&
+             (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 200)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000000)) &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 200)) &&
+             (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
+             (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 300)) &&
+             (!('replyToUser' in data) || (data.replyToUser is string && data.replyToUser.size() <= 150)) &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 150)) &&
+             (!('userPhoto' in data) || (data.userPhoto is string && data.userPhoto.size() <= 500)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    // Community Field Observations & Uploaded Species Photos
+    match /observations/{observationId} {
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(observationId) &&
+                       incoming().id == observationId &&
+                       incoming().userId == request.auth.uid &&
+                       isValidObservation(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(observationId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().id == existing().id &&
+                       isValidObservation(incoming());
+
+      allow delete: if isSignedIn() &&
+                       isValidId(observationId) &&
+                       existing().userId == request.auth.uid;
+    }
+
+    // Community Social Chat, Discussions & Questions
+    match /community_chats/{messageId} {
+      // Readable by all users
+      allow read: if true;
+
+      // Created by authenticated users (Compulsory Login)
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().id == messageId &&
+                       incoming().userId == request.auth.uid &&
+                       isValidChatMessage(incoming());
+
+      // Contributor can update their own message
+      allow update: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().id == existing().id &&
+                       isValidChatMessage(incoming());
+
+      // Contributor can delete their own message on request
+      allow delete: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       existing().userId == request.auth.uid;
+    }
+
+    // Community User-Detected Species (Accessible to all users of the app)
+    match /community_species/{speciesId} {
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(speciesId) &&
+                       incoming().id == speciesId &&
+                       incoming().addedByUserId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(speciesId) &&
+                       existing().addedByUserId == request.auth.uid &&
+                       incoming().addedByUserId == request.auth.uid;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(speciesId) &&
+                       existing().addedByUserId == request.auth.uid;
+    }
+
+    // Species Image Reports investigated & rectified by AI Botanical Inspector
+    match /image_reports/{reportId} {
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().id == reportId &&
+                       incoming().reportedByUserId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       existing().reportedByUserId == request.auth.uid &&
+                       incoming().reportedByUserId == request.auth.uid;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       existing().reportedByUserId == request.auth.uid;
+    }
+
+    function isValidSpeciesRectification(data) {
+      return data.keys().hasAll([
+               'id', 'speciesId', 'speciesName', 'field', 'action',
+               'oldValue', 'newValue', 'sourceOrReason', 'confidence',
+               'submittedByUid', 'submittedByName', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'speciesId', 'speciesName', 'field', 'action',
+               'oldValue', 'newValue', 'sourceOrReason', 'confidence',
+               'removedImageUrl', 'newImageUrl', 'newPhotoAttributionSource',
+               'newPhotoAttributionCaption', 'userTaskPrompt',
+               'submittedByUid', 'submittedByName', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.speciesId) &&
+             data.speciesName is string && data.speciesName.size() > 0 && data.speciesName.size() <= 250 &&
+             data.field is string && data.field.size() > 0 && data.field.size() <= 64 &&
+             data.action is string && data.action.size() > 0 && data.action.size() <= 300 &&
+             data.oldValue is string && data.oldValue.size() <= 3000 &&
+             data.newValue is string && data.newValue.size() > 0 && data.newValue.size() <= 5000 &&
+             data.sourceOrReason is string && data.sourceOrReason.size() > 0 && data.sourceOrReason.size() <= 3000 &&
+             data.confidence is number && data.confidence >= 0 && data.confidence <= 100 &&
+             data.submittedByUid is string && data.submittedByUid == request.auth.uid && data.submittedByUid.size() <= 128 &&
+             data.submittedByName is string && data.submittedByName.size() > 0 && data.submittedByName.size() <= 150 &&
+             data.createdAt is timestamp && data.createdAt == request.time &&
+             (!('removedImageUrl' in data) || (data.removedImageUrl is string && data.removedImageUrl.size() <= 2000)) &&
+             (!('newImageUrl' in data) || (data.newImageUrl is string && data.newImageUrl.size() <= 2000)) &&
+             (!('newPhotoAttributionSource' in data) || (data.newPhotoAttributionSource is string && data.newPhotoAttributionSource.size() <= 200)) &&
+             (!('newPhotoAttributionCaption' in data) || (data.newPhotoAttributionCaption is string && data.newPhotoAttributionCaption.size() <= 500)) &&
+             (!('userTaskPrompt' in data) || (data.userTaskPrompt is string && data.userTaskPrompt.size() <= 1000));
+    }
+
+    // Global AI Botanical Inspector Rectifications (shared with all app users, no PII)
+    match /species_rectifications/{rectificationId} {
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+                       request.auth.token.email_verified == true &&
+                       isValidId(rectificationId) &&
+                       incoming().id == rectificationId &&
+                       isValidSpeciesRectification(incoming());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       request.auth.token.email_verified == true &&
+                       isValidId(rectificationId) &&
+                       existing().submittedByUid == request.auth.uid;
+    }
+  }
+}

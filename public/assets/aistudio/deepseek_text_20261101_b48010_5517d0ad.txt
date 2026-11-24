@@ -1,0 +1,60 @@
+You are refactoring a grassroots web app called "Grass Field Notebook" (गवत क्षेत्रीय नोंदवही) — a field guide for forest guards in Maharashtra, India. The app lists ~80 grass species with seed morphology, forage quality, season, and leaf texture. It also has a camera-based AI identification feature, a Seed Collection SOP, and a Tough Grass Identification key.
+
+PROBLEM: The app is only half-translated to Marathi. UI labels are in Marathi but all species data (seed descriptions, morphological terms) remains in English. When the user switches language to Marathi, only some words change.
+
+YOUR TASK: Implement COMPLETE, DEEP Marathi localization across all layers.
+
+REQUIREMENTS:
+
+1. DATA LAYER — Convert every species object so all text fields are bilingual objects:
+   {
+     name: "मारवेल (लहान मारवेल)",
+     name_en: "Small Marvel Grass",
+     scientific: "Dichanthium annulatum",
+     seed_description: {
+       mr: "लंबवट-लंबगोलाकार बीजकण, २-२.५ मिमी लांब, ...",
+       en: "Oblong-ellipsoid caryopsis, 2-2.5 mm long, ..."
+     },
+     forage_quality: {
+       mr: "अतिउत्कृष्ट चारा (स्वादिष्ट व पोषक)",
+       en: "Excellent fodder"
+     },
+     season: {
+       mr: "ऑगस्ट ते डिसेंबर",
+       en: "August to December"
+     },
+     leaf_texture: {
+       mr: "गुळगुळीत पाते",
+       en: "Smooth leaves"
+     }
+   }
+
+2. UI LAYER — Every static text element must have a data-i18n attribute and be driven by a translations object with keys for 'mr' and 'en'.
+
+3. LANGUAGE SWITCHER — Must:
+   - Save choice to localStorage under key 'lang'
+   - Set document.documentElement.lang
+   - Update all [data-i18n] elements
+   - Re-render the species list from scratch using the selected language
+   - Never leave any English text visible when Marathi is selected (except scientific names, which stay in Latin script always)
+
+4. BOTANICAL TERM BANK — Use these Marathi equivalents consistently:
+   caryopsis = बीजकण | awn = शूक | geniculate awn = कोपरा असलेला शूक | lemma = लेम्मा | palea = पॅलिया | glume = ग्ल्यूम | spikelet = स्पाइकलेट | callus = कॅलस | involucre/bur = बुर | rugose = सुरकुत्या असलेले | hispid = कठोर केसाळ | silky hairs = रेशमी केस | bristle = कडक केस | plano-convex = सपाट-उत्तल | ellipsoid = लंबगोलाकार | oblong = लंबवट | ovate = अंडाकृती | lanceolate = भालाकृती | subglobose = जवळपास गोलाकार | dorsally compressed = पाठीकडून दाबलेले | awnless = शूकविरहित | sterile = निर्बीज | hybrid = संकरित | gregarious flowering = सामूहिक पुष्पन | propagated vegetatively = वनस्पतीजन्य पुनरुत्पादन | measurements: use Marathi numerals (१२-२० मिमी) in Marathi text
+
+5. CAMERA / AI IDENTIFICATION — All camera UI in Marathi:
+   - "फोटो घ्या" (Take photo)
+   - "ओळखा" (Identify)
+   - "पुन्हा प्रयत्न करा" (Try again)
+   - Results must show Marathi name + Marathi seed_description
+   - Label result as "सुचवलेली ओळख" (Suggested identification) — NEVER "निश्चित ओळख"
+   - Show confidence as: उच्च विश्वास / मध्यम विश्वास / कमी विश्वास
+
+6. RESTORE MISSING SECTIONS in BOTH languages:
+   - Seed Collection SOP (बियाणे संकलन प्रक्रिया) — expandable section
+   - Tough Grass Identification (कठीण गवत ओळख) — decision-tree key, not AI
+
+7. OFFLINE — All translated data must be bundled in the app so Marathi works offline.
+
+Do not use machine-translated Marathi that mixes English. Every visible string must exist in both languages. If a value is missing in Marathi, fall back to English only as a last resort AND log a console warning.
+
+Output the complete refactored HTML + JavaScript + JSON data structure.

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "corr_img_report_tridax_procumbens_1794664356010",
+    "speciesId": "tridax_procumbens",
+    "speciesName": "कंबरमोडी (Tridax procumbens)",
+    "field": "seed_photo",
+    "action": "🌱 चुकीचा बियाणे फोटो काढला व अस्सल बियाणे फोटो लागू केला (Rectified Seed Photo)",
+    "oldValue": "Seed photo missing or incorrect",
+    "newValue": "नवीन प्रमाणित छायाचित्र: कंबरमोडी (Tridax procumbens) Seed / Fruit Photograph [Wikimedia Commons Seed Archive]",
+    "sourceOrReason": "अहवालानुसार 'कंबरमोडी' (Tridax procumbens) चे मूळ चित्र चुकीचे किंवा अनुपस्थित होते. ट्रिडॅक्सची फळे (अकेन्स) ही लहान, तपकिरी रंगाची आणि त्यावर पांढऱ्या रंगाचे रोम (pappus) असतात, जे वाऱ्याद्वारे बीजे पसरवण्यास मदत करतात. निवडलेले छायाचित्र हे वनस्पतीशास्त्रीयदृष्ट्या अचूक आहे.",
+    "timestamp": 1794664356010,
+    "applied": true,
+    "confidence": 98,
+    "removedImageUrl": "",
+    "newImageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/Tridax_procumbens%2C_Seeds_01.jpg/960px-Tridax_procumbens%2C_Seeds_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "newPhotoAttributionSource": "Wikimedia Commons Seed Archive",
+    "newPhotoAttributionCaption": "कंबरमोडी (Tridax procumbens) Seed / Fruit Photograph",
+    "userTaskPrompt": "Seed photo missing or incorrect"
+  }
+]

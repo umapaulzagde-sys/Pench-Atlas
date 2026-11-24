@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "species_observation": {
+      "title": "SpeciesObservation",
+      "description": "Field observation containing user uploaded photograph, vernacular local names, notes and user attribution credit",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the observation",
+          "maxLength": 128
+        },
+        "speciesId": {
+          "type": "string",
+          "description": "Optional matched grass or legume species ID",
+          "maxLength": 128
+        },
+        "localName": {
+          "type": "string",
+          "description": "Local vernacular name given by user",
+          "maxLength": 200
+        },
+        "scientificName": {
+          "type": "string",
+          "description": "Botanical scientific name if known",
+          "maxLength": 200
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "URL of the uploaded grass photograph",
+          "maxLength": 1000000
+        },
+        "location": {
+          "type": "string",
+          "description": "Forest range, kuran, or district where photographed",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "description": "Field notes, tactile feel, chewing taste, or habitat details",
+          "maxLength": 2000
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the contributing user",
+          "maxLength": 128
+        },
+        "userName": {
+          "type": "string",
+          "description": "Display name of the author for credit",
+          "maxLength": 150
+        },
+        "userEmail": {
+          "type": "string",
+          "description": "Email address of the author",
+          "maxLength": 150
+        },
+        "userPhoto": {
+          "type": "string",
+          "description": "Profile avatar of the author",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when observation was submitted",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "localName", "imageUrl", "userId", "userName"]
+    },
+    "community_chat_message": {
+      "title": "CommunityChatMessage",
+      "description": "Community social chat conversation message, question, discussion with optional plant photo and details",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the chat message",
+          "maxLength": 128
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text, question, or discussion commentary",
+          "maxLength": 5000
+        },
+        "localName": {
+          "type": "string",
+          "description": "Optional vernacular local name of the species",
+          "maxLength": 200
+        },
+        "scientificName": {
+          "type": "string",
+          "description": "Optional botanical scientific name",
+          "maxLength": 200
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional uploaded plant or seed photograph URL",
+          "maxLength": 1000000
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional forest range, kuran, or district",
+          "maxLength": 200
+        },
+        "replyToId": {
+          "type": "string",
+          "description": "Optional ID of message being replied to",
+          "maxLength": 128
+        },
+        "replyToText": {
+          "type": "string",
+          "description": "Snippet of message being replied to",
+          "maxLength": 300
+        },
+        "replyToUser": {
+          "type": "string",
+          "description": "Author name of message being replied to",
+          "maxLength": 150
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of author (compulsory login)",
+          "maxLength": 128
+        },
+        "userName": {
+          "type": "string",
+          "description": "Author display name for credit",
+          "maxLength": 150
+        },
+        "userEmail": {
+          "type": "string",
+          "description": "Author email",
+          "maxLength": 150
+        },
+        "userPhoto": {
+          "type": "string",
+          "description": "Author profile avatar",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp of creation",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "text", "userId", "userName"]
+    },
+    "community_species": {
+      "title": "CommunitySpecies",
+      "description": "Full botanical profile of a user-detected grass or legume species processed online via AI, accessible to all users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "scientificName": { "type": "string", "maxLength": 200 },
+        "marathiName": { "type": "string", "maxLength": 200 },
+        "englishName": { "type": "string", "maxLength": 200 },
+        "localNames": { "type": "array", "items": { "type": "string" } },
+        "family": { "type": "string", "maxLength": 100 },
+        "subfamily": { "type": "string", "maxLength": 100 },
+        "tribe": { "type": "string", "maxLength": 100 },
+        "habit": { "type": "string", "maxLength": 300 },
+        "heightRange": { "type": "string", "maxLength": 100 },
+        "palatability": { "type": "string", "maxLength": 50 },
+        "nutritiveValue": { "type": "string", "maxLength": 1000 },
+        "ecologicalRole": { "type": "string", "maxLength": 1000 },
+        "habitat": { "type": "string", "maxLength": 500 },
+        "distributionInMH": { "type": "string", "maxLength": 500 },
+        "floweringSeason": { "type": "string", "maxLength": 200 },
+        "keyDiagnosticFeatures": { "type": "string", "maxLength": 2000 },
+        "ligule": { "type": "string", "maxLength": 500 },
+        "auricle": { "type": "string", "maxLength": 500 },
+        "collar": { "type": "string", "maxLength": 500 },
+        "leafBladeFeel": { "type": "string", "maxLength": 50 },
+        "inflorescenceLook": { "type": "string", "maxLength": 50 },
+        "seedAppearance": { "type": "string", "maxLength": 2000 },
+        "seedCharacteristics": { "type": "string", "maxLength": 2000 },
+        "plantType": { "type": "string", "maxLength": 50 },
+        "treeCategory": { "type": "string", "maxLength": 50 },
+        "weedCategory": { "type": "string", "maxLength": 50 },
+        "customRegion": { "type": "string", "maxLength": 200 },
+        "defaultPhotoUrl": { "type": "string", "maxLength": 1000000 },
+        "addedByUserId": { "type": "string", "maxLength": 128 },
+        "addedByUserName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "scientificName", "marathiName", "family", "palatability", "addedByUserId", "addedByUserName"]
+    },
+    "image_report": {
+      "title": "ImageReport",
+      "description": "User reported incorrect grass species image investigated and rectified by AI Botanical Inspector",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "speciesId": { "type": "string", "maxLength": 128 },
+        "speciesName": { "type": "string", "maxLength": 200 },
+        "scientificName": { "type": "string", "maxLength": 200 },
+        "reportedImageUrl": { "type": "string", "maxLength": 1000000 },
+        "userReason": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "investigating", "rectified", "verified_correct"] },
+        "aiVerdict": { "type": "string", "maxLength": 2000 },
+        "rectifiedImageUrl": { "type": "string", "maxLength": 1000000 },
+        "rectifiedThumbnailUrl": { "type": "string", "maxLength": 1000000 },
+        "reportedByUserId": { "type": "string", "maxLength": 128 },
+        "reportedByUserName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "speciesId", "reportedImageUrl", "reportedByUserId"]
+    },
+    "species_rectification": {
+      "title": "SpeciesRectification",
+      "description": "Verified botanical data or image rectification applied by AI Botanical Inspector and shared globally across all app users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "speciesId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "speciesName": { "type": "string", "maxLength": 250 },
+        "field": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 300 },
+        "oldValue": { "type": "string", "maxLength": 3000 },
+        "newValue": { "type": "string", "maxLength": 5000 },
+        "sourceOrReason": { "type": "string", "maxLength": 3000 },
+        "confidence": { "type": "number" },
+        "removedImageUrl": { "type": "string", "maxLength": 2000 },
+        "newImageUrl": { "type": "string", "maxLength": 2000 },
+        "newPhotoAttributionSource": { "type": "string", "maxLength": 200 },
+        "newPhotoAttributionCaption": { "type": "string", "maxLength": 500 },
+        "userTaskPrompt": { "type": "string", "maxLength": 1000 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "submittedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "speciesId",
+        "speciesName",
+        "field",
+        "action",
+        "oldValue",
+        "newValue",
+        "sourceOrReason",
+        "confidence",
+        "submittedByUid",
+        "submittedByName",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/observations/{observationId}": {
+      "schema": "species_observation",
+      "description": "Public community submissions of grass and legume photos, local names, and field observations visible to all users."
+    },
+    "/community_chats/{messageId}": {
+      "schema": "community_chat_message",
+      "description": "Real-time community social feed and botanical question/answer chat messages visible to all users."
+    },
+    "/community_species/{speciesId}": {
+      "schema": "community_species",
+      "description": "User-detected species verified and compiled with full online botanical details, shared in real-time with all users."
+    },
+    "/image_reports/{reportId}": {
+      "schema": "image_report",
+      "description": "User reports of suspect species images investigated and rectified online by the AI Botanical Inspector."
+    },
+    "/species_rectifications/{rectificationId}": {
+      "schema": "species_rectification",
+      "description": "Verified AI Botanical Inspector rectifications to species data and images visible to all app users in real time."
+    }
+  }
+}
