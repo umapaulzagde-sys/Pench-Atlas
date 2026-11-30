@@ -247,7 +247,7 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                   <p className="text-xs font-bold text-white truncate max-w-[120px]">
                     {currentUser.displayName}
                   </p>
-                  <p className="text-[10px] text-emerald-300 truncate max-w-[120px]">
+                  <p className="text-xs text-emerald-300 truncate max-w-[120px]">
                     {currentUser.email}
                   </p>
                 </div>
@@ -273,11 +273,11 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
 
         {/* Quick Topics Pill Bar */}
         <div className="mt-3 pt-3 border-t border-emerald-600/40 flex flex-wrap items-center justify-between text-xs gap-2">
-          <span className="text-emerald-200 text-[11px] flex items-center space-x-1">
+          <span className="text-emerald-200 text-xs flex items-center space-x-1">
             <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
             <span>{currentLang === 'mr' ? 'प्रमाणित वापरकर्ता संवाद • स्वतःचा संदेश कधीही हटवता येतो' : 'Authenticated discussions • Delete your own messages anytime'}</span>
           </span>
-          <span className="text-[11px] font-bold text-amber-200">
+          <span className="text-xs font-bold text-amber-200">
             {toMarathiNumerals(messages.length)} {currentLang === 'mr' ? 'संवाद संदेश' : 'messages'}
           </span>
         </div>
@@ -349,10 +349,10 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                 >
                   {/* Author Name + Credit Row */}
                   <div className="flex items-center justify-between text-xs gap-2">
-                    <span className="font-bold text-emerald-900 truncate text-[11.5px]">
-                      {msg.userName} {isMe && <span className="text-[10px] text-emerald-600 font-normal">(मी)</span>}
+                    <span className="font-bold text-emerald-900 truncate text-xs">
+                      {msg.userName} {isMe && <span className="text-xs text-emerald-600 font-normal">(मी)</span>}
                     </span>
-                    <span className="text-[10px] text-stone-400 shrink-0">
+                    <span className="text-xs text-stone-400 shrink-0">
                       {formattedDate}, {formattedTime}
                     </span>
                   </div>
@@ -360,10 +360,10 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                   {/* Quoted Reply Preview */}
                   {msg.replyToText && (
                     <div className="p-2 rounded-xl bg-white/80 border-l-3 border-emerald-600 text-xs text-stone-600 space-y-0.5">
-                      <span className="font-bold text-[10px] text-emerald-800 block">
+                      <span className="font-bold text-xs text-emerald-800 block">
                         ↩ {msg.replyToUser || 'अभ्यासक'} यांना उत्तर:
                       </span>
-                      <p className="text-[11px] italic truncate">{msg.replyToText}</p>
+                      <p className="text-xs italic truncate">{msg.replyToText}</p>
                     </div>
                   )}
 
@@ -395,17 +395,17 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                   {(msg.localName || msg.scientificName || msg.location) && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       {msg.localName && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10.5px]">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs">
                           🌿 {msg.localName}
                         </span>
                       )}
                       {msg.scientificName && (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 italic text-[10.5px]">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 italic text-xs">
                           🔬 {msg.scientificName}
                         </span>
                       )}
                       {msg.location && (
-                        <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-300 text-[10.5px] flex items-center space-x-1">
+                        <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-300 text-xs flex items-center space-x-1">
                           <MapPin className="w-2.5 h-2.5 text-red-500" />
                           <span>{msg.location}</span>
                         </span>
@@ -422,7 +422,7 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                   <div className="pt-1.5 border-t border-stone-200/60 flex items-center justify-between text-xs">
                     <button
                       onClick={() => setReplyingTo(msg)}
-                      className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 flex items-center space-x-1 cursor-pointer"
+                      className="text-xs font-bold text-emerald-700 hover:text-emerald-900 flex items-center space-x-1 cursor-pointer"
                     >
                       <Reply className="w-3 h-3" />
                       <span>{currentLang === 'mr' ? 'उत्तर द्या' : 'Reply'}</span>
@@ -433,13 +433,13 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                         <div className="flex items-center space-x-1.5">
                           <button
                             onClick={() => handleDeleteMessage(msg.id)}
-                            className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10.5px] font-bold cursor-pointer"
+                            className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-xs font-bold cursor-pointer"
                           >
                             {currentLang === 'mr' ? 'खात्री करून हटवा' : 'Confirm'}
                           </button>
                           <button
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-0.5 rounded-lg bg-stone-200 text-stone-700 text-[10.5px] font-bold cursor-pointer"
+                            className="px-2 py-0.5 rounded-lg bg-stone-200 text-stone-700 text-xs font-bold cursor-pointer"
                           >
                             {currentLang === 'mr' ? 'नको' : 'Cancel'}
                           </button>
@@ -447,7 +447,7 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
                       ) : (
                         <button
                           onClick={() => setConfirmDeleteId(msg.id)}
-                          className="text-[11px] font-bold text-red-600 hover:text-red-800 flex items-center space-x-1 cursor-pointer"
+                          className="text-xs font-bold text-red-600 hover:text-red-800 flex items-center space-x-1 cursor-pointer"
                           title="हा संदेश हटवा"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -471,7 +471,7 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
               <span className="font-bold text-emerald-900 shrink-0">
                 {replyingTo.userName} यांना उत्तर:
               </span>
-              <span className="text-stone-600 italic truncate text-[11px]">
+              <span className="text-stone-600 italic truncate text-xs">
                 {replyingTo.text}
               </span>
             </div>

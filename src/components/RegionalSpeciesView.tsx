@@ -5,6 +5,7 @@ import { healthMonitor } from '../services/healthMonitor';
 import { generateBotanicalSvg } from '../utils/grassVisuals';
 import { getCuratedPhotoForSpecies } from '../data/speciesPhotoIndex';
 import { toMarathiNumerals } from '../utils/translationEngine';
+import { speciesSearchIndex } from '../services/speciesSearchIndex';
 import { getConciseSnippet } from '../utils/readableBullets';
 import { CachedImg } from './CachedImg';
 
@@ -93,10 +94,19 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
     return MAHARASHTRA_REGIONS.find((r) => r.id === selectedRegionId) || MAHARASHTRA_REGIONS[0];
   }, [selectedRegionId]);
 
+  const regionalSearchScores = useMemo<Map<string, number> | null>(() => {
+    const trimmed = searchTerm.trim();
+    if (!trimmed) {
+      speciesSearchIndex.syncCatalog(species);
+      return null;
+    }
+    return speciesSearchIndex.searchScoreMap(species, trimmed);
+  }, [species, searchTerm]);
+
   const regionSpecies = useMemo(() => {
     const keywords = currentRegion.keywords.map((k) => k.toLowerCase());
 
-    return species.filter((sp) => {
+    const matched = species.filter((sp) => {
       const isTree = sp.plantType === 'tree';
       const isMedicinal = sp.plantType === 'medicinal';
       const isLegume = !isTree && !isMedicinal && (sp.plantType === 'legume' || sp.family.toLowerCase().includes('fab'));
@@ -124,36 +134,38 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
 
       if (!matchesExplicit && !isStatewide) return false;
 
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase();
-        return (
-          sp.marathiName.toLowerCase().includes(query) ||
-          sp.scientificName.toLowerCase().includes(query) ||
-          sp.englishName.toLowerCase().includes(query) ||
-          sp.localNames.some((l) => l.toLowerCase().includes(query))
-        );
+      if (regionalSearchScores) {
+        return regionalSearchScores.has(sp.id);
       }
 
       return true;
     });
-  }, [species, currentRegion, typeFilter, searchTerm]);
+
+    if (regionalSearchScores) {
+      return [...matched].sort(
+        (a, b) => (regionalSearchScores.get(b.id) ?? 0) - (regionalSearchScores.get(a.id) ?? 0)
+      );
+    }
+
+    return matched;
+  }, [species, currentRegion, typeFilter, regionalSearchScores]);
 
   const formatNum = (n: number) => (currentLang === 'en' ? String(n) : toMarathiNumerals(n));
 
   return (
     <div className="space-y-4">
-      {/* Modular 5-Region Glass Selector + Active Zone Summary */}
-      <div className="glass-card rounded-[26px] p-4 sm:p-5 space-y-3.5">
+      {/* Modular 5-Region Dark Glass Selector + Active Zone Summary */}
+      <div className="glass-crystal-dark rounded-[26px] p-4 sm:p-5 space-y-3.5 text-white">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-amber-100/90 text-amber-900 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-300/30 text-amber-300 flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-extrabold text-[#0F2419]">
+            <h3 className="text-sm font-extrabold text-white">
               {currentLang === 'mr' ? 'महाराष्ट्रातील विभाग निवडा' : 'Select Maharashtra Region'}
             </h3>
           </div>
-          <span className="text-xs font-extrabold text-[#14452F] bg-[#E4F0E9] px-2.5 py-1 rounded-xl tabular-nums">
+          <span className="text-xs font-extrabold text-emerald-200 bg-emerald-500/18 border border-emerald-400/30 px-2.5 py-1 rounded-xl tabular-nums">
             {formatNum(regionSpecies.length)} {currentLang === 'mr' ? 'प्रजाती' : 'Species'}
           </span>
         </div>
@@ -168,14 +180,14 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
                 onClick={() => setSelectedRegionId(region.id)}
                 className={`p-3 rounded-2xl text-left border transition-all flex flex-col justify-between cursor-pointer min-h-[72px] ${
                   isSelected
-                    ? 'bg-[#14452F] text-white border-[#14452F] shadow-sm'
-                    : 'bg-white/75 hover:bg-white text-[#1E3326] border-white/95'
+                    ? 'bg-emerald-500 text-[#042114] border-emerald-300/80 shadow-md'
+                    : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border-white/12 hover:border-emerald-400/40'
                 }`}
               >
                 <span className="font-extrabold text-xs line-clamp-1">
                   {currentLang === 'mr' ? region.nameMr : region.nameEn}
                 </span>
-                <span className={`text-[10.5px] mt-1 line-clamp-1 ${isSelected ? 'text-emerald-100/85' : 'text-[#4C6254]'}`}>
+                <span className={`text-xs mt-1 line-clamp-1 ${isSelected ? 'text-[#042114]/80 font-semibold' : 'text-emerald-100/70'}`}>
                   {currentLang === 'mr' ? region.districtsMr : region.districtsEn}
                 </span>
               </button>
@@ -183,20 +195,20 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
           })}
         </div>
 
-        {/* Clean Integrated Region Context Strip (No Heavy Duplicate Banner) */}
-        <div className="bg-white/75 rounded-2xl p-3.5 border border-white/95 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <p className="text-xs text-[#263C2E] leading-relaxed font-medium">
+        {/* Clean Integrated Region Context Strip */}
+        <div className="bg-white/[0.06] rounded-2xl p-3.5 border border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-xs text-emerald-100/85 leading-relaxed font-medium">
             {currentLang === 'mr' ? currentRegion.descriptionMr : currentRegion.descriptionEn}
           </p>
-          <span className="text-[11px] font-bold text-[#1E563B] bg-[#E4F0E9] px-3 py-1 rounded-xl shrink-0 self-start sm:self-auto">
+          <span className="text-xs font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 px-3 py-1 rounded-xl shrink-0 self-start sm:self-auto">
             {currentLang === 'mr' ? currentRegion.districtsMr : currentRegion.districtsEn}
           </span>
         </div>
       </div>
 
-      {/* Frosted Filter & Search Bar */}
-      <div className="glass-card rounded-[24px] p-3.5 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        <div className="glass-segmented p-1 rounded-2xl flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
+      {/* Dark Glass Filter & Search Bar */}
+      <div className="glass-crystal-dark rounded-[24px] p-3.5 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between text-white">
+        <div className="bg-black/25 border border-white/12 p-1 rounded-2xl flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
           {[
             { id: 'all' as const, labelMr: `सर्व (${formatNum(regionSpecies.length)})`, labelEn: `All (${regionSpecies.length})`, icon: Layers },
             { id: 'grass' as const, labelMr: 'गवत', labelEn: 'Grass', icon: Sprout },
@@ -212,7 +224,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
                 type="button"
                 onClick={() => setTypeFilter(tab.id)}
                 className={`min-h-[38px] px-3 rounded-xl font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                  active ? 'bg-[#14452F] text-white shadow-xs' : 'text-[#263C2E] hover:bg-white/75'
+                  active ? 'bg-emerald-500 text-[#042114] shadow-xs' : 'text-emerald-100/85 hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -223,7 +235,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
         </div>
 
         <div className="relative min-w-[230px]">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#465E4F]" />
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-300/90 pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
@@ -231,7 +243,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
             placeholder={
               currentLang === 'mr' ? 'या प्रदेशातील प्रजाती शोधा...' : 'Search species in region...'
             }
-            className="w-full min-h-[42px] pl-10 pr-3.5 text-xs font-medium rounded-xl border border-[#14452F]/15 focus:outline-none focus:ring-2 focus:ring-[#14452F] bg-white/85 text-[#0F2419]"
+            className="w-full min-h-[42px] pl-10 pr-3.5 text-xs font-medium rounded-xl glass-canopy-input text-white placeholder:text-emerald-100/50 focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
           />
         </div>
       </div>
@@ -242,6 +254,10 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
           const curatedPhoto = getCuratedPhotoForSpecies(sp.id, sp.scientificName);
           const photoUrl = healthMonitor.resolveBestImageForSpecies(sp, cachedPhotos);
           const svgFallback = generateBotanicalSvg(sp.inflorescenceLook, sp.marathiName, sp.scientificName);
+          const primarySrc = photoUrl || curatedPhoto?.thumbnailUrl || curatedPhoto?.photoUrl || svgFallback;
+          const fallbackSrcs = Array.from(
+            new Set([curatedPhoto?.thumbnailUrl, curatedPhoto?.photoUrl, svgFallback].filter((u): u is string => Boolean(u) && u !== primarySrc))
+          );
           const isTree = sp.plantType === 'tree';
           const isMedicinal = sp.plantType === 'medicinal';
           const isLegume = !isTree && !isMedicinal && (sp.plantType === 'legume' || sp.family.includes('Fabaceae'));
@@ -250,28 +266,29 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
             <div
               key={sp.id}
               onClick={() => onSelectSpecies(sp)}
-              className="glass-card glass-card-hover rounded-[24px] overflow-hidden cursor-pointer flex flex-col justify-between group"
+              className="glass-crystal-dark glass-crystal-dark-hover rounded-[24px] overflow-hidden cursor-pointer flex flex-col justify-between group text-white"
             >
               <div>
-                <div className="relative h-36 bg-[#E4F0E9] overflow-hidden">
+                <div className="relative h-36 bg-[#0A2618] overflow-hidden">
                   <CachedImg
-                    src={photoUrl || curatedPhoto?.thumbnailUrl || svgFallback}
+                    src={primarySrc}
+                    fallbackSrcs={fallbackSrcs}
                     alt={sp.marathiName}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    fallback={<img src={svgFallback} alt={sp.marathiName} className="w-full h-full object-cover" />}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/55 to-transparent" />
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                     <span
-                      className={`text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-lg backdrop-blur-md ${
+                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-lg backdrop-blur-md border border-white/15 ${
                         isTree
-                          ? 'bg-amber-900/90 text-white'
+                          ? 'bg-amber-900/90 text-amber-100'
                           : isMedicinal
-                          ? 'bg-teal-800/90 text-white'
+                          ? 'bg-teal-900/90 text-teal-100'
                           : isLegume
-                          ? 'bg-amber-700/90 text-white'
-                          : 'bg-[#14452F]/90 text-white'
+                          ? 'bg-lime-900/90 text-lime-100'
+                          : 'bg-[#0C3522]/90 text-emerald-100'
                       }`}
                     >
                       {isTree
@@ -287,21 +304,21 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
 
                 <div className="p-4 space-y-1.5">
                   <div>
-                    <h4 className="text-sm font-extrabold text-[#0F2419] group-hover:text-[#14452F] transition-colors">
+                    <h4 className="text-sm font-extrabold text-white group-hover:text-emerald-300 transition-colors">
                       {currentLang === 'en' ? sp.englishName : sp.marathiName}
                     </h4>
-                    <p className="text-xs italic text-[#1E563B] font-semibold">
+                    <p className="text-xs italic text-emerald-300/90 font-semibold">
                       {sp.scientificName}
                     </p>
                   </div>
 
-                  <p className="text-xs text-[#465E4F] line-clamp-2 leading-snug">
+                  <p className="text-xs text-emerald-100/75 line-clamp-2 leading-snug">
                     {getConciseSnippet(sp.keyDiagnosticFeatures, 88)}
                   </p>
                 </div>
               </div>
 
-              <div className="px-4 py-2.5 bg-white/60 border-t border-[#14452F]/10 flex items-center justify-between text-xs font-extrabold text-[#14452F] group-hover:bg-[#E4F0E9]/70 transition-colors">
+              <div className="px-4 py-2.5 bg-white/[0.05] border-t border-white/10 flex items-center justify-between text-xs font-extrabold text-emerald-300 group-hover:bg-emerald-500/15 transition-colors">
                 <span>{currentLang === 'mr' ? 'सविस्तर माहिती व बियाणे' : 'Details & Seed Info'}</span>
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </div>
@@ -310,7 +327,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
         })}
 
         {regionSpecies.length === 0 && (
-          <div className="col-span-full glass-card rounded-[24px] p-8 text-center text-sm font-semibold text-[#465E4F]">
+          <div className="col-span-full glass-crystal-dark rounded-[24px] p-8 text-center text-sm font-semibold text-emerald-100/80">
             {currentLang === 'mr'
               ? 'या प्रदेशात शोध निकषांशी जुळणारी प्रजाती सापडली नाही.'
               : 'No matching species found for this region.'}

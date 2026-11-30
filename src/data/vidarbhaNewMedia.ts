@@ -357,6 +357,54 @@ export const VIDARBHA_NEW_PRIMARY_PHOTOS: Record<string, SpeciesPhotoEntry> = {
     "license": "CC BY-NC",
     "source": "iNaturalist",
     "caption": "Crateva adansonii (Girnar hill, GGJ8+PJG, near Jata shankar temple, Girnar, Gujarat 362310, India)"
+  },
+  "ixora_pavetta": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+    "photographer": "iNaturalist Research Grade",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Ixora pavetta (Torch Tree / Lokhandi — White Fragrant Panicles)"
+  },
+  "butea_superba": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/754538050/large.jpg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/754538050/medium.jpg",
+    "photographer": "Abhishek Paliwal",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Butea superba (Palasvel / Red Kwao Krua Woody Climber)"
+  },
+  "casearia_elliptica": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61765585/large.jpeg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61765585/medium.jpeg",
+    "photographer": "Shiwalee Samant",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Casearia elliptica (syn. Casearia tomentosa — Chilla / Toothed Leaf)"
+  },
+  "vigna_radiata_wild": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66312059/large.jpg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66312059/medium.jpg",
+    "photographer": "Sushant More",
+    "license": "CC0",
+    "source": "iNaturalist",
+    "caption": "Vigna radiata (Wild Mung / Ran-Moog)"
+  },
+  "setaria_glauca": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90736780/large.jpeg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90736780/medium.jpeg",
+    "photographer": "Elio Giacone",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Setaria glauca (Golden Bristle-Grass / Kolara)"
+  },
+  "tripogon_bromoides": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/728047396/large.jpg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/728047396/medium.jpg",
+    "photographer": "Noopur",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Tripogon bromoides (Rock-Crevice Tufted Grass)"
   }
 };
 
@@ -3896,6 +3944,154 @@ export const VIDARBHA_NEW_GALLERIES: Record<string, SpeciesPhotoEntry[]> = {
       "source": "iNaturalist",
       "caption": "Crateva adansonii odora (Waghbil village creek, Thane)"
     }
+  ],
+  "ixora_pavetta": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+      "photographer": "iNaturalist Research Grade",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Ixora pavetta — White fragrant floral panicles"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/765916252/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/765916252/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Ixora pavetta — Glossy opposite foliage and flower clusters"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/757760456/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/757760456/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Ixora pavetta — Torch Tree habit in dry deciduous forest"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/747954618/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/747954618/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Ixora pavetta — Fruiting and leaf close-up"
+    }
+  ],
+  "butea_superba": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/754538050/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/754538050/medium.jpg",
+      "photographer": "Abhishek Paliwal",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Butea superba — Orange-scarlet flowers on woody climber"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/752618061/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/752618061/medium.jpg",
+      "photographer": "SHYAM PHARTYAL",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Butea superba — Flowering racemes in deciduous forest"
+    },
+    {
+      "photoUrl": "https://static.inaturalist.org/photos/619813733/large.jpg",
+      "thumbnailUrl": "https://static.inaturalist.org/photos/619813733/medium.jpg",
+      "photographer": "Ibrahim Wadood",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Butea superba — Habit and canopy blossom"
+    }
+  ],
+  "casearia_elliptica": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61765585/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61765585/medium.jpeg",
+      "photographer": "Shiwalee Samant",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Casearia elliptica (syn. C. tomentosa) — Foliage & fruit"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/758393897/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/758393897/medium.jpg",
+      "photographer": "Vijay Dhasmana",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Casearia elliptica — Branch & leaves"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/758393894/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/758393894/medium.jpg",
+      "photographer": "Vijay Dhasmana",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Casearia elliptica — Bark & tree structure"
+    }
+  ],
+  "vigna_radiata_wild": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66312059/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66312059/medium.jpg",
+      "photographer": "Sushant More",
+      "license": "CC0",
+      "source": "iNaturalist",
+      "caption": "Vigna radiata — Wild Mung flower & trifoliate leaves"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/765418978/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/765418978/medium.jpg",
+      "photographer": "fatima_10pro",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Vigna radiata — Developing cylindrical pods"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/762857454/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/762857454/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC0",
+      "source": "iNaturalist",
+      "caption": "Vigna radiata — Habit in grassland edge"
+    }
+  ],
+  "setaria_glauca": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90736780/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90736780/medium.jpeg",
+      "photographer": "Elio Giacone",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Setaria glauca — Golden bristled cylindrical spike"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/767979243/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/767979243/medium.jpg",
+      "photographer": "mathieuvdv",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Setaria glauca — Panicle detail"
+    }
+  ],
+  "tripogon_bromoides": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/728047396/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/728047396/medium.jpg",
+      "photographer": "Noopur",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Tripogon bromoides — Slender tufted culms on rocky outcrop"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729539020/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729539020/medium.jpg",
+      "photographer": "SONU KUMAR",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Tripogon bromoides — Spikelets and basal tussock"
+    }
   ]
 };
 
@@ -4967,6 +5163,57 @@ export const VIDARBHA_NEW_TREE_VISUALS: Record<string, RawTreeMediaSet> = {
       "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/441353513/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/441353513/medium.jpeg",
       "photographer": "Parag Tank",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    }
+  },
+  "ixora_pavetta": {
+    "monsoon": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/757760456/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/757760456/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    },
+    "winter": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/765916252/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/765916252/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    },
+    "summer": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+      "photographer": "iNaturalist Research Grade",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    },
+    "trunk": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/757760456/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/757760456/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    },
+    "leaves": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/765916252/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/765916252/medium.jpg",
+      "photographer": "iNaturalist Contributor",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    },
+    "flowers": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/65749349/medium.jpeg",
+      "photographer": "iNaturalist Research Grade",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
+    },
+    "fruit": {
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/747954618/medium.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/747954618/medium.jpg",
+      "photographer": "iNaturalist Contributor",
       "license": "CC BY-NC",
       "source": "iNaturalist"
     }

@@ -12,7 +12,10 @@ import { VIDARBHA_NEW_GRASSES } from './vidarbhaNewGrasses';
 import { forestLegumeSpecies } from './forestLegumes';
 import { medicinalPlantSpecies } from './medicinalPlants';
 import { forestTreeSpecies } from './forestTrees';
+import { enrichTreeWithMedicinalUses } from './treeMedicinalUses';
 import { vidarbhaWeedSpecies } from './vidarbhaWeeds';
+import { creepersAndParasitesSpecies } from './creepersAndParasites';
+import { fungiAlgaeLichenSpecies } from './fungiAlgaeLichens';
 
 const baseGrassSpecies: GrassSpecies[] = [
   {
@@ -114,9 +117,9 @@ const baseGrassSpecies: GrassSpecies[] = [
   {
     id: 'themeda_triandra',
     scientificName: 'Themeda triandra',
-    marathiName: 'भारंगी (गोंडा गवत)',
+    marathiName: 'बोंगडा (गोंडा गवत)',
     englishName: 'Kangaroo Grass / Red Oat Grass',
-    localNames: ['भारंगी', 'गोंडा गवत', 'बोंगडा', 'Red Oat Grass'],
+    localNames: ['बोंगडा', 'बाटण', 'गोंडा गवत', 'Red Oat Grass'],
     family: 'Poaceae',
     subfamily: 'Panicoideae',
     tribe: 'Andropogoneae',
@@ -136,7 +139,7 @@ const baseGrassSpecies: GrassSpecies[] = [
     inflorescenceLook: 'raceme',
     seedAppearance: 'Glossy brown grain (4–5 mm) tucked inside coppery bracts with a sturdy 4–7 cm dark bent tail.',
     seedCharacteristics: 'Self-drilling twisted tail plants the seed into soil cracks; peak harvest in late November.',
-    defaultPhotoUrl: generateBotanicalSvg('raceme', 'भारंगी', 'Themeda triandra', '#b91c1c'),
+    defaultPhotoUrl: generateBotanicalSvg('raceme', 'बोंगडा', 'Themeda triandra', '#b91c1c'),
     photoAttribution: {
       photographer: 'Kas Plateau Conservation Team',
       license: 'CC BY-SA 4.0',
@@ -2368,7 +2371,7 @@ const PENCH_CORE_WEED_TOKENS = [
  * Deterministic Nagpur Pench Tiger Reserve (Maharashtra) ecological priority order per category.
  * Earlier entries receive strictly higher rank bonuses so core local Pench flora always lead every view.
  */
-const NAGPUR_PENCH_PRIORITY_ORDER: Record<'grass' | 'tree' | 'medicinal' | 'legume' | 'weed', string[]> = {
+const NAGPUR_PENCH_PRIORITY_ORDER: Record<'grass' | 'tree' | 'medicinal' | 'legume' | 'weed' | 'climber_parasite' | 'fungi_algae_lichen', string[]> = {
   grass: [
     'dichanthium_annulatum',
     'themeda_triandra',
@@ -2487,15 +2490,56 @@ const NAGPUR_PENCH_PRIORITY_ORDER: Record<'grass' | 'tree' | 'medicinal' | 'legu
     'prosopis_juliflora',
     'ipomoea_carnea',
     'eichhornia_crassipes'
+  ],
+  climber_parasite: [
+    'vanda_tessellata',
+    'dendrophthoe_falcata',
+    'bauhinia_vahlii',
+    'vanda_testacea',
+    'ziziphus_oenopolia',
+    'ventilago_denticulata',
+    'viscum_articulatum',
+    'combretum_albidum',
+    'cassytha_filiformis',
+    'aerides_maculosa',
+    'ichnocarpus_frutescens',
+    'cryptolepis_dubia',
+    'cocculus_hirsutus',
+    'scurrula_parasitica',
+    'striga_densiflora',
+    'millettia_extensa',
+    'smilax_zeylanica'
+  ],
+  fungi_algae_lichen: [
+    'termitomyces_heimii',
+    'parmotrema_tinctorum',
+    'ganoderma_lucidum',
+    'pycnoporus_sanguineus',
+    'astraeus_hygrometricus',
+    'spirogyra_maxima',
+    'usnea_ghattensis',
+    'auricularia_auricula_judae',
+    'nostoc_commune',
+    'trentepohlia_aurea',
+    'pyxine_cocoes',
+    'phallus_indusiatus',
+    'schizophyllum_commune',
+    'chara_zeylanica',
+    'graphis_scripta',
+    'daldinia_concentrica',
+    'heterodermia_diademata',
+    'oscillatoria_princeps'
   ]
 };
 
-const PENCH_KEYSTONE_CUTOFF: Record<'grass' | 'tree' | 'medicinal' | 'legume' | 'weed', number> = {
+const PENCH_KEYSTONE_CUTOFF: Record<'grass' | 'tree' | 'medicinal' | 'legume' | 'weed' | 'climber_parasite' | 'fungi_algae_lichen', number> = {
   grass: 10,
   tree: 12,
   medicinal: 8,
   legume: 5,
-  weed: 4
+  weed: 4,
+  climber_parasite: 6,
+  fungi_algae_lichen: 6
 };
 
 /**
@@ -2558,7 +2602,9 @@ export function isPenchKeystoneSpecies(sp: GrassSpecies): boolean {
     | 'tree'
     | 'medicinal'
     | 'legume'
-    | 'weed';
+    | 'weed'
+    | 'climber_parasite'
+    | 'fungi_algae_lichen';
   const list = NAGPUR_PENCH_PRIORITY_ORDER[pType] || [];
   const cutoff = PENCH_KEYSTONE_CUTOFF[pType] || 6;
   const idx = list.findIndex(
@@ -2576,7 +2622,9 @@ export function calculateBotanicalImportance(sp: GrassSpecies): number {
     | 'tree'
     | 'medicinal'
     | 'legume'
-    | 'weed';
+    | 'weed'
+    | 'climber_parasite'
+    | 'fungi_algae_lichen';
 
   // 1. Primary Ordering Dimension: Local Nagpur Pench Tiger Reserve species FIRST
   let score = localityTier === 2 ? 20000 : localityTier === 1 ? 10000 : 0;
@@ -2657,9 +2705,10 @@ export function calculateBotanicalImportance(sp: GrassSpecies): number {
     }
   } else if (pType === 'medicinal') {
     if (
-      id.includes('chlorophytum') || id.includes('holarrhena') || id.includes('ocimum') ||
-      id.includes('centella') || id.includes('eclipta') || id.includes('achyranthes') ||
-      id.includes('aloe') || id.includes('phyllanthus')
+      id.includes('andrographis') || id.includes('chlorophytum') || id.includes('holarrhena') ||
+      id.includes('ocimum') || id.includes('centella') || id.includes('eclipta') ||
+      id.includes('achyranthes') || id.includes('aloe') || id.includes('phyllanthus') ||
+      id.includes('boerhavia') || id.includes('evolvulus')
     ) {
       score += 4800;
     } else {
@@ -2688,8 +2737,10 @@ const rawCoreGrassSpecies: GrassSpecies[] = [
   }),
   ...forestLegumeSpecies.map(l => ({ ...l, plantType: 'legume' as const })),
   ...medicinalPlantSpecies.map(m => ({ ...m, plantType: 'medicinal' as const })),
-  ...forestTreeSpecies.map(t => ({ ...t, plantType: 'tree' as const })),
+  ...forestTreeSpecies.map(t => enrichTreeWithMedicinalUses({ ...t, plantType: 'tree' as const })),
   ...vidarbhaWeedSpecies.map(w => ({ ...w, plantType: 'weed' as const })),
+  ...creepersAndParasitesSpecies.map(c => ({ ...c, plantType: 'climber_parasite' as const })),
+  ...fungiAlgaeLichenSpecies.map(f => ({ ...f, plantType: 'fungi_algae_lichen' as const })),
   ...VIDARBHA_NEW_GRASSES.filter(
     (ng) => !baseGrassSpecies.some((base) => base.id === ng.id || base.scientificName.toLowerCase() === ng.scientificName.toLowerCase()) &&
             !forestLegumeSpecies.some((l) => l.id === ng.id || l.scientificName.toLowerCase() === ng.scientificName.toLowerCase()) &&
@@ -2707,7 +2758,8 @@ const rawCoreGrassSpecies: GrassSpecies[] = [
              !VIDARBHA_NEW_GRASSES.some((ng) => ng.id === b.id || ng.scientificName.toLowerCase() === b.scientificName.toLowerCase())
     )
     .map(s => {
-      const isLegume = s.plantType === 'legume' || (s.family && s.family.toLowerCase().includes('fab'));
+      if (s.plantType) return s;
+      const isLegume = Boolean(s.family && s.family.toLowerCase().includes('fab'));
       return { ...s, plantType: (isLegume ? 'legume' : 'grass') as 'grass' | 'legume' };
     }),
   ...additionalGrassSpecies
@@ -2721,7 +2773,8 @@ const rawCoreGrassSpecies: GrassSpecies[] = [
              !bookletGrassSpecies.some((b) => b.id === a.id || b.scientificName.toLowerCase() === a.scientificName.toLowerCase())
     )
     .map(s => {
-      const isLegume = s.plantType === 'legume' || (s.family && s.family.toLowerCase().includes('fab'));
+      if (s.plantType) return s;
+      const isLegume = Boolean(s.family && s.family.toLowerCase().includes('fab'));
       return { ...s, plantType: (isLegume ? 'legume' : 'grass') as 'grass' | 'legume' };
     })
 ];

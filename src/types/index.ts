@@ -52,6 +52,16 @@ export type WeedCategory =
   | 'parasitic'
   | 'aquatic';
 
+export type ClimberParasiteCategory =
+  | 'epiphyte_vanda'
+  | 'forest_creeper'
+  | 'parasitic_plant';
+
+export type FungiAlgaeLichenCategory =
+  | 'forest_fungi'
+  | 'forest_algae'
+  | 'forest_lichen';
+
 export interface GrassSpecies {
   id: string;
   scientificName: string;
@@ -80,9 +90,17 @@ export interface GrassSpecies {
   leafTasteWhenChewed?: string; // पानांची चव (कशी लागते - गोडसर, रसाळ, सुगंधी, तुरट)
   seedTasteWhenChewed?: string; // बियांची चव (कशी लागते - पिष्टमय, गोड, तेलकट, कडक)
   chewingFieldDiagnostic?: string; // क्षेत्रीय चव निकष (Field Chewing Diagnostic for Forest Guards & Herbivores)
-  plantType?: 'grass' | 'legume' | 'medicinal' | 'tree' | 'weed'; // गवत (Poaceae), रानटी द्विदल शिंबी (Fabaceae), वनौषधी (Medicinal Plants), वनवृक्ष (Forest Trees), किंवा तणे (Weeds)
+  plantType?: 'grass' | 'legume' | 'medicinal' | 'tree' | 'weed' | 'climber_parasite' | 'fungi_algae_lichen'; // गवत (Poaceae), रानटी द्विदल शिंबी (Fabaceae), वनौषधी (Medicinal Plants), वनवृक्ष (Forest Trees), तणे (Weeds), रानवांदा-वेली-परजीवी, किंवा बुरशी-शैवाल-दगडफूल
   treeCategory?: TreeCategory; // वनवृक्ष उपप्रकार: फळवृक्ष, इमारती लाकूड, फुले व मधमाश्या, औषधी/गोंड, वड-पिंपळ आश्रय
   weedCategory?: WeedCategory;
+  climberParasiteCategory?: ClimberParasiteCategory; // रानवांदा (अधिपादप), रानवेली (Creepers/Lianas), किंवा परजीवी वनस्पती (Parasitic Plants)
+  fungiAlgaeLichenCategory?: FungiAlgaeLichenCategory; // वन बुरशी व अळंबी (Forest Fungi), शैवाल (Algae), किंवा दगडफूल / लायकेन (Lichens)
+  hostTreesMr?: string; // आश्रयदाते वृक्ष (रानवांदा व परजीवी वनस्पतींसाठी)
+  hostTreesEn?: string;
+  substrateMr?: string; // वाढण्याचे माध्यम (उदा. वाळवीचे वारूळ, कुजलेले सागवान लाकूड, ओढे-खडक, झाडाची साल)
+  substrateEn?: string;
+  edibilityOrCautionMr?: string; // खाद्य / औषधी किंवा विषारीपणाची खबरदारी (विशेषतः वन बुरशीसाठी)
+  edibilityOrCautionEn?: string;
   addedByUserId?: string;
   addedByUserName?: string;
   createdAt?: string;

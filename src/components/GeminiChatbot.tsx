@@ -3,6 +3,7 @@ import { Send, Bot, User, Sparkles, AlertCircle, RefreshCw, Loader2 } from 'luci
 import { askGeminiGrassAssistant, ChatMessage } from '../services/gemini';
 import { Language, AppSettings } from '../types';
 import { t } from '../utils/strings';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 interface GeminiChatbotProps {
   currentLang: Language;
@@ -10,13 +11,15 @@ interface GeminiChatbotProps {
 }
 
 export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ currentLang, settings }) => {
+  const standaloneApk = isStandaloneApkMode();
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       sender: 'assistant',
       text: currentLang === 'mr'
-        ? 'नमस्कार! मी महाराष्ट्र वन विभागाचा गवत ओळख सहाय्यक आहे. आपण कोणत्याही गवताची लक्षणे, शास्त्रीय नाव, चारा गुणवत्ता किंवा फरक विचारू शकता.'
-        : 'Welcome! I am your Maharashtra Forest Department Grass Field Assistant. Ask any question about species diagnosis, Poaceae anatomy, or fodder value.',
+        ? 'नमस्कार! मी Pench Flora & Grassland Field Atlas चा शैक्षणिक गवत ओळख अभ्यास सहाय्यक आहे. आपण कोणत्याही गवताची लक्षणे, शास्त्रीय नाव, चारा गुणवत्ता किंवा फरक विचारू शकता.'
+        : 'Welcome! I am your Pench Flora & Grassland Field Atlas study assistant. Ask any question about species diagnosis, Poaceae anatomy, or fodder value.',
       timestamp: Date.now()
     }
   ]);
@@ -27,6 +30,10 @@ export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ currentLang, setti
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  if (standaloneApk) {
+    return null;
+  }
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
@@ -85,18 +92,18 @@ export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ currentLang, setti
           <div>
             <h3 className="text-sm font-bold flex items-center space-x-1.5">
               <span>{t('tabChat', currentLang)}</span>
-              <span className="text-[10px] bg-emerald-800 text-emerald-200 px-1.5 py-0.2 rounded border border-emerald-700">
+              <span className="text-xs bg-emerald-800 text-emerald-200 px-1.5 py-0.2 rounded border border-emerald-700">
                 Gemini 2.0 Flash
               </span>
             </h3>
-            <p className="text-[11px] text-emerald-200">
+            <p className="text-xs text-emerald-200">
               क्षेत्रीय वन अधिकारी मार्गदर्शन (मराठी व इंग्रजी)
             </p>
           </div>
         </div>
 
         {!settings.geminiApiKey && (
-          <span className="text-[10px] bg-amber-800 text-amber-100 px-2 py-0.5 rounded border border-amber-600">
+          <span className="text-xs bg-amber-800 text-amber-100 px-2 py-0.5 rounded border border-amber-600">
             ऑफलाईन सल्लागार मोड
           </span>
         )}
@@ -148,12 +155,12 @@ export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ currentLang, setti
 
       {/* Suggested Quick Prompts */}
       <div className="p-2 bg-stone-100 border-t border-stone-200 flex items-center space-x-1.5 overflow-x-auto no-scrollbar shrink-0 text-xs">
-        <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wide shrink-0">सुझाव:</span>
+        <span className="text-xs font-bold text-stone-400 uppercase tracking-wide shrink-0">सुझाव:</span>
         {quickPrompts.map((qp, i) => (
           <button
             key={i}
             onClick={() => handleSend(currentLang === 'mr' ? qp.mr : qp.en)}
-            className="px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-stone-700 hover:bg-emerald-50 hover:text-emerald-900 text-[11px] whitespace-nowrap transition-colors shrink-0 shadow-2xs"
+            className="px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-stone-700 hover:bg-emerald-50 hover:text-emerald-900 text-xs whitespace-nowrap transition-colors shrink-0 shadow-2xs"
           >
             {currentLang === 'mr' ? qp.mr : qp.en}
           </button>

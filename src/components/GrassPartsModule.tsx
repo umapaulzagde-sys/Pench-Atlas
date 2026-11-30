@@ -20,9 +20,9 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
 
   return (
     <div className="space-y-4 pb-8">
-      {/* Compact Hand-Lens Tip & Frosted Category Filter Strip (No Duplicate Solid Header) */}
-      <div className="glass-card rounded-[24px] p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="glass-segmented p-1 rounded-2xl flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
+      {/* Compact Hand-Lens Tip & Dark Glass Category Filter Strip */}
+      <div className="glass-crystal-dark rounded-[24px] p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-white">
+        <div className="bg-black/25 border border-white/12 p-1 rounded-2xl flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
           {[
             { id: 'All' as const, mr: 'सर्व ११ अवयव', hi: 'सभी ११ अंग', en: 'All 11 Parts' },
             { id: 'Priority' as const, mr: 'मुख्य ओळख अवयव (३)', hi: 'मुख्य अंग (३)', en: 'Primary (3)' },
@@ -39,9 +39,9 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
                 className={`min-h-[38px] px-3.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
                   active
                     ? cat.id === 'Priority'
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'bg-[#14452F] text-white shadow-xs'
-                    : 'text-[#263C2E] hover:bg-white/75'
+                      ? 'bg-amber-400 text-[#1F1404] shadow-xs'
+                      : 'bg-emerald-500 text-[#042114] shadow-xs'
+                    : 'text-emerald-100/85 hover:bg-white/10'
                 }`}
               >
                 {cat.id === 'Priority' && <Sparkles className="w-3.5 h-3.5 shrink-0" />}
@@ -51,8 +51,8 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
           })}
         </div>
 
-        <div className="bg-amber-50/85 border border-amber-200/80 px-3.5 py-2 rounded-2xl text-xs font-bold text-amber-950 inline-flex items-center gap-1.5 shrink-0 self-start lg:self-auto">
-          <Search className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+        <div className="bg-amber-400/15 border border-amber-300/30 px-3.5 py-2 rounded-2xl text-xs font-bold text-amber-200 inline-flex items-center gap-1.5 shrink-0 self-start lg:self-auto">
+          <Search className="w-3.5 h-3.5 text-amber-300 shrink-0" />
           <span>
             {currentLang === 'mr'
               ? '१०x भिंगाचा (Hand Lens) वापर करा'
@@ -63,46 +63,46 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
         </div>
       </div>
 
-      {/* Grid of Illustrated Modular Glass Cards */}
+      {/* Grid of Illustrated Dark Glassmorphic Modular Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {filteredParts.map((part) => (
           <div
             key={part.id}
             onClick={() => setSelectedPart(part)}
-            className={`glass-card glass-card-hover rounded-[24px] p-4 cursor-pointer flex flex-col justify-between group ${
-              part.isDiagnosticPriority ? 'ring-1 ring-amber-400/60 bg-gradient-to-b from-amber-50/55 to-white/80' : ''
+            className={`glass-crystal-dark glass-crystal-dark-hover rounded-[24px] p-4 cursor-pointer flex flex-col justify-between group text-white ${
+              part.isDiagnosticPriority ? 'ring-1 ring-amber-400/55' : ''
             }`}
           >
             <div>
               <div className="flex items-center justify-between mb-2.5 gap-2">
-                <span className="text-[11px] font-extrabold text-[#465E4F] uppercase tracking-wide">
+                <span className="text-xs font-extrabold text-emerald-200/80 uppercase tracking-wide">
                   {part.category}
                 </span>
                 {part.isDiagnosticPriority && (
-                  <span className="text-[10.5px] bg-amber-400/90 text-[#0F2419] px-2.5 py-0.5 rounded-lg font-black inline-flex items-center gap-1">
+                  <span className="text-xs bg-amber-400 text-[#1F1404] px-2.5 py-0.5 rounded-lg font-black inline-flex items-center gap-1">
                     <Sparkles className="w-3 h-3" />
                     <span>{t('highDiagnosticValue', currentLang)}</span>
                   </span>
                 )}
               </div>
 
-              <div className="w-full h-36 bg-white/85 rounded-2xl border border-[#14452F]/10 flex items-center justify-center p-2 mb-3">
+              <div className="w-full h-36 bg-[#EEF6F1]/92 rounded-2xl border border-emerald-200/25 flex items-center justify-center p-2 mb-3 shadow-inner">
                 <BotanicalSvgDiagram type={part.svgType} isPriority={part.isDiagnosticPriority} />
               </div>
 
-              <h3 className="text-base font-extrabold text-[#0F2419] group-hover:text-[#14452F] transition-colors">
+              <h3 className="text-base font-extrabold text-white group-hover:text-emerald-300 transition-colors">
                 {currentLang === 'hi' ? part.nameHi : currentLang === 'en' ? part.nameEn : part.nameMr}
               </h3>
-              <p className="text-xs font-semibold text-[#1E563B] mb-1.5">
+              <p className="text-xs font-semibold text-emerald-300/90 mb-1.5">
                 {part.nameEn}
               </p>
 
-              <p className="text-xs text-[#465E4F] line-clamp-3 leading-relaxed">
+              <p className="text-xs text-emerald-100/75 line-clamp-3 leading-relaxed">
                 {currentLang === 'en' ? part.diagnosticDescriptionEn : part.diagnosticDescriptionMr}
               </p>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-[#14452F]/10 flex items-center justify-between text-xs font-extrabold text-[#14452F]">
+            <div className="mt-4 pt-3 border-t border-white/12 flex items-center justify-between text-xs font-extrabold text-emerald-300">
               <span>
                 {currentLang === 'mr'
                   ? 'तपशीलवार रचना पहा'
@@ -116,29 +116,29 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
         ))}
       </div>
 
-      {/* Frosted Glass Part Detail Modal */}
+      {/* Dark Glassmorphic Part Detail Modal */}
       {selectedPart && (
         <div
-          className="fixed inset-0 z-50 bg-[#071810]/65 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-[#030F0A]/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
           onClick={() => setSelectedPart(null)}
         >
           <div
-            className="glass-card rounded-[28px] max-w-2xl w-full p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto space-y-4 bg-white/95"
+            className="glass-crystal-dark rounded-[28px] max-w-2xl w-full p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto space-y-4 border border-white/20 text-white"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between border-b border-[#14452F]/10 pb-3.5 gap-3">
+            <div className="flex items-start justify-between border-b border-white/12 pb-3.5 gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-xl font-extrabold text-[#0F2419]">
+                  <h3 className="text-xl font-extrabold text-white">
                     {currentLang === 'hi' ? selectedPart.nameHi : currentLang === 'en' ? selectedPart.nameEn : selectedPart.nameMr}
                   </h3>
                   {selectedPart.isDiagnosticPriority && (
-                    <span className="text-xs bg-amber-400 text-[#0F2419] px-2.5 py-0.5 rounded-lg font-black">
+                    <span className="text-xs bg-amber-400 text-[#1F1404] px-2.5 py-0.5 rounded-lg font-black">
                       {t('highDiagnosticValue', currentLang)}
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-bold text-[#1E563B] mt-0.5">
+                <p className="text-xs font-bold text-emerald-300 mt-0.5">
                   {selectedPart.nameEn} · {selectedPart.category}
                 </p>
               </div>
@@ -146,19 +146,19 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
               <button
                 type="button"
                 onClick={() => setSelectedPart(null)}
-                className="w-10 h-10 rounded-xl bg-[#EEF4F0] hover:bg-[#DCE9E1] text-[#0F2419] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="w-full h-48 bg-white rounded-2xl border border-[#14452F]/10 flex items-center justify-center p-3">
+            <div className="w-full h-48 bg-[#EEF6F1]/95 rounded-2xl border border-emerald-200/30 flex items-center justify-center p-3 shadow-inner">
               <BotanicalSvgDiagram type={selectedPart.svgType} isPriority={selectedPart.isDiagnosticPriority} large />
             </div>
 
-            <div className="bg-emerald-50/80 p-4 rounded-2xl border border-emerald-200/80 text-xs sm:text-sm text-[#1E3326] space-y-1">
-              <span className="font-extrabold text-[#14452F] block">
+            <div className="bg-emerald-500/12 p-4 rounded-2xl border border-emerald-400/25 text-xs sm:text-sm text-emerald-50 space-y-1">
+              <span className="font-extrabold text-emerald-300 block">
                 {currentLang === 'mr' ? 'वनस्पतीशास्त्रीय वर्णन:' : currentLang === 'hi' ? 'वानस्पतिक विवरण:' : 'Botanical Description:'}
               </span>
               <p className="leading-relaxed">
@@ -166,9 +166,9 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
               </p>
             </div>
 
-            <div className="bg-amber-50/85 p-4 rounded-2xl border border-amber-200/90 text-xs sm:text-sm text-[#2A220E] space-y-1">
-              <span className="font-extrabold text-amber-950 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-600" />
+            <div className="bg-amber-400/12 p-4 rounded-2xl border border-amber-300/30 text-xs sm:text-sm text-amber-50 space-y-1">
+              <span className="font-extrabold text-amber-300 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-300" />
                 <span>
                   {currentLang === 'mr' ? 'क्षेत्रात कसे तपासावे? (१०x भिंग टीप):' : currentLang === 'hi' ? 'क्षेत्रीय निरीक्षण सुझाव:' : 'Field Examination Tip (10x Lens):'}
                 </span>
@@ -179,16 +179,16 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
             </div>
 
             <div>
-              <h4 className="text-xs font-extrabold text-[#0F2419] uppercase tracking-wider mb-2">
+              <h4 className="text-xs font-extrabold text-emerald-200 uppercase tracking-wider mb-2">
                 {currentLang === 'mr' ? 'विविध प्रजातींमधील प्रकार:' : currentLang === 'hi' ? 'विभिन्न प्रजातियों में प्रकार:' : 'Diagnostic Variations:'}
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {selectedPart.variations.map((v, i) => (
-                  <div key={i} className="bg-[#F5F9F6] p-3 rounded-2xl border border-[#14452F]/10 text-xs">
-                    <p className="font-extrabold text-[#0F2419]">
+                  <div key={i} className="bg-white/[0.06] p-3 rounded-2xl border border-white/12 text-xs">
+                    <p className="font-extrabold text-white">
                       {currentLang === 'en' ? v.labelEn : v.labelMr}
                     </p>
-                    <p className="text-[#465E4F] mt-0.5 leading-relaxed">
+                    <p className="text-emerald-100/75 mt-0.5 leading-relaxed">
                       {currentLang === 'en' ? v.descEn : v.descMr}
                     </p>
                   </div>
@@ -200,7 +200,7 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
               <button
                 type="button"
                 onClick={() => setSelectedPart(null)}
-                className="min-h-[44px] px-5 bg-[#14452F] text-white rounded-xl text-xs font-extrabold hover:bg-[#0F3725] transition-colors cursor-pointer"
+                className="min-h-[44px] px-5 bg-emerald-500 hover:bg-emerald-400 text-[#042114] rounded-xl text-xs font-extrabold transition-colors cursor-pointer"
               >
                 {currentLang === 'mr' ? 'बंद करा' : currentLang === 'hi' ? 'बंद करें' : 'Close'}
               </button>

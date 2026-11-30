@@ -141,7 +141,7 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                     ? (currentLang === 'mr' ? `चुकीचा ${treeSlotLabel.mr} नोंदवा` : `Report ${treeSlotLabel.en}`)
                     : (currentLang === 'mr' ? 'चुकीचा फोटो नोंदवा' : currentLang === 'hi' ? 'गलत फोटो रिपोर्ट करें' : 'Report Incorrect Image')}
                 </h3>
-                <span className="text-[10px] font-black uppercase tracking-wider bg-red-100 text-red-900 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-black uppercase tracking-wider bg-red-100 text-red-900 px-2 py-0.5 rounded-full">
                   {currentLang === 'mr' ? 'AI निरीक्षक' : 'AI Inspector'}
                 </span>
               </div>
@@ -176,7 +176,7 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                     {treeSlotLabel ? treeSlotLabel.icon : '🔍'}
                   </div>
                 )}
-                <span className="absolute bottom-0 inset-x-0 bg-red-900/90 text-white text-[9px] font-bold text-center py-0.5">
+                <span className="absolute bottom-0 inset-x-0 bg-red-900/90 text-white text-xs font-bold text-center py-0.5">
                   {isSeedReport
                     ? (currentLang === 'mr' ? 'बियाणे फोटो' : 'Seed Photo')
                     : isTreePartReport
@@ -192,7 +192,7 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                 <span className="text-stone-500 italic block font-serif">
                   {species.scientificName}
                 </span>
-                <span className="inline-block text-[10px] px-2 py-0.5 rounded-md bg-stone-200 text-stone-700 font-mono">
+                <span className="inline-block text-xs px-2 py-0.5 rounded-md bg-stone-200 text-stone-700 font-mono">
                   {species.family || 'Botanical'}
                 </span>
               </div>
@@ -274,7 +274,7 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                   </span>
                 </div>
 
-                <div className="space-y-1 text-[11px] text-emerald-200">
+                <div className="space-y-1 text-xs text-emerald-200">
                   <p className={currentStep >= 1 ? 'font-bold text-amber-300' : 'opacity-60'}>
                     ✓ {currentLang === 'mr' ? '१. वापरकर्त्याची तक्रार व प्रजाती वैज्ञानिक नाव प्राप्त झाले.' : '1. Received user report and species scientific name.'}
                   </p>
@@ -328,7 +328,7 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                 <span className="font-black text-xs block">
                   {currentLang === 'mr' ? 'AI इन्स्पेक्टरने फोटोची दुरुस्ती केली!' : 'AI Inspector Rectified the Photo!'}
                 </span>
-                <span className="text-[11px] text-emerald-800">
+                <span className="text-xs text-emerald-800">
                   {currentLang === 'mr'
                     ? 'नवीन प्रमाणित बॉटनिकल छायाचित्र ॲपमध्ये यशस्वीरीत्या लागू करण्यात आले आहे.'
                     : 'Verified botanical photograph has been successfully applied across the app.'}
@@ -340,7 +340,7 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
             <div className="grid grid-cols-2 gap-2.5">
               {/* Old Reported Image */}
               <div className="bg-red-50 p-2.5 rounded-2xl border border-red-200 space-y-1.5">
-                <span className="text-[10px] font-bold text-red-900 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-red-900 uppercase tracking-wider block">
                   {currentLang === 'mr' ? '❌ जुना संशयित फोटो' : '❌ Reported Photo'}
                 </span>
                 <div className="h-28 rounded-xl overflow-hidden bg-stone-200 border border-red-300">
@@ -350,14 +350,14 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                     className="w-full h-full object-cover opacity-75 grayscale-25"
                   />
                 </div>
-                <span className="text-[10px] text-red-700 block truncate italic">
+                <span className="text-xs text-red-700 block truncate italic">
                   {currentLang === 'mr' ? 'तक्रार: ' : 'Issue: '}
                   {currentLang === 'en' ? (selectedReasonObj?.labelEn || customComment || 'Incorrect photo') : finalReasonText}
                 </span>
               </div>
 
               <div className="bg-emerald-50 p-2.5 rounded-2xl border border-emerald-300 space-y-1.5">
-                <span className="text-[10px] font-bold text-emerald-950 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-emerald-950 uppercase tracking-wider block">
                   {rectificationResult.rectifiedImageUrl
                     ? (currentLang === 'mr' ? '✅ AI प्रमाणित अस्सल फोटो' : '✅ Verified Authentic Photo')
                     : (currentLang === 'mr' ? '🚫 चुकीचा फोटो काढला' : '🚫 Wrong Image Removed')}
@@ -371,12 +371,12 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <span className="text-[10px] font-bold text-emerald-900 block truncate">
+                    <span className="text-xs font-bold text-emerald-900 block truncate">
                       {rectificationResult.attribution.caption}
                     </span>
                   </>
                 ) : (
-                  <div className="h-28 rounded-xl bg-white border border-emerald-200 flex items-center justify-center p-2 text-center text-[11px] font-bold text-emerald-950">
+                  <div className="h-28 rounded-xl bg-white border border-emerald-200 flex items-center justify-center p-2 text-center text-xs font-bold text-emerald-950">
                     {currentLang === 'mr'
                       ? 'अस्सल छायाचित्र न मिळाल्याने चुकीचा फोटो लावला गेला नाही — चुकीचा फोटो कायमचा काढला.'
                       : 'Wrong photo removed cleanly. No unverified fallback was attached.'}
@@ -387,14 +387,14 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
 
             {/* AI Scientific Reasoning Card */}
             <div className="bg-stone-50 rounded-2xl p-3.5 border border-stone-200 space-y-1 text-xs text-stone-800">
-              <span className="font-bold block text-[11px] uppercase tracking-wider text-emerald-900 flex items-center space-x-1">
+              <span className="font-bold block text-xs uppercase tracking-wider text-emerald-900 flex items-center space-x-1">
                 <span>📚</span>
                 <span>{currentLang === 'mr' ? 'AI इन्स्पेक्टर वनस्पतीशास्त्रीय निर्वाळा:' : 'AI Inspector Botanical Verdict:'}</span>
               </span>
               <p className="leading-relaxed">
                 {rectificationResult.aiVerdict}
               </p>
-              <div className="pt-1.5 border-t border-stone-200 text-[10px] text-stone-500 flex items-center justify-between">
+              <div className="pt-1.5 border-t border-stone-200 text-xs text-stone-500 flex items-center justify-between">
                 <span>
                   {currentLang === 'mr' ? 'स्रोत: ' : 'Source: '}
                   {rectificationResult.attribution.source} ({rectificationResult.attribution.license})

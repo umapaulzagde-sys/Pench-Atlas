@@ -461,7 +461,7 @@ export const forestLegumeSpecies: GrassSpecies[] = [
     localNames: ['गुंज', 'Gunj', 'रत्ती'],
     family: 'Fabaceae (Leguminosae)',
     subfamily: 'Faboideae',
-    tribe: 'Phaseoleae',
+    tribe: 'Abreae',
     habit: 'Perennial woody twinning climber',
     heightRange: '200 - 500 cm',
     palatability: 'Toxic',

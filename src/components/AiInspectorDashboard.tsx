@@ -492,12 +492,12 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 <h3 className="text-base sm:text-lg font-black tracking-tight text-white">
                   {currentLang === 'mr' ? 'AI बॉटनिकल इन्स्पेक्टर व मॉनिटर डॅशबोर्ड' : 'AI Inspector, Function Monitor & Rectifier'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400 text-stone-950">
+                <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-amber-400 text-stone-950">
                   Gemini 4 Hydrogen
                 </span>
                 {aiStatusBadge && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                       aiStatusBadge.working
                         ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
                         : 'bg-amber-500/25 text-amber-200 border border-amber-400/50'
@@ -526,31 +526,31 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
         {/* 4 Key KPIs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
           <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] uppercase font-bold text-emerald-300 block">
+            <span className="text-xs uppercase font-bold text-emerald-300 block">
               {currentLang === 'mr' ? 'तपासलेल्या प्रजाती' : 'Species Audited'}
             </span>
             <span className="text-xl sm:text-2xl font-black text-white font-mono mt-0.5 block">
               {currentLang === 'mr' ? toMarathiNumerals(allSpecies.length) : allSpecies.length}
             </span>
-            <span className="text-[10px] text-emerald-200">
+            <span className="text-xs text-emerald-200">
               {currentLang === 'mr' ? 'संपूर्ण यादी समाविष्ट' : 'Full catalog included'}
             </span>
           </div>
 
           <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] uppercase font-bold text-amber-300 block">
+            <span className="text-xs uppercase font-bold text-amber-300 block">
               {currentLang === 'mr' ? 'दुरुस्त केलेले बदल' : 'Details Corrected'}
             </span>
             <span className="text-xl sm:text-2xl font-black text-amber-300 font-mono mt-0.5 block">
               {currentLang === 'mr' ? toMarathiNumerals(correctionsList.length) : correctionsList.length}
             </span>
-            <span className="text-[10px] text-amber-200">
+            <span className="text-xs text-amber-200">
               {currentLang === 'mr' ? 'थेट ॲपमध्ये लागू' : 'Live across the app'}
             </span>
           </div>
 
           <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] uppercase font-bold text-rose-300 block">
+            <span className="text-xs uppercase font-bold text-rose-300 block">
               {currentLang === 'mr' ? 'काढलेले चुकीचे फोटो' : 'Wrong Images Removed'}
             </span>
             <span className="text-xl sm:text-2xl font-black text-rose-300 font-mono mt-0.5 block">
@@ -558,13 +558,13 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 ? toMarathiNumerals(Math.max(removedImagesCount, blockedUrlsCount))
                 : Math.max(removedImagesCount, blockedUrlsCount)}
             </span>
-            <span className="text-[10px] text-rose-200">
+            <span className="text-xs text-rose-200">
               {currentLang === 'mr' ? 'कायमचे ब्लॉक व बदललेले' : 'Permanently blocked & replaced'}
             </span>
           </div>
 
           <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] uppercase font-bold text-emerald-300 block">
+            <span className="text-xs uppercase font-bold text-emerald-300 block">
               {currentLang === 'mr' ? 'ॲप कार्यप्रणाली' : 'App Functions'}
             </span>
             <span className="text-xl sm:text-2xl font-black text-white font-mono mt-0.5 block">
@@ -576,7 +576,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 ? '६/६'
                 : '6/6'}
             </span>
-            <span className="text-[10px] text-emerald-200">
+            <span className="text-xs text-emerald-200">
               {currentLang === 'mr' ? 'कार्यरत व सुरक्षित' : 'Operational & healthy'}
             </span>
           </div>
@@ -708,7 +708,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                     ? 'दिवसातून २ वेळा (दर १२ तासांनी) स्वयंचलित AI तपासणी व सुधारणा'
                     : 'Twice-Daily (Every 12h) Autonomous Data & Vision Audit'}
                 </span>
-                <span className="text-[11px] text-emerald-100/90 block">
+                <span className="text-xs text-emerald-100/90 block">
                   {currentLang === 'mr'
                     ? `अंतिम तपासणी: ${autonomousStatus.lastRunAt ? new Date(autonomousStatus.lastRunAt).toLocaleString() : 'लवकरच'} • पूर्ण चक्र: ${toMarathiNumerals(autonomousStatus.runsCompleted || 0)}`
                     : `Last check: ${autonomousStatus.lastRunAt ? new Date(autonomousStatus.lastRunAt).toLocaleString() : 'Pending'} • Cycles: ${autonomousStatus.runsCompleted || 0}`}
@@ -720,7 +720,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleToggleAutonomous}
-                className={`px-3 py-1.5 rounded-xl font-bold text-[11px] transition-all cursor-pointer border ${
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer border ${
                   autonomousStatus.enabled
                     ? 'bg-emerald-500 text-stone-950 border-emerald-300'
                     : 'bg-stone-800 text-stone-300 border-stone-600'
@@ -735,7 +735,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 type="button"
                 onClick={handleRunAutonomousNow}
                 disabled={isRunningAutonomousNow || isInspecting || isAuditingImages}
-                className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-[11px] flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isRunningAutonomousNow ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
@@ -749,7 +749,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
             </div>
           </div>
 
-          <p className="text-[11px] text-emerald-100/90">
+          <p className="text-xs text-emerald-100/90">
             {currentLang === 'mr' ? autonomousStatus.lastSummaryMr : autonomousStatus.lastSummaryEn}
           </p>
         </div>
@@ -778,7 +778,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
 
           <div className="flex items-center space-x-2 shrink-0">
             {authUser ? (
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
+              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
                 <Globe2 className="w-3.5 h-3.5 text-emerald-700" />
                 <span>{currentLang === 'en' ? 'Global Cloud Sync Active' : 'सर्व वापरकर्त्यांसाठी सिंक सक्रिय'}</span>
               </span>
@@ -787,7 +787,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 type="button"
                 onClick={handleGoogleSyncSignIn}
                 disabled={isSigningIn}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-stone-900 border border-amber-300 transition-colors cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 hover:bg-amber-200 text-stone-900 border border-amber-300 transition-colors cursor-pointer"
               >
                 {isSigningIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogIn className="w-3.5 h-3.5" />}
                 <span>{currentLang === 'en' ? 'Sign in for Cloud Sync' : 'ग्लोबल सिंकसाठी Google लॉगिन'}</span>
@@ -799,7 +799,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
         <form onSubmit={handleSubmitInspectorTask} className="space-y-3">
           <div className="grid grid-cols-1 gap-2.5">
             <div>
-              <label className="text-[11px] font-bold text-stone-700 block mb-1">
+              <label className="text-xs font-bold text-stone-700 block mb-1">
                 {currentLang === 'en'
                   ? 'Target Species (Optional — or mention species name below):'
                   : 'प्रजाती निवडा (पर्यायी — किंवा खालील मजकुरात नाव लिहा):'}
@@ -823,7 +823,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-stone-700 block mb-1">
+              <label className="text-xs font-bold text-stone-700 block mb-1">
                 {currentLang === 'en'
                   ? 'Describe Error or Inspection Task for एआय वनस्पति निरीक्षक:'
                   : 'एआय वनस्पति निरीक्षकासाठी चूक दुरुस्ती किंवा तपासावयाचे काम लिहा:'}
@@ -844,7 +844,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
 
           {/* Quick-fill prompt helpers */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-stone-500 mr-1">
+            <span className="text-xs font-bold text-stone-500 mr-1">
               {currentLang === 'en' ? 'Quick Tasks:' : 'झटपट नमुने:'}
             </span>
             {[
@@ -881,7 +881,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 key={idx}
                 type="button"
                 onClick={() => setTaskPrompt(chip.text)}
-                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-950 border border-stone-200 hover:border-emerald-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-950 border border-stone-200 hover:border-emerald-300 text-xs font-semibold transition-colors cursor-pointer"
               >
                 {chip.label}
               </button>
@@ -889,7 +889,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-stone-500">
+            <span className="text-xs text-stone-500">
               {currentLang === 'en'
                 ? 'Verified fixes are saved to global database and shown to all app users.'
                 : 'सत्यापित दुरुस्ती त्वरित सर्व वापरकर्त्यांच्या अ‍ॅपमध्ये दिसते.'}
@@ -957,7 +957,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
               </div>
 
               {taskResult.matchedSpeciesName && (
-                <span className="px-2 py-0.5 rounded-lg bg-white/80 border border-stone-200 text-[11px] font-bold text-stone-800">
+                <span className="px-2 py-0.5 rounded-lg bg-white/80 border border-stone-200 text-xs font-bold text-stone-800">
                   {taskResult.matchedSpeciesName}
                 </span>
               )}
@@ -970,7 +970,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
             {taskResult.corrections && taskResult.corrections.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 {taskResult.corrections.map((c) => (
-                  <div key={c.id} className="p-2.5 rounded-xl bg-white border border-emerald-200 text-[11px] space-y-1">
+                  <div key={c.id} className="p-2.5 rounded-xl bg-white border border-emerald-200 text-xs space-y-1">
                     <div className="font-bold text-stone-900">
                       {c.speciesName} — <span className="text-emerald-800">{c.field}</span>
                     </div>
@@ -982,7 +982,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
             )}
 
             {taskResult.groundingSources && taskResult.groundingSources.length > 0 && (
-              <div className="pt-1 border-t border-black/10 text-[11px] opacity-85">
+              <div className="pt-1 border-t border-black/10 text-xs opacity-85">
                 <span className="font-bold">📚 संदर्भ स्रोत (Online Grounding): </span>
                 <span>{taskResult.groundingSources.slice(0, 4).join(' • ')}</span>
               </div>
@@ -999,7 +999,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
               <Activity className="w-4 h-4 text-[#14452F]" />
               <span>{currentLang === 'mr' ? 'ॲपमधील सर्व कार्यप्रणाली स्थिती (Functions Monitor)' : 'App Functions Status Monitor'}</span>
             </h4>
-            <p className="text-[11px] text-stone-500">
+            <p className="text-xs text-stone-500">
               {currentLang === 'mr'
                 ? 'डेटाबेस, AI इंजिन, गुगल भाषांतर, ऑफलाईन पॅकेज व फोटो गाळणी योग्य सुरू असल्याची खात्री'
                 : 'Live diagnostics across storage, AI backend, translator, offline package & image filters'}
@@ -1033,12 +1033,12 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                 <span className="font-bold text-stone-900 block truncate">
                   {currentLang === 'en' ? fn.nameEn : fn.nameMr}
                 </span>
-                <span className="text-[11px] text-stone-600 block mt-0.5">
+                <span className="text-xs text-stone-600 block mt-0.5">
                   {currentLang === 'en' ? fn.detailEn : fn.detailMr}
                 </span>
               </div>
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                className={`px-2 py-0.5 rounded-md text-xs font-black shrink-0 ${
                   fn.status === 'working' || fn.status === 'repaired'
                     ? 'bg-emerald-700 text-white'
                     : fn.status === 'offline'
@@ -1060,7 +1060,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
             <Sparkles className="w-4 h-4 text-amber-500" />
             <span>{currentLang === 'mr' ? 'AI सध्या काय करत आहे (Live AI Activity)' : 'What AI Is Doing (Activity Log)'}</span>
           </h4>
-          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200">
+          <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200">
             {monitorState?.aiCurrentTask || (currentLang === 'en' ? 'Ready (Monitoring)' : 'सज्ज (देखरेख सुरू)')}
           </span>
         </div>
@@ -1083,7 +1083,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                     {currentLang === 'en' ? act.messageEn : act.messageMr}
                   </span>
                 </div>
-                <span className="text-[10px] font-mono text-stone-400 shrink-0">
+                <span className="text-xs font-mono text-stone-400 shrink-0">
                   {new Date(act.timestamp).toLocaleTimeString()}
                 </span>
               </div>
@@ -1140,7 +1140,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
               }`}
             >
               <span>{tab.label}</span>
-              <span className="text-[10px] font-mono opacity-80">({toMarathiNumerals(tab.count)})</span>
+              <span className="text-xs font-mono opacity-80">({toMarathiNumerals(tab.count)})</span>
             </button>
           ))}
         </div>
@@ -1173,14 +1173,14 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                   <span className="text-sm font-black text-stone-900 block">
                     {corr.speciesName}
                   </span>
-                  <span className="text-[11px] text-stone-500">
+                  <span className="text-xs text-stone-500">
                     {currentLang === 'en' ? 'Field:' : 'घटक:'}{' '}
                     <strong className="text-stone-700">{corr.field}</strong> • {new Date(corr.timestamp).toLocaleString()}
                   </span>
                 </div>
 
                 <span
-                  className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border shrink-0 ${
+                  className={`text-xs font-bold px-2.5 py-1 rounded-lg border shrink-0 ${
                     isPhotoRemoval
                       ? 'bg-rose-100 text-rose-900 border-rose-300'
                       : 'bg-emerald-100 text-emerald-900 border-emerald-300'
@@ -1192,7 +1192,7 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div className="bg-red-50/70 p-3 rounded-xl border border-red-200 space-y-1">
-                  <span className="font-bold text-red-900 flex items-center space-x-1 text-[11px] uppercase tracking-wider">
+                  <span className="font-bold text-red-900 flex items-center space-x-1 text-xs uppercase tracking-wider">
                     {isPhotoRemoval ? <Trash2 className="w-3.5 h-3.5 text-red-600" /> : <XCircle className="w-3.5 h-3.5 text-red-600" />}
                     <span>
                       {isPhotoRemoval
@@ -1200,30 +1200,30 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
                         : currentLang === 'mr' ? '❌ जुनी चुकीची माहिती:' : '❌ Old Wrong Info:'}
                     </span>
                   </span>
-                  <p className="text-stone-800 line-through opacity-80 leading-relaxed font-mono break-all text-[11px]">
+                  <p className="text-stone-800 line-through opacity-80 leading-relaxed font-mono break-all text-xs">
                     {corr.oldValue}
                   </p>
                 </div>
 
                 <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-300 space-y-1">
-                  <span className="font-bold text-emerald-950 flex items-center space-x-1 text-[11px] uppercase tracking-wider">
+                  <span className="font-bold text-emerald-950 flex items-center space-x-1 text-xs uppercase tracking-wider">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
                     <span>{currentLang === 'mr' ? '✅ AI ने केलेला बदल / अचूक नोंद:' : '✅ AI Rectified Output:'}</span>
                   </span>
-                  <p className="font-bold text-emerald-950 leading-relaxed font-mono break-all text-[11px]">
+                  <p className="font-bold text-emerald-950 leading-relaxed font-mono break-all text-xs">
                     {corr.newValue}
                   </p>
                 </div>
               </div>
 
-              <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200/80 text-[11px] text-stone-600 flex items-start justify-between gap-2">
+              <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200/80 text-xs text-stone-600 flex items-start justify-between gap-2">
                 <p>
                   <strong className="text-stone-800 font-semibold">
                     {currentLang === 'en' ? '📚 Source & Analysis:' : '📚 कारण व विश्लेषण:'}
                   </strong>{' '}
                   {corr.sourceOrReason}
                 </p>
-                <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-stone-300 shrink-0 font-bold text-emerald-800">
+                <span className="text-xs font-mono bg-white px-2 py-0.5 rounded border border-stone-300 shrink-0 font-bold text-emerald-800">
                   {corr.confidence}%
                 </span>
               </div>

@@ -26,7 +26,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         data-no-dom-translate="true"
         className={
           compact
-            ? 'flex items-center space-x-1 px-2.5 min-h-[38px] rounded-xl text-[11px] font-extrabold bg-emerald-700 hover:bg-emerald-600 text-amber-200 border border-emerald-400/40 shadow-xs transition-all cursor-pointer whitespace-nowrap'
+            ? 'flex items-center space-x-1 px-2.5 min-h-[38px] rounded-xl text-xs font-extrabold bg-emerald-700 hover:bg-emerald-600 text-amber-200 border border-emerald-400/40 shadow-xs transition-all cursor-pointer whitespace-nowrap'
             : 'w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-sm transition-all cursor-pointer'
         }
         title={
@@ -61,7 +61,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           data-no-dom-translate="true"
           className={
             compact
-              ? 'flex items-center space-x-1 px-2.5 min-h-[38px] rounded-xl text-[11px] font-extrabold bg-emerald-700 hover:bg-emerald-600 text-amber-200 border border-emerald-400/40 shadow-xs transition-all cursor-pointer whitespace-nowrap'
+              ? 'flex items-center space-x-1 px-2.5 min-h-[38px] rounded-xl text-xs font-extrabold bg-emerald-700 hover:bg-emerald-600 text-amber-200 border border-emerald-400/40 shadow-xs transition-all cursor-pointer whitespace-nowrap'
               : 'w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-sm transition-all cursor-pointer'
           }
         >

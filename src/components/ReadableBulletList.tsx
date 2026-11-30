@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Language } from '../types';
 import { splitToReadableBullets } from '../utils/readableBullets';
 import { toMarathiNumerals } from '../utils/translationEngine';
+import { toPlainBotanicalLanguage } from '../utils/plainLanguageSimplifier';
 
 export type BulletTone = 'emerald' | 'amber' | 'teal' | 'rose' | 'dark';
 
@@ -55,14 +56,19 @@ export const ReadableBulletList: React.FC<ReadableBulletListProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
 
-  const bullets = useMemo(() => splitToReadableBullets(text), [text]);
+  const bullets = useMemo(
+    () => splitToReadableBullets(toPlainBotanicalLanguage(text, currentLang)),
+    [text, currentLang]
+  );
   if (bullets.length === 0) return null;
 
   const style = TONE_STYLES[tone];
-  const textSize = compact ? 'text-[12px] sm:text-[12.5px] leading-snug' : 'text-[12.5px] sm:text-[13.5px] leading-snug';
+  const textSize = compact
+    ? 'text-sm sm:text-[0.95rem] leading-relaxed'
+    : 'text-[0.95rem] sm:text-base leading-relaxed';
 
-  // Single short point: display cleanly without redundant bullet clutter
-  if (bullets.length === 1 && bullets[0].length <= 85 && !forceBullets) {
+  // Only keep ultra-short labels unbulleted; display descriptive field notes as crisp scannable bullets
+  if (bullets.length === 1 && bullets[0].length <= 65 && !forceBullets) {
     return (
       <p className={`${textSize} ${style.text} font-medium ${className}`}>
         {bullets[0]}
@@ -76,13 +82,13 @@ export const ReadableBulletList: React.FC<ReadableBulletListProps> = ({
   const formattedHidden = currentLang === 'mr' ? toMarathiNumerals(String(hiddenCount)) : String(hiddenCount);
 
   return (
-    <div className={`space-y-1.5 ${className}`}>
-      <ul className={compact ? 'space-y-1' : 'space-y-1.5'}>
+    <div className={`space-y-2 ${className}`}>
+      <ul className={compact ? 'space-y-1.5' : 'space-y-2'}>
         {visibleBullets.map((item, idx) => (
-          <li key={idx} className={`flex items-start gap-2 ${textSize} ${style.text}`}>
+          <li key={idx} className={`flex items-start gap-2.5 ${textSize} ${style.text}`}>
             <span
               aria-hidden="true"
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${compact ? 'mt-[6px]' : 'mt-[7px]'} ${style.dot}`}
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${compact ? 'mt-[9px]' : 'mt-[10px]'} ${style.dot}`}
             />
             <span className="flex-1">{item}</span>
           </li>
@@ -93,7 +99,7 @@ export const ReadableBulletList: React.FC<ReadableBulletListProps> = ({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${style.button}`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${style.button}`}
         >
           {expanded ? (
             <>

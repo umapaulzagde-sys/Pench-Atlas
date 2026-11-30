@@ -1,6 +1,6 @@
 {
   "name": "Grass and Legumes Field Notebook (गवत व द्विदल शिंबी वनस्पती क्षेत्रीय नोंदवही)",
-  "description": "वनस्पती व द्विदल प्रजाती ओळख, सर्वेक्षण व कुरण विकास. Compiled by Govind Mendhe, Forest Guard, Pench Tiger Reserve (govind.mendhe@gmail.com).",
+  "description": "Independent educational study atlas for native grasses, forest trees, medicinal flora, and legumes of the Pench & Vidarbha region. Not an official government application. Compiled by Govind Mendhe (govind.mendhe@gmail.com).",
   "requestFramePermissions": ["geolocation", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

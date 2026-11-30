@@ -27,7 +27,7 @@ const cleanFragment = (raw: string): string => {
   return s;
 };
 
-const splitLongClause = (chunk: string, maxLen = 115): string[] => {
+const splitLongClause = (chunk: string, maxLen = 92): string[] => {
   if (chunk.length <= maxLen) return [chunk];
 
   // Try splitting on clear clause separators (em/en dash, conjunctions in EN/MR/HI)
@@ -40,7 +40,7 @@ const splitLongClause = (chunk: string, maxLen = 115): string[] => {
   // Merge overly tiny fragments back with their neighbor so bullets stay meaningful
   const merged: string[] = [];
   for (const part of parts) {
-    if (merged.length > 0 && (part.length < 22 || merged[merged.length - 1].length < 22)) {
+    if (merged.length > 0 && (part.length < 18 || merged[merged.length - 1].length < 18)) {
       merged[merged.length - 1] = `${merged[merged.length - 1]} — ${part}`;
     } else {
       merged.push(part);

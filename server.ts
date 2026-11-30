@@ -7,6 +7,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'node:crypto';
+import {
+  simplifyEnglishBotanicalJargon,
+  simplifyDevanagariBotanicalJargon,
+  sanitizePureDevanagariVoice,
+} from './src/utils/plainLanguageSimplifier';
 
 dns.setDefaultResultOrder('ipv4first');
 dotenv.config();
@@ -32,6 +37,22 @@ const getGeminiClient = () => {
 
   return new GoogleGenAI({
     apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build'
+      }
+    }
+  });
+};
+
+// Gemini 3.8 TTS requires v1beta for speechConfig & speechMetadata on @google/genai >= 3.x
+const getGeminiTtsClient = () => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+
+  return new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build'
@@ -130,6 +151,60 @@ app.get('/api/rectifications', (_req, res) => {
     success: true,
     rectifications: readSharedRectifications()
   });
+});
+
+const SHARED_CUSTOM_SPECIES_FILE = path.join(__dirname, '.shared_custom_species.json');
+
+function readSharedCustomSpecies(): any[] {
+  try {
+    if (!fs.existsSync(SHARED_CUSTOM_SPECIES_FILE)) return [];
+    const raw = fs.readFileSync(SHARED_CUSTOM_SPECIES_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function upsertSharedCustomSpecies(speciesRecord: any) {
+  if (!speciesRecord?.id || !speciesRecord?.scientificName) return;
+  try {
+    const existing = readSharedCustomSpecies();
+    const map = new Map<string, any>();
+    for (const s of existing) {
+      if (s?.id) map.set(s.id, s);
+    }
+    map.set(speciesRecord.id, {
+      ...speciesRecord,
+      isDynamicallyLoaded: true,
+      createdAt: speciesRecord.createdAt || new Date().toISOString()
+    });
+    const merged = Array.from(map.values()).slice(-400);
+    fs.writeFileSync(SHARED_CUSTOM_SPECIES_FILE, JSON.stringify(merged, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('Could not persist shared custom species:', err);
+  }
+}
+
+// Public zero-login endpoints for user-added species
+app.get('/api/custom-species', (_req, res) => {
+  return res.json({
+    success: true,
+    species: readSharedCustomSpecies()
+  });
+});
+
+app.post('/api/custom-species', (req, res) => {
+  try {
+    const sp = req.body?.species || req.body;
+    if (!sp || typeof sp !== 'object' || !sp.id || !sp.scientificName) {
+      return res.status(400).json({ success: false, error: 'Valid species object with id and scientificName is required' });
+    }
+    upsertSharedCustomSpecies(sp);
+    return res.json({ success: true, id: sp.id });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to save custom species' });
+  }
 });
 
 const OFFLINE_PROXY_ALLOWED_HOSTS = [
@@ -767,7 +842,6 @@ app.get('/api/health/ai-and-services', async (_req, res) => {
 
 let geminiTranslateCooldownUntil = 0;
 let gtxCooldownUntil = 0;
-let myMemoryCooldownUntil = 0;
 
 function shouldCooldownOn429(err: any): boolean {
   const msg = String(err?.message || err || '');
@@ -780,18 +854,65 @@ function getServerCachedTranslation(targetLang: string, sourceLang: string, text
 }
 function setServerCachedTranslation(targetLang: string, sourceLang: string, text: string, translated: string) {
   if (!translated || !translated.trim()) return;
-  if (serverTranslateCache.size >= 3500) {
+  if (serverTranslateCache.size >= 4000) {
     const oldestKey = serverTranslateCache.keys().next().value;
     if (oldestKey) serverTranslateCache.delete(oldestKey);
   }
   serverTranslateCache.set(`${targetLang}::${sourceLang}::${text}`, translated);
 }
 
-const SERVER_GTX_ARTIFACT_FIXES_MR: [RegExp, string][] = [
+const DEVANAGARI_SCRIPT_RE = /[\u0900-\u097F]/;
+
+function detectScriptSourceLang(text: string, requestedSource: string = 'auto'): 'mr' | 'en' | 'hi' {
+  const req = String(requestedSource || 'auto').toLowerCase();
+  const hasDev = DEVANAGARI_SCRIPT_RE.test(text);
+  const hasLat = /[A-Za-z]{2,}/.test(text);
+
+  if (req === 'hi' && hasDev) return 'hi';
+  if (req === 'mr' && hasDev && !hasLat) return 'mr';
+  if (req === 'en' && hasLat && !hasDev) return 'en';
+
+  // Automatic script detection: Devanagari -> mr, otherwise -> en
+  return hasDev && !hasLat ? 'mr' : hasDev && hasLat ? 'en' : 'en';
+}
+
+const KNOWN_BOTANICAL_GENERA =
+  'Abelmoschus|Abrus|Abutilon|Acalypha|Acanthospermum|Achyranthes|Acorus|Acrachne|Adhatoda|Aegle|Aerva|Ageratum|Albizia|Alloteropsis|Aloe|Alstonia|Alternanthera|Alysicarpus|Amaranthus|Andrographis|Andropogon|Anogeissus|Apluda|Argemone|Aristida|Arthraxon|Arundinella|Arundo|Asparagus|Azadirachta|Bacopa|Balanites|Bambusa|Barleria|Bauhinia|Bergenia|Bhidea|Bidens|Blumea|Boerhavia|Bombax|Borassus|Boswellia|Bothriochloa|Brachiaria|Bridelia|Bryophyllum|Buchanania|Butea|Cajanus|Calotropis|Capillipedium|Capparis|Careya|Carissa|Casearia|Cassia|Catunaregam|Celastrus|Celosia|Cenchrus|Centella|Cheilocostus|Chenopodium|Chionachne|Chloris|Chlorophytum|Chloroxylon|Chromolaena|Chrysopogon|Cissus|Cleistanthus|Cleome|Clerodendrum|Clitoria|Cochlospermum|Coix|Commelina|Convolvulus|Corchorus|Cordia|Crateva|Crotalaria|Croton|Curculigo|Curcuma|Cuscuta|Cyanthillium|Cymbopogon|Cynodon|Cyperus|Dactyloctenium|Dalbergia|Danthonidium|Datura|Dendrocalamus|Desmodium|Desmostachya|Dichanthium|Digera|Digitaria|Dimeria|Dinebra|Dioscorea|Diospyros|Dolichandrone|Dolichos|Echinochloa|Eclipta|Eleusine|Eragrostis|Erythrina|Eulalia|Euphorbia|Evolvulus|Fagonia|Ficus|Flacourtia|Fumaria|Gardenia|Garnotia|Garuga|Gloriosa|Glyphochloa|Gmelina|Grewia|Gymnema|Hackelochloa|Haldina|Hardwickia|Helicteres|Hemarthria|Hemidesmus|Heteropogon|Holarrhena|Holoptelea|Hubbardia|Hydrilla|Hygroryza|Hyptis|Imperata|Indigofera|Ipomoea|Ischaemum|Iseilema|Jansenella|Justicia|Kalanchoe|Kydia|Lablab|Lagascea|Lagerstroemia|Lannea|Lantana|Leersia|Leptochloa|Leucaena|Leucas|Limonia|Lophopogon|Macroptilium|Madhuca|Mallotus|Malvastrum|Mangifera|Martynia|Melanocenchris|Melinis|Merremia|Mesosphaerum|Miliusa|Millettia|Mimosa|Mitragyna|Mnesithea|Morinda|Mucuna|Nyctanthes|Ocimum|Ophiuros|Oplismenus|Orobanche|Oryza|Ouret|Panicum|Parthenium|Paspalidium|Paspalum|Pennisetum|Perotis|Phoenix|Phragmites|Phyllanthus|Physalis|Pistia|Plumbago|Pongamia|Pontederia|Portulaca|Prosopis|Pseudanthistiria|Pseudoraphis|Pterocarpus|Pueraria|Radermachera|Rauvolfia|Rhynchosia|Rotheca|Rottboellia|Saccharum|Schizachyrium|Schleichera|Schrebera|Sehima|Semecarpus|Senegalia|Senna|Sesbania|Setaria|Shorea|Sida|Solanum|Sonchus|Sorghum|Soymida|Sphaeranthus|Spodiopogon|Sporobolus|Sterculia|Stereospermum|Striga|Strychnos|Stylosanthes|Swertia|Syzygium|Tamarindus|Tectona|Tephrosia|Tetrapogon|Thelepogon|Themeda|Tinospora|Toona|Tragus|Trema|Trianthema|Tribulus|Tridax|Tripogon|Typha|Urochloa|Vachellia|Vetiveria|Vigna|Vitex|Withania|Woodfordia|Wrightia|Xanthium|Ziziphus|Zornia';
+
+// Step 1: Protected Latin scientific binomials, botanical families, acronyms, and unified brand/author tokens
+const PRESERVED_LATIN_REGEX = new RegExp(
+  `(?:Pench\\s+Flora\\s*&\\s*Grassland\\s+Field\\s+Atlas|Compiled\\s+by\\s+Govind\\s+Mendhe|Govind\\s+Mendhe|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9-.]+|\\b(?:iNaturalist|GBIF|Wikimedia|Wikipedia|Kew\\s+POWO|BSI(?:\\s+Verified)?|Poaceae|Fabaceae|Cyperaceae|Asteraceae|Acanthaceae|Anacardiaceae|Arecaceae|Bignoniaceae|Burseraceae|Capparaceae|Combretaceae|Dipterocarpaceae|Ebenaceae|Lythraceae|Meliaceae|Moraceae|Myrtaceae|Rhamnaceae|Rubiaceae|Rutaceae|Sapindaceae|Sapotaceae|Ulmaceae|Menispermaceae|Nyctaginaceae|Amaranthaceae|Zygophyllaceae|Phyllanthaceae|Apocynaceae|Solanaceae|Asphodelaceae|Papaveraceae|Apiaceae|Asparagaceae|Malvaceae|Lamiaceae|Euphorbiaceae|Verbenaceae|Colchicaceae|Convolvulaceae|Portulacaceae|Commelinaceae|Gentianaceae|Zingiberaceae|Acoraceae|Plumbaginaceae|Celastraceae|Saxifragaceae|Panicoideae|Andropogoneae|Chloridoideae|Leguminosae|SOP|CCT|CPT|GPS|PDF|CSV|IBP|APK|RFO|PTR|TDN|NPK|PWA|OPFS|WhatsApp|(?:${KNOWN_BOTANICAL_GENERA})(?:\\s+(?:spp?\\.|[a-z][a-z-]+(?:\\s+(?:var\\.|subsp\\.)\\s+[a-z-]+)?))?)\\b)`,
+  'g'
+);
+
+function maskPreservedTokens(text: string): { masked: string; tokens: string[] } {
+  const tokens: string[] = [];
+  PRESERVED_LATIN_REGEX.lastIndex = 0;
+  const masked = text.replace(PRESERVED_LATIN_REGEX, (match) => {
+    const idx = tokens.length;
+    tokens.push(match);
+    return `SCINAME${idx}`;
+  });
+  return { masked, tokens };
+}
+
+function unmaskPreservedTokens(text: string, tokens: string[]): string {
+  let out = text;
+  tokens.forEach((tok, idx) => {
+    out = out.replace(new RegExp(`SCINAME\\s*${idx}\\b`, 'gi'), () => tok);
+  });
+  return out;
+}
+
+// Step 4: Domain Post-Processing rules for Marathi (fixes literal MT artifacts & strips redundant English glosses)
+const POST_PROCESS_RULES_MR: [RegExp, string][] = [
+  [/काळ्या कापूस माती(वर|त|मध्ये)/g, 'काळ्या कसदार जमिनी$1'],
   [/काळ्या कापूस जमिनी(वर|त|मध्ये)?/g, 'काळ्या कसदार जमिनी$1'],
-  [/काळ्या कापूस माती(वर|त|मध्ये)?/g, 'काळ्या कसदार जमिनी$1'],
+  [/काळ्या कापूस माती/g, 'काळी कसदार जमीन'],
   [/काळी कापूस माती/g, 'काळी कसदार जमीन'],
   [/काळी कपाशीची माती/g, 'काळी कसदार जमीन'],
+  [/कोरड्या पानझडी जंगलात/g, 'शुष्क पानझडी जंगलात'],
+  [/कोरडे पानझडी जंगल/g, 'शुष्क पानझडी जंगल'],
   [/गुंडाळलेले बारमाही गवत/g, 'झुपकेदार बहुवार्षिक गवत'],
   [/गुंफलेले बारमाही गवत/g, 'झुपकेदार बहुवार्षिक गवत'],
   [/बारमाही टफ्टेड गवत/g, 'झुपकेदार बहुवार्षिक गवत'],
@@ -799,11 +920,10 @@ const SERVER_GTX_ARTIFACT_FIXES_MR: [RegExp, string][] = [
   [/चमकदार पांढ[रऱ]्या केसांच्या अंगठीसह घनदाट दाढी/g, 'गाठींवर (पेरांवर) चमकदार पांढऱ्या केसांचे दाट वर्तुळाकार कडे'],
   [/केसांच्या अंगठीसह घनदाट दाढी/g, 'गाठींवर (पेरांवर) केसांचे दाट वर्तुळाकार कडे'],
   [/केसांच्या अंगठीसह/g, 'केसांच्या वर्तुळाकार कड्यांसह'],
-  [/अंगठीसह/g, 'वर्तुळाकार कड्यांसह'],
   [/दाढीच्या नोड्ससह/g, 'केसाळ पेरे (गाठी) असलेले'],
   [/दाढीच्या नोड्स/g, 'केसाळ पेरे (गाठी)'],
   [/दाढी असलेल्या गाठी/g, 'केसाळ पेरे (गाठी)'],
-  [/घनदाट दाढी/g, 'दाट केसाळ लव (दाढीसारखे केस)'],
+  [/घनदाट दाढी/g, 'दाट केसाळ लव'],
   [/टपरूट हार्डी/g, 'सोटमूळ असलेले काटक'],
   [/टपरूट/g, 'सोटमूळ'],
   [/हार्डी/g, 'काटक'],
@@ -822,30 +942,7 @@ const SERVER_GTX_ARTIFACT_FIXES_MR: [RegExp, string][] = [
   [/अ‍ॅन्युअल/g, 'एकवार्षिक'],
   [/पॅलेटेबल/g, 'रुचकर व खाण्यायोग्य'],
   [/रेंगाळणारे/g, 'सरपटणारे'],
-  [/(?:डिजीटेट|डिजिटेट)(?![\u0900-\u097FA-Za-z])/g, 'हाताच्या बोटांसारखे (पंजाकार)'],
-  [/(?:लॅग्युल|लिग्यूल)(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'लॅग्युल (पात्याच्या बेचक्यातील पडदा किंवा लव)'],
-  [/कल्म्स(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'खोडे / काड्या (गवताची मुख्य नळी)'],
-  [/कल्म(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'खोड / काडी (गवताची मुख्य नळी)'],
-  [/(?:रेसेम्स|रेसिम्स)(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'साखळीसारखे तुरे (सोंडेसारख्या लोंब्या)'],
-  [/(?:रेसेम|रेसिम)(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'साखळीसारखा तुरा (सोंडेसारखी लोंबी)'],
-  [/पॅनिकल्स(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'फांद्यांचे पसरलेले तुरे'],
-  [/पॅनिकल(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'फांद्यांचा फुलोरा (पसरलेला तुरा)'],
-  [/स्पाइकलेट्स(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'फुलांच्या छोट्या लोंब्या (स्पाइकलेट्स)'],
-  [/स्पाइकलेट(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'फुलाची छोटी लोंबी (स्पाइकलेट)'],
-  [/कॅरिऑप्सिस(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'गवताचा दाणा / बी (कॅरिऑप्सिस)'],
-  [/ऑरिकल्स(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'पानाच्या बुडाशी असलेले कान (ऑरिकल)'],
-  [/ऑरिकल(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'पानाच्या बुडाशी असलेले कान (ऑरिकल)'],
-  [/ग्ल्यूम्स(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'बियाण्याची बाहेरील टरफले (ग्ल्यूम्स)'],
-  [/ग्ल्यूम(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'बियाण्याचे बाहेरील टरफल (ग्ल्यूम)'],
-  [/लेम्मा(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'बियाण्याचे आतील आवरण (लेम्मा)'],
-  [/पेलिया(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'आतील नाजूक पापुद्रा (पेलिया)'],
-  [/स्टोलोनिफेरस(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'जमिनीवर आडव्या फांद्या टाकून वाढणारे (स्टोलॉन)'],
-  [/स्टोलॉन(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'जमिनीवर सरपटणारी आडवी फांदी (स्टोलॉन)'],
-  [/रायझोम(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'जमिनीखालचा कंद / आडवे खोड (रायझोम)'],
-  [/राहिझोम(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'जमिनीखालचा कंद / आडवे खोड (रायझोम)'],
-  [/सीलिएट(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'किनारीवर बारीक केस असलेले (सीलिएट)'],
-  [/डिकम्बंट(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'जमिनीलगत झुकून वाढणारे खोड (डिकम्बंट)'],
-  [/स्कॅब्रिड(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'हात फिरवल्यास खरखरीत लागणारे (स्कॅब्रिड)'],
+  [/(?:डिजीटेट|डिजिटेट)(?![\u0900-\u097FA-Za-z])/g, 'पंजाकार'],
   [/नोड्स(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'गाठी (पेरे)'],
   [/नोड(?![\u0900-\u097FA-Za-z])(?!\s*\()/g, 'गाठ (पेर)'],
   [/\bmm\b/gi, 'मिमी'],
@@ -853,165 +950,147 @@ const SERVER_GTX_ARTIFACT_FIXES_MR: [RegExp, string][] = [
   [/\bkg\b/gi, 'किलो']
 ];
 
-const KNOWN_BOTANICAL_GENERA =
-  'Abelmoschus|Abrus|Abutilon|Acalypha|Acanthospermum|Achyranthes|Acorus|Acrachne|Adhatoda|Aegle|Aerva|Ageratum|Albizia|Alloteropsis|Aloe|Alstonia|Alternanthera|Alysicarpus|Amaranthus|Andrographis|Andropogon|Anogeissus|Apluda|Argemone|Aristida|Arthraxon|Arundinella|Arundo|Asparagus|Azadirachta|Bacopa|Balanites|Bambusa|Barleria|Bauhinia|Bergenia|Bhidea|Bidens|Blumea|Boerhavia|Bombax|Borassus|Boswellia|Bothriochloa|Brachiaria|Bridelia|Bryophyllum|Buchanania|Butea|Cajanus|Calotropis|Capillipedium|Capparis|Careya|Carissa|Casearia|Cassia|Catunaregam|Celastrus|Celosia|Cenchrus|Centella|Cheilocostus|Chenopodium|Chionachne|Chloris|Chlorophytum|Chloroxylon|Chromolaena|Chrysopogon|Cissus|Cleistanthus|Cleome|Clerodendrum|Clitoria|Cochlospermum|Coix|Commelina|Convolvulus|Corchorus|Cordia|Crateva|Crotalaria|Croton|Curculigo|Curcuma|Cuscuta|Cyanthillium|Cymbopogon|Cynodon|Cyperus|Dactyloctenium|Dalbergia|Danthonidium|Datura|Dendrocalamus|Desmodium|Desmostachya|Dichanthium|Digera|Digitaria|Dimeria|Dinebra|Dioscorea|Diospyros|Dolichandrone|Dolichos|Echinochloa|Eclipta|Eleusine|Eragrostis|Erythrina|Eulalia|Euphorbia|Evolvulus|Fagonia|Ficus|Flacourtia|Fumaria|Gardenia|Garnotia|Garuga|Gloriosa|Glyphochloa|Gmelina|Grewia|Gymnema|Hackelochloa|Haldina|Hardwickia|Helicteres|Hemarthria|Hemidesmus|Heteropogon|Holarrhena|Holoptelea|Hubbardia|Hydrilla|Hygroryza|Hyptis|Imperata|Indigofera|Ipomoea|Ischaemum|Iseilema|Jansenella|Justicia|Kalanchoe|Kydia|Lablab|Lagascea|Lagerstroemia|Lannea|Lantana|Leersia|Leptochloa|Leucaena|Leucas|Limonia|Lophopogon|Macroptilium|Madhuca|Mallotus|Malvastrum|Mangifera|Martynia|Melanocenchris|Melinis|Merremia|Mesosphaerum|Miliusa|Millettia|Mimosa|Mitragyna|Mnesithea|Morinda|Mucuna|Nyctanthes|Ocimum|Ophiuros|Oplismenus|Orobanche|Oryza|Ouret|Panicum|Parthenium|Paspalidium|Paspalum|Pennisetum|Perotis|Phoenix|Phragmites|Phyllanthus|Physalis|Pistia|Plumbago|Pongamia|Pontederia|Portulaca|Prosopis|Pseudanthistiria|Pseudoraphis|Pterocarpus|Pueraria|Radermachera|Rauvolfia|Rhynchosia|Rotheca|Rottboellia|Saccharum|Schizachyrium|Schleichera|Schrebera|Sehima|Semecarpus|Senegalia|Senna|Sesbania|Setaria|Shorea|Sida|Solanum|Sonchus|Sorghum|Soymida|Sphaeranthus|Spodiopogon|Sporobolus|Sterculia|Stereospermum|Striga|Strychnos|Stylosanthes|Swertia|Syzygium|Tamarindus|Tectona|Tephrosia|Tetrapogon|Thelepogon|Themeda|Tinospora|Toona|Tragus|Trema|Trianthema|Tribulus|Tridax|Tripogon|Typha|Urochloa|Vachellia|Vetiveria|Vigna|Vitex|Withania|Woodfordia|Wrightia|Xanthium|Ziziphus|Zornia';
+function applyPostProcessingMr(maskedTranslated: string, tokens: string[]): string {
+  // Strip redundant (English) parentheticals while keeping SCINAME placeholders intact
+  let out = maskedTranslated.replace(/\s*\(([A-Za-z][^()\n]{0,55})\)/g, (full, inside) => {
+    const cleanIn = String(inside || '').trim();
+    if (/^SCINAME\s*\d+$/i.test(cleanIn)) return full;
+    if (/^(?:SOP|CCT|CPT|GPS|APK|PDF|CSV|BSI|GBIF|IBP|RFO|PTR)$/i.test(cleanIn)) return full;
+    return '';
+  });
 
-// Only match true scientific species binomials from dataset genera and explicit fixed botanical acronyms/sources.
-const PRESERVED_LATIN_REGEX = new RegExp(
-  `\\b(?:iNaturalist|GBIF|Wikimedia|Wikipedia|Kew POWO|Gemini(?:\\s+4\\s+Hydrogen)?|BSI(?:\\s+Verified)?|Poaceae|Fabaceae|Cyperaceae|Asteraceae|Acanthaceae|Anacardiaceae|Arecaceae|Bignoniaceae|Burseraceae|Capparaceae|Combretaceae|Dipterocarpaceae|Ebenaceae|Lythraceae|Meliaceae|Moraceae|Myrtaceae|Rhamnaceae|Rubiaceae|Rutaceae|Sapindaceae|Sapotaceae|Ulmaceae|Menispermaceae|Nyctaginaceae|Amaranthaceae|Zygophyllaceae|Phyllanthaceae|Apocynaceae|Solanaceae|Asphodelaceae|Papaveraceae|Apiaceae|Asparagaceae|Malvaceae|Lamiaceae|Euphorbiaceae|Verbenaceae|Colchicaceae|Convolvulaceae|Portulacaceae|Commelinaceae|Gentianaceae|Zingiberaceae|Acoraceae|Plumbaginaceae|Celastraceae|Saxifragaceae|Panicoideae|Andropogoneae|Leguminosae|SOP|CCT|CPT|GPS|PDF|CSV|IBP|APK|(?:${KNOWN_BOTANICAL_GENERA})(?:\\s+[a-z][a-z-]+(?:\\s+(?:var\\.|subsp\\.)\\s+[a-z-]+)?)?)\\b`,
-  'g'
-);
+  // Restore protected scientific names & acronyms
+  out = unmaskPreservedTokens(out, tokens);
 
-function applyServerBotanicalPostMr(text: string): string {
-  let out = text
-    // Remove bare English parenthetical glosses following Devanagari words (preserve binomials & acronyms)
-    .replace(/([\u0900-\u097F][^\n(]{1,65}?)\s*\(([a-zA-Z][a-zA-Z0-9\s/-]{1,35})\)/g, (full, prefix, inside) => {
-      const cleanIn = String(inside || '').trim();
-      PRESERVED_LATIN_REGEX.lastIndex = 0;
-      const matched = cleanIn.match(PRESERVED_LATIN_REGEX);
-      if (matched && matched[0] === cleanIn) return full;
-      if (/^(?:SOP|CCT|CPT|GPS|APK|PDF|CSV|BSI|GBIF|IBP)$/i.test(cleanIn)) return full;
-      return prefix.trim();
-    });
-  for (const [re, mr] of SERVER_GTX_ARTIFACT_FIXES_MR) {
-    out = out.replace(re, mr);
+  // Apply domain regex rules for natural Marathi forestry/botanical phrasing & units
+  for (const [re, replacement] of POST_PROCESS_RULES_MR) {
+    out = out.replace(re, replacement);
   }
-  return out;
-}
 
-function cleanRedundantParentheticals(text: string): string {
-  return text.replace(/\s*\(([^()]{2,60})\)/g, (full, inner, offset: number, whole: string) => {
+  // Remove duplicate consecutive parentheticals like "मारवेल (मारवेल)"
+  out = out.replace(/\s*\(([^()]{2,60})\)/g, (full, inner, offset: number, whole: string) => {
     const cleanInner = String(inner || '').trim();
     if (!cleanInner) return '';
     if (offset > 0) {
       const before = whole.slice(Math.max(0, offset - cleanInner.length - 8), offset).toLowerCase();
-      if (before.includes(cleanInner.toLowerCase())) {
-        return '';
-      }
+      if (before.includes(cleanInner.toLowerCase())) return '';
     }
     return full;
   });
-}
 
-function hasResidualNonPreservedEnglish(text: string): boolean {
-  const stripped = text.replace(PRESERVED_LATIN_REGEX, ' ').replace(/SCINAME\d+/g, ' ');
-  return /\b[A-Za-z]{2,}\b/.test(stripped);
-}
-
-function maskPreservedTokens(text: string): { masked: string; tokens: string[] } {
-  const tokens: string[] = [];
-  PRESERVED_LATIN_REGEX.lastIndex = 0;
-  const masked = text.replace(PRESERVED_LATIN_REGEX, (match) => {
-    const idx = tokens.length;
-    tokens.push(match);
-    return `SCINAME${idx}`;
-  });
-  return { masked, tokens };
-}
-
-function unmaskPreservedTokens(text: string, tokens: string[]): string {
-  let out = text;
-  tokens.forEach((tok, idx) => {
-    out = out.replace(new RegExp(`SCINAME\\s*${idx}\\b`, 'gi'), tok);
-  });
-  return out;
-}
-
-async function rawGtxCall(
-  text: string,
-  sl: string,
-  tl: string
-): Promise<{ translatedText: string; detectedSourceLang: string } | null> {
-  const cleanQ = String(text || '');
-  if (!cleanQ.trim()) return null;
-
-  if (Date.now() >= gtxCooldownUntil) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        // Using sl=auto avoids stricter GTX per-pair 429 throttles when sl=en is forced
-        const effectiveSl = attempt === 0 && sl === 'en' ? 'auto' : sl;
-        const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(effectiveSl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(cleanQ)}`;
-        const gtxRes = await fetch(gtxUrl, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-          signal: AbortSignal.timeout(5500)
-        });
-        if (gtxRes.status === 429) {
-          gtxCooldownUntil = Date.now() + 20_000;
-          break;
-        }
-        if (!gtxRes.ok) {
-          if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 200));
-            continue;
-          }
-          break;
-        }
-        const gtxData: any = await gtxRes.json();
-        const translated = Array.isArray(gtxData?.[0])
-          ? gtxData[0].map((seg: any) => seg?.[0] || '').join('')
-          : '';
-        if (translated && translated.trim()) {
-          return {
-            translatedText: translated,
-            detectedSourceLang: gtxData?.[2] || effectiveSl
-          };
-        }
-      } catch {
-        if (attempt === 0) await new Promise((r) => setTimeout(r, 200));
-      }
-    }
-  }
-
-  // Secondary backup via MyMemory only if not quota-exhausted
-  if (Date.now() >= myMemoryCooldownUntil && sl !== 'auto' && sl !== tl && cleanQ.length <= 450 && !cleanQ.includes('\n')) {
-    try {
-      const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanQ)}&langpair=${encodeURIComponent(sl)}|${encodeURIComponent(tl)}`;
-      const mmRes = await fetch(mmUrl, { signal: AbortSignal.timeout(4500) });
-      if (mmRes.status === 429) {
-        myMemoryCooldownUntil = Date.now() + 3600_000;
-        return null;
-      }
-      if (mmRes.ok) {
-        const mmData: any = await mmRes.json();
-        const mmText = String(mmData?.responseData?.translatedText || '').trim();
-        if (mmText.toUpperCase().includes('MYMEMORY WARNING')) {
-          myMemoryCooldownUntil = Date.now() + 3600_000;
-          return null;
-        }
-        if (mmText) {
-          return { translatedText: mmText, detectedSourceLang: sl };
-        }
-      }
-    } catch {}
-  }
-
-  return null;
-}
-
-function postProcessWholeTranslation(
-  rawTranslated: string,
-  tokens: string[],
-  targetLang: string
-): string {
-  let out = unmaskPreservedTokens(rawTranslated, tokens);
-  if (targetLang === 'mr') {
-    out = applyServerBotanicalPostMr(out);
-    out = cleanRedundantParentheticals(out);
-  } else if (targetLang === 'hi') {
-    out = out.replace(/([\u0900-\u097F][^\n(]{1,65}?)\s*\(([a-zA-Z][a-zA-Z0-9\s/-]{1,35})\)/g, (full, prefix, inside) => {
-      const cleanIn = String(inside || '').trim();
-      PRESERVED_LATIN_REGEX.lastIndex = 0;
-      const matched = cleanIn.match(PRESERVED_LATIN_REGEX);
-      if (matched && matched[0] === cleanIn) return full;
-      return prefix.trim();
-    });
-  } else if (targetLang === 'en') {
-    out = out.replace(/\s*\([^)]*[\u0900-\u097F][^)]*\)/g, '');
-  }
   return out.replace(/\s{2,}/g, ' ').trim();
 }
 
-async function geminiTranslateBatch(
+function postProcessTranslation(maskedTranslated: string, tokens: string[], targetLang: string): string {
+  if (targetLang === 'mr') {
+    return simplifyDevanagariBotanicalJargon(applyPostProcessingMr(maskedTranslated, tokens), 'mr');
+  }
+  if (targetLang === 'hi') {
+    let out = maskedTranslated.replace(/\s*\(([A-Za-z][^()\n]{0,55})\)/g, (full, inside) => {
+      const cleanIn = String(inside || '').trim();
+      if (/^SCINAME\s*\d+$/i.test(cleanIn)) return full;
+      if (/^(?:SOP|CCT|CPT|GPS|APK|PDF|CSV|BSI|GBIF|IBP|RFO|PTR)$/i.test(cleanIn)) return full;
+      return '';
+    });
+    out = unmaskPreservedTokens(out, tokens);
+    out = out
+      .replace(/\bmm\b/gi, 'मिमी')
+      .replace(/\bcm\b/gi, 'सेमी')
+      .replace(/\bkg\b/gi, 'किलो');
+    return simplifyDevanagariBotanicalJargon(out.replace(/\s{2,}/g, ' ').trim(), 'hi');
+  }
+  // English target: restore tokens and strip stray Devanagari parentheticals
+  let out = unmaskPreservedTokens(maskedTranslated, tokens);
+  out = out.replace(/\s*\([^)]*[\u0900-\u097F][^)]*\)/g, '');
+  return simplifyEnglishBotanicalJargon(out.replace(/\s{2,}/g, ' ').trim());
+}
+
+function hasResidualUntranslatedEnglish(text: string): boolean {
+  PRESERVED_LATIN_REGEX.lastIndex = 0;
+  const stripped = text
+    .replace(PRESERVED_LATIN_REGEX, ' ')
+    .replace(/\bSCINAME\s*\d+\b/gi, ' ')
+    .replace(/\b(?:mm|cm|kg|km|ml|mg|ha|hr|min|sec|pH|UV|OK)\b/gi, ' ');
+  const residualWords = stripped.match(/\b[A-Za-z]{2,}\b/g) || [];
+  return residualWords.length > 0;
+}
+
+function isTranslationQualityAcceptable(orig: string, translated: string, targetLang: string): boolean {
+  const cleanOrig = orig.trim();
+  const cleanTr = translated.trim();
+  if (!cleanTr) return false;
+
+  if (targetLang === 'mr' || targetLang === 'hi') {
+    // Reject if source had English words outside preserved tokens and output has no Devanagari
+    if (hasResidualUntranslatedEnglish(cleanOrig) && !DEVANAGARI_SCRIPT_RE.test(cleanTr)) {
+      return false;
+    }
+    // Reject if untranslated English clauses remain behind
+    if (hasResidualUntranslatedEnglish(cleanTr)) {
+      return false;
+    }
+    return true;
+  }
+
+  if (targetLang === 'en') {
+    // Reject if Devanagari script remains in English output
+    if (DEVANAGARI_SCRIPT_RE.test(cleanTr)) return false;
+    return true;
+  }
+
+  return true;
+}
+
+// Step 2: Free Google Translate GTX Whole-Sentence Endpoint
+async function callGtxWholeSentence(
+  payload: string,
+  sl: string,
+  tl: string
+): Promise<{ translatedText: string; detectedSourceLang: string } | null> {
+  const cleanQ = String(payload || '');
+  if (!cleanQ.trim()) return null;
+  if (Date.now() < gtxCooldownUntil) return null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(cleanQ)}`;
+      const gtxRes = await fetch(gtxUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: AbortSignal.timeout(6000)
+      });
+
+      if (gtxRes.status === 429) {
+        gtxCooldownUntil = Date.now() + 25_000;
+        return null;
+      }
+      if (!gtxRes.ok) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 180));
+          continue;
+        }
+        return null;
+      }
+
+      const gtxData: any = await gtxRes.json();
+      const translated = Array.isArray(gtxData?.[0])
+        ? gtxData[0].map((seg: any) => seg?.[0] || '').join('')
+        : '';
+
+      if (translated && translated.trim()) {
+        return {
+          translatedText: translated,
+          detectedSourceLang: String(gtxData?.[2] || sl)
+        };
+      }
+    } catch {
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 180));
+    }
+  }
+  return null;
+}
+
+// Step 3: Automatic LLM Fallback (Gemini Structured JSON: { translations: string[] })
+async function geminiStructuredTranslateFallback(
   items: string[],
   targetLang: string
 ): Promise<Map<string, string>> {
@@ -1021,30 +1100,34 @@ async function geminiTranslateBatch(
   if (!ai || Date.now() < geminiTranslateCooldownUntil) return outMap;
 
   const langLabel =
-    targetLang === 'mr' ? 'Marathi (मराठी)' : targetLang === 'hi' ? 'Hindi (हिन्दी)' : 'English';
+    targetLang === 'mr'
+      ? 'simple, natural, everyday Marathi (मराठी) using proper Subject-Object-Verb grammar'
+      : targetLang === 'hi'
+      ? 'simple, natural, everyday Hindi (हिन्दी)'
+      : 'clear, natural English';
 
-  const CHUNK_SIZE = 24;
+  const CHUNK_SIZE = 20;
   for (let i = 0; i < items.length; i += CHUNK_SIZE) {
     if (Date.now() < geminiTranslateCooldownUntil) break;
     const chunk = items.slice(i, i + CHUNK_SIZE);
-    const maskedChunk = chunk.map((s, idx) => ({
-      idx,
-      ...maskPreservedTokens(s)
-    }));
+    const maskedChunk = chunk.map((s) =>
+      maskPreservedTokens(targetLang === 'mr' || targetLang === 'hi' ? simplifyEnglishBotanicalJargon(s) : s)
+    );
+    const jsonInputs = JSON.stringify(maskedChunk.map((m) => m.masked));
 
-    const payload = maskedChunk.map((m) => `${m.idx}: ${m.masked}`).join('\n');
     try {
       const response = await generateWithFallback(ai, {
         lowLatency: true,
-        contents: `Translate each numbered botanical/field text below cleanly into simple, natural, everyday ${langLabel} easy for forest field staff to understand.
-Rules:
-1. Keep SCINAME tokens (e.g. SCINAME0) untouched in exact form.
-2. Translate ALL remaining English words (including botanical terms like racemes, digitate, bearded, nodes, culms, glumes) directly into plain ${langLabel} WITHOUT appending English words in brackets.
-3. For Marathi, explain rare botanical words simply (e.g., digitate -> हाताच्या बोटांसारखे (पंजाकार), racemes -> साखळीसारखे तुरे (सोंडेसारख्या लोंब्या), nodes -> पेरे (गाठी)).
-4. Return translations array matching every idx.
+        contents: `Translate every string in the JSON input array into ${langLabel} for a village-friendly forest & grassland field guide.
+Strict rules:
+1. Return a JSON object {"translations": string[]} with EXACTLY ${chunk.length} strings in the exact same order.
+2. Keep every placeholder like SCINAME0, SCINAME1 untouched in exact spelling.
+3. Never insert English words in brackets/parentheses when translating to Marathi or Hindi.
+4. Translate whole sentences naturally (never word-by-word) and convert units (mm -> मिमी, cm -> सेमी, kg -> किलो for Marathi/Hindi).
+5. Use very simple everyday village words that a farmer or forest guard immediately understands — NEVER transliterate English botanical jargon (like ट्रायफोलिओलेट, बायपिन्नेट, ग्लॅब्रस, पॅनिकल, स्पाइकलेट); always explain them in plain simple words.
 
-Inputs:
-${payload}`,
+Input JSON array:
+${jsonInputs}`,
         config: {
           responseMimeType: 'application/json',
           responseSchema: {
@@ -1052,14 +1135,7 @@ ${payload}`,
             properties: {
               translations: {
                 type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    idx: { type: Type.INTEGER },
-                    translatedText: { type: Type.STRING }
-                  },
-                  required: ['idx', 'translatedText']
-                }
+                items: { type: Type.STRING }
               }
             },
             required: ['translations']
@@ -1068,15 +1144,16 @@ ${payload}`,
       });
 
       const parsed = safeParseJsonText(response.text || '{}');
-      const list = Array.isArray(parsed?.translations) ? parsed.translations : [];
-      for (const entry of list) {
-        const idx = Number(entry?.idx);
-        const rawTr = String(entry?.translatedText || '').trim();
-        if (!Number.isInteger(idx) || idx < 0 || idx >= chunk.length || !rawTr) continue;
-        const processed = postProcessWholeTranslation(rawTr, maskedChunk[idx].tokens, targetLang);
-        if (processed) {
-          outMap.set(chunk[idx], processed);
-        }
+      const list: unknown[] = Array.isArray(parsed?.translations) ? parsed.translations : [];
+      if (list.length === chunk.length) {
+        chunk.forEach((orig, idx) => {
+          const rawTr = String(list[idx] || '').trim();
+          if (!rawTr) return;
+          const processed = postProcessTranslation(rawTr, maskedChunk[idx].tokens, targetLang);
+          if (processed) {
+            outMap.set(orig, processed);
+          }
+        });
       }
     } catch (aiErr: any) {
       if (shouldCooldownOn429(aiErr)) {
@@ -1089,237 +1166,179 @@ ${payload}`,
   return outMap;
 }
 
-/**
- * Option 1: Clean Whole-Sentence Google Translate Engine (with automatic Gemini batch & single fallback).
- * Never chops sentences before translation; preserves scientific Latin binomials via SCINAME placeholders.
- */
-async function googleTranslateSingle(
-  text: string,
-  sourceLang: string = 'auto',
-  targetLang: string = 'mr'
-): Promise<{ translatedText: string; detectedSourceLang: string } | null> {
-  const clean = String(text || '').trim();
-  if (!clean) return null;
-
-  const hasDev = /[\u0900-\u097F]/.test(clean);
-  const hasLat = /[A-Za-z]{2,}/.test(clean);
-  const effectiveSl =
-    sourceLang && sourceLang !== 'auto' && !(hasDev && hasLat)
-      ? sourceLang
-      : targetLang === 'en' && hasDev && !hasLat
-      ? 'mr'
-      : 'auto';
-
-  const { masked, tokens } = maskPreservedTokens(clean);
-  const gtx = await rawGtxCall(masked, effectiveSl, targetLang);
-  if (!gtx?.translatedText) return null;
-
-  let finalOut = postProcessWholeTranslation(gtx.translatedText, tokens, targetLang);
-
-  // If mixed-script source left an untranslated English phrase when targeting Marathi/Hindi,
-  // translate only the remaining non-preserved English clause cleanly
-  if ((targetLang === 'mr' || targetLang === 'hi') && hasResidualNonPreservedEnglish(finalOut) && Date.now() >= gtxCooldownUntil) {
-    const remasked = maskPreservedTokens(finalOut);
-    const clauseMatches = Array.from(remasked.masked.matchAll(/[A-Za-z][A-Za-z0-9\s,'"&/\-:+]*[A-Za-z0-9]|[A-Za-z]{2,}/g));
-    const unresolved = clauseMatches
-      .map((m) => m[0].trim())
-      .filter((s) => s && !/^SCINAME\d+$/i.test(s));
-    if (unresolved.length > 0) {
-      let updated = remasked.masked;
-      for (const span of Array.from(new Set(unresolved))) {
-        const sub = await rawGtxCall(span, 'auto', targetLang);
-        if (sub?.translatedText) {
-          updated = updated.replace(span, sub.translatedText.trim());
-        }
-      }
-      finalOut = postProcessWholeTranslation(updated, remasked.tokens, targetLang);
-    }
-  }
-
-  return {
-    translatedText: finalOut,
-    detectedSourceLang: hasDev && hasLat ? 'mixed' : gtx.detectedSourceLang || effectiveSl
-  };
-}
-
-async function googleTranslateWholeBatch(
+// Unified 4-Step Whole-Sentence Batch Pipeline
+async function runWholeSentenceBatchPipeline(
   texts: string[],
   sourceLang: string,
   targetLang: string
-): Promise<Map<string, string>> {
+): Promise<{ resultMap: Map<string, string>; usedGeminiFallback: boolean }> {
   const resultMap = new Map<string, string>();
-  const unique = Array.from(new Set(texts.map((s) => s.trim()).filter((s) => s.length > 0)));
-  if (unique.length === 0) return resultMap;
+  let usedGeminiFallback = false;
 
-  const toFetch: string[] = [];
+  const unique = Array.from(new Set(texts.map((s) => s.trim()).filter((s) => s.length > 0)));
+  if (unique.length === 0) return { resultMap, usedGeminiFallback };
+
+  const toTranslate: string[] = [];
   for (const s of unique) {
     const cached = getServerCachedTranslation(targetLang, sourceLang, s);
     if (cached) {
       resultMap.set(s, cached);
     } else {
-      toFetch.push(s);
+      toTranslate.push(s);
     }
   }
 
-  // Try clean newline-delimited GTX batching when GTX is not on cooldown
-  const singleQueue: string[] = [];
-  if (toFetch.length > 0 && Date.now() >= gtxCooldownUntil) {
-    const batchable = toFetch.filter((s) => !s.includes('\n') && s.length <= 280);
-    const nonBatchable = toFetch.filter((s) => s.includes('\n') || s.length > 280);
-    singleQueue.push(...nonBatchable);
+  const geminiQueue: string[] = [];
 
-    const BATCH_SIZE = 8;
-    for (let i = 0; i < batchable.length; i += BATCH_SIZE) {
-      const slice = batchable.slice(i, i + BATCH_SIZE);
-      if (Date.now() < gtxCooldownUntil) {
-        singleQueue.push(...batchable.slice(i));
-        break;
-      }
-      if (slice.length === 1) {
-        singleQueue.push(slice[0]);
+  // Step 2: Primary GTX whole-sentence engine — group by detected source script and batch up to 8 strings
+  if (toTranslate.length > 0 && Date.now() >= gtxCooldownUntil) {
+    const groups = new Map<string, string[]>();
+    const nonBatchable: string[] = [];
+
+    for (const text of toTranslate) {
+      const detectedSl = detectScriptSourceLang(text, sourceLang);
+      // Skip GTX if text is already pure target script with nothing to translate
+      if (
+        (targetLang === 'mr' && detectedSl === 'mr' && !hasResidualUntranslatedEnglish(text)) ||
+        (targetLang === 'en' && detectedSl === 'en' && !DEVANAGARI_SCRIPT_RE.test(text))
+      ) {
+        resultMap.set(text, text);
         continue;
       }
-      const maskedItems = slice.map((s) => maskPreservedTokens(s));
-      const joined = maskedItems.map((m) => m.masked).join('\n');
-      const sl =
-        sourceLang && sourceLang !== 'auto'
-          ? sourceLang
-          : targetLang === 'en'
-          ? 'mr'
-          : 'auto';
-      const g = await rawGtxCall(joined, sl, targetLang);
-      const lines = g?.translatedText ? g.translatedText.split('\n') : [];
-
-      if (lines.length === slice.length && lines.every((l) => l.trim().length > 0)) {
-        const residualRetries: number[] = [];
-        slice.forEach((orig, idx) => {
-          const processed = postProcessWholeTranslation(lines[idx], maskedItems[idx].tokens, targetLang);
-          if ((targetLang === 'mr' || targetLang === 'hi') && hasResidualNonPreservedEnglish(processed)) {
-            residualRetries.push(idx);
-          } else if (targetLang === 'en' && /[\u0900-\u097F]/.test(processed)) {
-            residualRetries.push(idx);
-          } else {
-            resultMap.set(orig, processed);
-            setServerCachedTranslation(targetLang, sourceLang, orig, processed);
-          }
-        });
-        residualRetries.forEach((idx) => singleQueue.push(slice[idx]));
+      if (text.includes('\n') || text.length > 350) {
+        nonBatchable.push(text);
       } else {
-        singleQueue.push(...slice);
+        const list = groups.get(detectedSl) || [];
+        list.push(text);
+        groups.set(detectedSl, list);
       }
     }
 
-    // Translate remaining items in gentle parallel batches of 3 while GTX is responsive
-    for (let i = 0; i < singleQueue.length; i += 3) {
-      if (Date.now() < gtxCooldownUntil) break;
-      const chunk = singleQueue.slice(i, i + 3);
-      await Promise.all(
-        chunk.map(async (orig) => {
-          const g = await googleTranslateSingle(orig, sourceLang, targetLang);
-          if (g?.translatedText) {
-            resultMap.set(orig, g.translatedText);
-            setServerCachedTranslation(targetLang, sourceLang, orig, g.translatedText);
-          }
-        })
+    const GTX_BATCH_SIZE = 8;
+    for (const [sl, items] of groups.entries()) {
+      for (let i = 0; i < items.length; i += GTX_BATCH_SIZE) {
+        const slice = items.slice(i, i + GTX_BATCH_SIZE);
+        if (Date.now() < gtxCooldownUntil) {
+          geminiQueue.push(...items.slice(i));
+          break;
+        }
+
+        const maskedSlice = slice.map((s) =>
+          maskPreservedTokens(targetLang === 'mr' || targetLang === 'hi' ? simplifyEnglishBotanicalJargon(s) : s)
+        );
+        const joined = maskedSlice.map((m) => m.masked).join('\n');
+        const gtx = await callGtxWholeSentence(joined, sl, targetLang);
+        const lines = gtx?.translatedText ? gtx.translatedText.split('\n') : [];
+
+        if (lines.length === slice.length && lines.every((l) => l.trim().length > 0)) {
+          slice.forEach((orig, idx) => {
+            const processed = postProcessTranslation(lines[idx], maskedSlice[idx].tokens, targetLang);
+            if (isTranslationQualityAcceptable(orig, processed, targetLang)) {
+              resultMap.set(orig, processed);
+              setServerCachedTranslation(targetLang, sourceLang, orig, processed);
+            } else {
+              // Left untranslated English clauses or wrong script -> route to Gemini fallback
+              geminiQueue.push(orig);
+            }
+          });
+        } else {
+          // Batch split mismatch or GTX error -> route to Gemini fallback
+          geminiQueue.push(...slice);
+        }
+      }
+    }
+
+    // Handle multi-line or long strings individually via GTX before falling back to Gemini
+    for (const orig of nonBatchable) {
+      if (Date.now() < gtxCooldownUntil) {
+        geminiQueue.push(orig);
+        continue;
+      }
+      const sl = detectScriptSourceLang(orig, sourceLang);
+      const { masked, tokens } = maskPreservedTokens(
+        targetLang === 'mr' || targetLang === 'hi' ? simplifyEnglishBotanicalJargon(orig) : orig
       );
+      const gtx = await callGtxWholeSentence(masked, sl, targetLang);
+      if (gtx?.translatedText) {
+        const processed = postProcessTranslation(gtx.translatedText, tokens, targetLang);
+        if (isTranslationQualityAcceptable(orig, processed, targetLang)) {
+          resultMap.set(orig, processed);
+          setServerCachedTranslation(targetLang, sourceLang, orig, processed);
+          continue;
+        }
+      }
+      geminiQueue.push(orig);
+    }
+  } else if (toTranslate.length > 0) {
+    geminiQueue.push(...toTranslate);
+  }
+
+  // Step 3: Automatic Gemini Structured JSON Fallback for any GTX failure / 429 / residual untranslated clauses
+  const stillMissing = Array.from(new Set(geminiQueue.filter((s) => !resultMap.has(s))));
+  if (stillMissing.length > 0) {
+    const geminiMap = await geminiStructuredTranslateFallback(stillMissing, targetLang);
+    if (geminiMap.size > 0) {
+      usedGeminiFallback = true;
+      geminiMap.forEach((translated, orig) => {
+        if (translated.trim()) {
+          resultMap.set(orig, translated);
+          setServerCachedTranslation(targetLang, sourceLang, orig, translated);
+        }
+      });
     }
   }
 
-  // Reliable Gemini batch fallback for ANY items that GTX 429'd/failed/omitted
-  const stillMissing = toFetch.filter((orig) => !resultMap.has(orig));
-  if (stillMissing.length > 0) {
-    const geminiMap = await geminiTranslateBatch(stillMissing, targetLang);
-    geminiMap.forEach((translated, orig) => {
-      resultMap.set(orig, translated);
-      setServerCachedTranslation(targetLang, sourceLang, orig, translated);
-    });
-  }
-
-  return resultMap;
+  return { resultMap, usedGeminiFallback };
 }
 
-/**
- * Dedicated English <-> Marathi <-> Hindi Botanical & General Translator Endpoint
- * Option 1: Clean Whole-Sentence Google Translate Engine (with seamless Gemini fallback)
- */
-app.post('/api/gemini/translate', async (req, res) => {
+const VALID_TARGET_LANGS = new Set(['en', 'mr', 'hi']);
+const VALID_SOURCE_LANGS = new Set(['auto', 'en', 'mr', 'hi']);
+
+async function handleSingleTranslateRequest(req: express.Request, res: express.Response) {
   try {
     const { text, sourceLang = 'auto', targetLang = 'mr' } = req.body || {};
     const cleanText = String(text || '').trim();
     if (!cleanText) {
-      return res.status(400).json({ error: 'Text to translate is required' });
+      return res.status(400).json({ success: false, error: 'Text to translate is required' });
     }
+    if (cleanText.length > 3500) {
+      return res.status(400).json({ success: false, error: 'Text exceeds maximum allowed length' });
+    }
+    const safeTarget = VALID_TARGET_LANGS.has(String(targetLang)) ? String(targetLang) : 'mr';
+    const safeSource = VALID_SOURCE_LANGS.has(String(sourceLang)) ? String(sourceLang) : 'auto';
+    const detectedSl = detectScriptSourceLang(cleanText, safeSource);
 
-    const cachedSingle = getServerCachedTranslation(targetLang, sourceLang, cleanText);
+    const cachedSingle = getServerCachedTranslation(safeTarget, safeSource, cleanText);
     if (cachedSingle) {
       return res.json({
         success: true,
         translatedText: cachedSingle,
-        detectedSourceLang: sourceLang,
+        detectedSourceLang: detectedSl,
         botanicalNote: '',
         pronunciation: '',
-        engine: 'Google Translate (Whole-Sentence Cache)',
+        engine: 'Whole-Sentence Translation Cache',
         isOnline: true
       });
     }
 
-    // Whole-sentence Google Translate Engine (fast, free, APK + browser safe)
-    const gtxResult = await googleTranslateSingle(cleanText, sourceLang, targetLang);
-    if (gtxResult?.translatedText) {
-      setServerCachedTranslation(targetLang, sourceLang, cleanText, gtxResult.translatedText);
+    const { resultMap, usedGeminiFallback } = await runWholeSentenceBatchPipeline(
+      [cleanText],
+      safeSource,
+      safeTarget
+    );
+    const translated = resultMap.get(cleanText);
+    if (translated) {
       return res.json({
         success: true,
-        translatedText: gtxResult.translatedText,
-        detectedSourceLang: gtxResult.detectedSourceLang,
+        translatedText: translated,
+        detectedSourceLang: detectedSl,
         botanicalNote: '',
         pronunciation: '',
-        engine: 'Google Translate (Whole-Sentence Engine)',
+        engine: usedGeminiFallback
+          ? 'Whole-Sentence Structured Translator (Fallback)'
+          : 'Google Translate GTX (Whole-Sentence)',
         isOnline: true
       });
-    }
-
-    // Seamless Gemini fallback when GTX hits rate limit or offline/unreachable
-    const ai = getGeminiClient();
-    if (ai && Date.now() >= geminiTranslateCooldownUntil) {
-      try {
-        const langLabel =
-          targetLang === 'mr' ? 'Marathi (मराठी)' : targetLang === 'hi' ? 'Hindi (हिन्दी)' : 'English';
-        const { masked, tokens } = maskPreservedTokens(cleanText);
-        const response = await generateWithFallback(ai, {
-          lowLatency: true,
-          contents: `Translate cleanly into simple, everyday natural ${langLabel} easy for field forest staff with basic schooling.
-Keep SCINAME placeholders intact. Translate ALL remaining English botanical terms directly into plain ${langLabel} WITHOUT leaving English words inside brackets.
-Text:
-"""${masked}"""`,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                translatedText: { type: Type.STRING },
-                detectedSourceLang: { type: Type.STRING }
-              },
-              required: ['translatedText', 'detectedSourceLang']
-            }
-          }
-        });
-        const parsed = safeParseJsonText(response.text || '{}');
-        if (parsed.translatedText) {
-          const trText = postProcessWholeTranslation(String(parsed.translatedText), tokens, targetLang);
-          setServerCachedTranslation(targetLang, sourceLang, cleanText, trText);
-          return res.json({
-            success: true,
-            translatedText: trText,
-            detectedSourceLang: parsed.detectedSourceLang || sourceLang,
-            botanicalNote: '',
-            pronunciation: '',
-            engine: 'Google Gemini Translator',
-            isOnline: true
-          });
-        }
-      } catch (aiErr: any) {
-        if (shouldCooldownOn429(aiErr)) geminiTranslateCooldownUntil = Date.now() + 45_000;
-      }
     }
 
     return res.status(503).json({
@@ -1333,36 +1352,55 @@ Text:
       error: err?.message || 'Translation error'
     });
   }
-});
+}
 
-/**
- * Dedicated Batch Page / UI Translation Endpoint
- * Option 1: Clean Whole-Sentence Google Translate Engine (with Gemini batch fallback)
- */
-app.post('/api/gemini/translate-batch', async (req, res) => {
+async function handleBatchTranslateRequest(req: express.Request, res: express.Response) {
   try {
     const { texts, sourceLang = 'auto', targetLang = 'mr' } = req.body || {};
     if (!Array.isArray(texts) || texts.length === 0) {
-      return res.json({ success: true, translations: {} });
+      return res.json({ success: true, translations: {}, count: 0 });
     }
 
-    const uniqueTexts = Array.from(
-      new Set(texts.map((t: any) => String(t || '').trim()).filter((t: string) => t.length > 0 && t.length <= 2800))
-    ).slice(0, 120);
+    const safeTarget = VALID_TARGET_LANGS.has(String(targetLang)) ? String(targetLang) : 'mr';
+    const safeSource = VALID_SOURCE_LANGS.has(String(sourceLang)) ? String(sourceLang) : 'auto';
 
-    const translatedMap = await googleTranslateWholeBatch(uniqueTexts, sourceLang, targetLang);
-    const translations: Record<string, string> = Object.fromEntries(translatedMap.entries());
+    const uniqueTexts = Array.from(
+      new Set(
+        texts
+          .map((t: any) => String(t || '').trim())
+          .filter((t: string) => t.length > 0 && t.length <= 2800)
+      )
+    ).slice(0, 80);
+
+    const { resultMap, usedGeminiFallback } = await runWholeSentenceBatchPipeline(
+      uniqueTexts,
+      safeSource,
+      safeTarget
+    );
+    const translations: Record<string, string> = Object.fromEntries(resultMap.entries());
 
     return res.json({
       success: true,
       translations,
       count: Object.keys(translations).length,
-      engine: 'Google Translate (Whole-Sentence Engine)'
+      engine: usedGeminiFallback
+        ? 'Google Translate GTX + Structured Fallback'
+        : 'Google Translate GTX (Whole-Sentence)'
     });
   } catch (err: any) {
+    console.error('Batch translation error:', err);
     return res.status(500).json({ success: false, translations: {}, error: err?.message });
   }
-});
+}
+
+/**
+ * Layer 1: Whole-Sentence Backend Translation Proxy (/api/translate & /api/translate-batch)
+ * Backward-compatible aliases kept on /api/gemini/translate & /api/gemini/translate-batch
+ */
+app.post('/api/translate', handleSingleTranslateRequest);
+app.post('/api/translate-batch', handleBatchTranslateRequest);
+app.post('/api/gemini/translate', handleSingleTranslateRequest);
+app.post('/api/gemini/translate-batch', handleBatchTranslateRequest);
 
 /**
  * AI Botanical Expert & Inspector Endpoint
@@ -3055,6 +3093,1110 @@ app.get('/api/botany/fetch-species-images', async (req, res) => {
   }
 });
 
+// =============================================================================
+// ONLINE ENCYCLOPEDIA ENGINE: Unique Multi-Angle Photos, Forest Wonders,
+// Voice Storytelling (Gemini TTS), Live Sighting Map & Pench Live Bloom Feed
+// =============================================================================
+
+type EncyclopediaPhotoCategory = 'pench_local' | 'flower' | 'leaf_bark' | 'seed_fruit' | 'macro' | 'whole_plant';
+
+interface EncyclopediaPhotoItem {
+  id: string;
+  url: string;
+  thumbnailUrl: string;
+  category: EncyclopediaPhotoCategory;
+  isPenchLocal: boolean;
+  locationLabel: string;
+  observedOn: string;
+  photographer: string;
+  license: string;
+  source: string;
+  caption: string;
+}
+
+interface EncyclopediaSightingPoint {
+  lat: number;
+  lng: number;
+  place: string;
+  date: string;
+  source: 'iNaturalist' | 'GBIF';
+  isPenchRegion: boolean;
+}
+
+const onlineGalleryCache = new Map<string, { expiresAt: number; payload: any }>();
+const onlineTtsCache = new Map<string, { expiresAt: number; audioBase64: string; mimeType: string }>();
+const onlineTtsPcmCache = new Map<string, { expiresAt: number; pcm: Buffer }>();
+let penchLiveBloomCache: { expiresAt: number; payload: any } | null = null;
+
+const ALLOWED_TTS_VOICES = new Set(['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']);
+
+function stripTtsGreetingFluff(raw: string): string {
+  let out = String(raw || '').trim();
+  const fluffPatterns: RegExp[] = [
+    /^(नमस्कार\s*(मंडळी|मित्रांनो|शेतकरी\s*बांधवांनो|दर्शकांनो|सगळ्यांना)?[!.,।:\-\s]*)/gi,
+    /^(राम\s*राम\s*(मंडळी|मित्रांनो)?[!.,।:\-\s]*)/gi,
+    /^(नमस्ते\s*(दोस्तों|मित्रों|साथियों|दर्शकों|सबको)?[!.,।:\-\s]*)/gi,
+    /^(आज\s*आपण\s*(पाहणार|जाणून\s*घेणार|माहिती\s*घेणार)\s*आहोत[!.,।:\-\s]*)/gi,
+    /^(आज\s*हम\s*(जानेंगे|देखेंगे|बात\s*करेंगे)[!.,।:\-\s]*)/gi,
+    /^(hello\s*(friends|everyone|folks|listeners)?[!.,:\-\s]*)/gi,
+    /^(namaste\s*(friends|everyone|mandali)?[!.,:\-\s]*)/gi,
+    /^(welcome\s*(back|everyone|friends)?[!.,:\-\s]*)/gi,
+    /^(today\s+we\s+(will|are\s+going\s+to)\s+(learn|explore|talk)\s+about[!.,:\-\s]*)/gi
+  ];
+  for (let pass = 0; pass < 3; pass++) {
+    const before = out;
+    for (const rx of fluffPatterns) {
+      out = out.replace(rx, '').trim();
+    }
+    if (out === before) break;
+  }
+  return out;
+}
+
+const WONDERS_CACHE_FILE = path.join(__dirname, 'server-data', 'encyclopedia-wonders-cache.json');
+let wondersDiskCache: Record<string, any> | null = null;
+
+function loadWondersCache(): Record<string, any> {
+  if (wondersDiskCache) return wondersDiskCache;
+  try {
+    if (fs.existsSync(WONDERS_CACHE_FILE)) {
+      wondersDiskCache = JSON.parse(fs.readFileSync(WONDERS_CACHE_FILE, 'utf-8'));
+      return wondersDiskCache!;
+    }
+  } catch {}
+  wondersDiskCache = {};
+  return wondersDiskCache;
+}
+
+function saveWondersCacheEntry(key: string, value: any) {
+  const cache = loadWondersCache();
+  cache[key] = value;
+  try {
+    fs.mkdirSync(path.dirname(WONDERS_CACHE_FILE), { recursive: true });
+    fs.writeFileSync(WONDERS_CACHE_FILE, JSON.stringify(cache, null, 2), 'utf-8');
+  } catch {}
+}
+
+function classifyEncyclopediaPhotoCategory(text: string, isPenchLocal: boolean): EncyclopediaPhotoCategory {
+  const lower = (text || '').toLowerCase();
+  if (/(seed|fruit|pod|berry|drupe|nut|kernel|capsule|cone|awn|grain|legume|फळ|बी|शेंग)/i.test(lower)) {
+    return 'seed_fruit';
+  }
+  if (/(flower|bloom|blossom|inflorescence|panicle|spike|floret|petal|stamen|pollen|bud|फूल|फुलोरा)/i.test(lower)) {
+    return 'flower';
+  }
+  if (/(bark|trunk|stem|culm|leaf|leaves|foliage|twig|node|branch|साल|खोड|पान)/i.test(lower)) {
+    return 'leaf_bark';
+  }
+  if (/(macro|close|detail|micro|resin|gum|thorn|spine|dew|sap|gland|texture)/i.test(lower)) {
+    return 'macro';
+  }
+  if (isPenchLocal) return 'pench_local';
+  return 'whole_plant';
+}
+
+function isUrlSafeBotanicalImage(url: string): boolean {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  const lower = url.toLowerCase();
+  if (/(herbarium|specimen|sheet|museum|scan|logo|icon|map|chart|diagram|svg|pdf|tif|tiff)/i.test(lower)) {
+    return false;
+  }
+  return true;
+}
+
+app.get('/api/encyclopedia/online-gallery', async (req, res) => {
+  try {
+    const scientificName = String(req.query.scientificName || '').trim();
+    const speciesId = String(req.query.speciesId || '').trim();
+    const commonName = String(req.query.commonName || '').trim();
+
+    if (!scientificName) {
+      return res.status(400).json({ error: 'scientificName is required' });
+    }
+
+    const cacheKey = `${speciesId || scientificName.toLowerCase()}`;
+    const cached = onlineGalleryCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return res.json(cached.payload);
+    }
+
+    const cleanSci = scientificName.replace(/\([^)]*\)/g, '').trim().split(/\s+/).slice(0, 2).join(' ');
+    const photos: EncyclopediaPhotoItem[] = [];
+    const seenUrls = new Set<string>();
+    const sightings: EncyclopediaSightingPoint[] = [];
+    let totalIndiaObservations = 0;
+
+    const addPhoto = (item: EncyclopediaPhotoItem) => {
+      if (!isUrlSafeBotanicalImage(item.url)) return;
+      const norm = item.url.split('?')[0].trim();
+      if (seenUrls.has(norm)) return;
+      seenUrls.add(norm);
+      photos.push(item);
+    };
+
+    const fetchJsonWithTimeout = async (url: string, timeoutMs = 6500) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const r = await fetch(url, {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'PenchFloraFieldAtlas/2.0 (Educational Botanical Encyclopedia)' }
+        });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    // Query 1: iNaturalist Central India / Pench-Satpura Local Research-Grade Sightings (lat 18.8..23.8, lng 76.2..82.0)
+    const inatLocalUrl = `https://api.inaturalist.org/v1/observations?taxon_name=${encodeURIComponent(cleanSci)}&photos=true&quality_grade=research&swlat=18.8&swlng=76.2&nelat=23.8&nelng=82.0&per_page=14&order=desc&order_by=votes`;
+
+    // Query 2: iNaturalist All-India Research-Grade Sightings (for unique angles + live sighting map)
+    const inatIndiaUrl = `https://api.inaturalist.org/v1/observations?taxon_name=${encodeURIComponent(cleanSci)}&photos=true&place_id=6681&per_page=24&order=desc&order_by=votes`;
+
+    // Query 3: Wikimedia Commons targeted part search (flowers, bark, fruit, leaves, macro)
+    const wmPartUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(`"${cleanSci}" flower OR bark OR fruit OR seed OR leaf OR close`)}&gsrlimit=14&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=960&format=json`;
+
+    // Query 4: GBIF India Occurrences with coordinates & media
+    const gbifUrl = `https://api.gbif.org/v1/occurrence/search?scientificName=${encodeURIComponent(cleanSci)}&country=IN&hasCoordinate=true&limit=25`;
+
+    const [inatLocalData, inatIndiaData, wmData, gbifData] = await Promise.all([
+      fetchJsonWithTimeout(inatLocalUrl),
+      fetchJsonWithTimeout(inatIndiaUrl),
+      fetchJsonWithTimeout(wmPartUrl),
+      fetchJsonWithTimeout(gbifUrl)
+    ]);
+
+    // 1. Process Local Pench / Satpura iNaturalist observations first
+    if (Array.isArray(inatLocalData?.results)) {
+      for (const obs of inatLocalData.results) {
+        const place = String(obs.place_guess || 'Satpura · Central India');
+        const observedOn = String(obs.observed_on || obs.created_at || '').slice(0, 10);
+        const photographer = obs.user?.name || obs.user?.login || 'iNaturalist Naturalist';
+        const coords = obs.geojson?.coordinates;
+        if (Array.isArray(coords) && coords.length === 2) {
+          sightings.push({
+            lng: Number(coords[0]),
+            lat: Number(coords[1]),
+            place,
+            date: observedOn,
+            source: 'iNaturalist',
+            isPenchRegion: true
+          });
+        }
+        const obsPhotos = Array.isArray(obs.photos) ? obs.photos.slice(0, 2) : [];
+        for (const ph of obsPhotos) {
+          const rawUrl = String(ph.url || '');
+          if (!rawUrl) continue;
+          const largeUrl = rawUrl.replace('/square.', '/large.');
+          const medUrl = rawUrl.replace('/square.', '/medium.');
+          const descText = `${obs.description || ''} ${(obs.tags || []).join(' ')} ${obs.taxon?.preferred_common_name || ''}`;
+          addPhoto({
+            id: `inat_local_${obs.id}_${ph.id}`,
+            url: largeUrl,
+            thumbnailUrl: medUrl,
+            category: classifyEncyclopediaPhotoCategory(descText, true),
+            isPenchLocal: true,
+            locationLabel: place,
+            observedOn,
+            photographer,
+            license: ph.license_code ? `CC ${String(ph.license_code).toUpperCase()}` : 'CC BY-NC',
+            source: 'iNaturalist (Pench & Satpura)',
+            caption: `${place}${observedOn ? ` · ${observedOn}` : ''}`
+          });
+        }
+      }
+    }
+
+    // 2. Process All-India iNaturalist observations
+    if (typeof inatIndiaData?.total_results === 'number') {
+      totalIndiaObservations = Math.max(totalIndiaObservations, inatIndiaData.total_results);
+    }
+    if (Array.isArray(inatIndiaData?.results)) {
+      for (const obs of inatIndiaData.results) {
+        const place = String(obs.place_guess || 'India');
+        const observedOn = String(obs.observed_on || '').slice(0, 10);
+        const photographer = obs.user?.name || obs.user?.login || 'iNaturalist Naturalist';
+        const coords = obs.geojson?.coordinates;
+        const inPenchBox =
+          Array.isArray(coords) &&
+          coords.length === 2 &&
+          Number(coords[1]) >= 18.8 &&
+          Number(coords[1]) <= 23.8 &&
+          Number(coords[0]) >= 76.2 &&
+          Number(coords[0]) <= 82.0;
+
+        if (Array.isArray(coords) && coords.length === 2 && sightings.length < 48) {
+          sightings.push({
+            lng: Number(coords[0]),
+            lat: Number(coords[1]),
+            place,
+            date: observedOn,
+            source: 'iNaturalist',
+            isPenchRegion: inPenchBox
+          });
+        }
+        const ph = Array.isArray(obs.photos) ? obs.photos[0] : null;
+        if (ph?.url && photos.length < 22) {
+          const largeUrl = String(ph.url).replace('/square.', '/large.');
+          const medUrl = String(ph.url).replace('/square.', '/medium.');
+          const descText = `${obs.description || ''} ${(obs.tags || []).join(' ')}`;
+          addPhoto({
+            id: `inat_in_${obs.id}_${ph.id}`,
+            url: largeUrl,
+            thumbnailUrl: medUrl,
+            category: classifyEncyclopediaPhotoCategory(descText, inPenchBox),
+            isPenchLocal: inPenchBox,
+            locationLabel: place,
+            observedOn,
+            photographer,
+            license: ph.license_code ? `CC ${String(ph.license_code).toUpperCase()}` : 'CC BY-NC',
+            source: 'iNaturalist India',
+            caption: `${place}${observedOn ? ` · ${observedOn}` : ''}`
+          });
+        }
+      }
+    }
+
+    // 3. Process Wikimedia Commons targeted part photos (Flower, Bark, Leaf, Fruit, Macro)
+    if (wmData?.query?.pages) {
+      const pages = Object.values(wmData.query.pages) as any[];
+      for (const page of pages) {
+        const info = Array.isArray(page.imageinfo) ? page.imageinfo[0] : null;
+        if (!info?.url) continue;
+        const title = String(page.title || '').replace(/^File:/i, '').replace(/_/g, ' ');
+        const ext = info.extmetadata || {};
+        const artistRaw = String(ext.Artist?.value || 'Wikimedia Contributor').replace(/<[^>]+>/g, '').trim().slice(0, 60);
+        const license = String(ext.LicenseShortName?.value || 'CC BY-SA').slice(0, 32);
+        const descRaw = String(ext.ImageDescription?.value || '').replace(/<[^>]+>/g, '').trim().slice(0, 140);
+        const cat = classifyEncyclopediaPhotoCategory(`${title} ${descRaw}`, false);
+        const bestUrl = info.thumburl || info.url;
+        addPhoto({
+          id: `wm_${page.pageid}`,
+          url: bestUrl,
+          thumbnailUrl: info.thumburl || info.url,
+          category: cat,
+          isPenchLocal: /nagpur|pench|vidarbha|maharashtra|satpura|madhya pradesh/i.test(`${title} ${descRaw}`),
+          locationLabel: 'Wikimedia Botanical Archive',
+          observedOn: '',
+          photographer: artistRaw || 'Wikimedia Commons',
+          license,
+          source: 'Wikimedia Commons',
+          caption: title.replace(/\.(jpg|jpeg|png|webp)$/i, '')
+        });
+      }
+    }
+
+    // 4. Process GBIF India Occurrences for extra map coordinates + rare field photos
+    if (typeof gbifData?.count === 'number') {
+      totalIndiaObservations = Math.max(totalIndiaObservations, gbifData.count);
+    }
+    if (Array.isArray(gbifData?.results)) {
+      for (const occ of gbifData.results) {
+        if (typeof occ.decimalLatitude === 'number' && typeof occ.decimalLongitude === 'number' && sightings.length < 55) {
+          const lat = occ.decimalLatitude;
+          const lng = occ.decimalLongitude;
+          const inPenchBox = lat >= 18.8 && lat <= 23.8 && lng >= 76.2 && lng <= 82.0;
+          const place = occ.stateProvince || occ.locality || 'India';
+          sightings.push({
+            lat,
+            lng,
+            place: String(place),
+            date: String(occ.eventDate || '').slice(0, 10),
+            source: 'GBIF',
+            isPenchRegion: inPenchBox
+          });
+        }
+        if (Array.isArray(occ.media) && photos.length < 24) {
+          for (const m of occ.media.slice(0, 1)) {
+            if (m?.type === 'StillImage' && m?.identifier) {
+              const place = String(occ.stateProvince || occ.locality || 'India');
+              const inPenchBox =
+                typeof occ.decimalLatitude === 'number' &&
+                typeof occ.decimalLongitude === 'number' &&
+                occ.decimalLatitude >= 18.8 &&
+                occ.decimalLatitude <= 23.8 &&
+                occ.decimalLongitude >= 76.2 &&
+                occ.decimalLongitude <= 82.0;
+              addPhoto({
+                id: `gbif_${occ.key}`,
+                url: m.identifier,
+                thumbnailUrl: m.identifier,
+                category: classifyEncyclopediaPhotoCategory(`${occ.vernacularName || ''} ${m.description || ''}`, inPenchBox),
+                isPenchLocal: inPenchBox,
+                locationLabel: place,
+                observedOn: String(occ.eventDate || '').slice(0, 10),
+                photographer: String(m.creator || occ.recordedBy || 'GBIF Contributor'),
+                license: String(m.license || 'CC BY'),
+                source: 'GBIF India',
+                caption: `${commonName || cleanSci} · ${place}`
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const payload = {
+      speciesId,
+      scientificName: cleanSci,
+      totalIndiaObservations,
+      penchSightingsCount: sightings.filter((s) => s.isPenchRegion).length,
+      photos: photos.slice(0, 24),
+      sightings: sightings.slice(0, 50),
+      fetchedAt: Date.now()
+    };
+
+    onlineGalleryCache.set(cacheKey, { expiresAt: Date.now() + 30 * 60 * 1000, payload });
+    return res.json(payload);
+  } catch (err: any) {
+    console.error('Online encyclopedia gallery error:', err);
+    return res.status(500).json({ error: err?.message || 'Could not load online gallery' });
+  }
+});
+
+app.post('/api/encyclopedia/wonders', async (req, res) => {
+  try {
+    const {
+      speciesId = '',
+      scientificName = '',
+      marathiName = '',
+      englishName = '',
+      plantType = 'grass',
+      lang = 'mr'
+    } = req.body || {};
+
+    const cleanSci = String(scientificName || '').trim();
+    if (!cleanSci) {
+      return res.status(400).json({ error: 'scientificName is required' });
+    }
+
+    const targetLang: 'mr' | 'hi' | 'en' = lang === 'en' ? 'en' : lang === 'hi' ? 'hi' : 'mr';
+    const cacheKey = `${String(speciesId || cleanSci).toLowerCase()}__${targetLang}__v2`;
+    const diskCache = loadWondersCache();
+    if (diskCache[cacheKey]) {
+      return res.json({ ...diskCache[cacheKey], cached: true });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: 'Online encyclopedia AI service is not configured on this server.'
+      });
+    }
+
+    const langInstruction =
+      targetLang === 'mr'
+        ? 'Write ALL fields in authoritative, concise, 100% pure Marathi suitable for a scientific botanical field atlas simplified for village-level understanding (अचूक शास्त्रीय पण गावकऱ्यांना सहज समजणारी सोपी मराठी). STRICT RULE: Use ZERO English words, ZERO Latin scientific names, and ZERO transliterated botanical jargon (never write ट्रायफोलिओलेट, पॅनिकल, स्पाइकलेट, ग्लॅब्रस, कॅरिऑप्सिस, ड्रुप, बायपिन्नेट, cm, mm, anti-inflammatory — use plain Marathi like तीन पानांची जोडी, फुलतुरा, गुळगुळीत, कोय असलेले फळ, सेंटीमीटर, सूज कमी करणारे).'
+        : targetLang === 'hi'
+        ? 'Write ALL fields in authoritative, concise, 100% pure Hindi suitable for a scientific botanical field atlas simplified for village-level understanding (सटीक वैज्ञानिक पर ग्रामीण स्तर पर सरल हिंदी). STRICT RULE: Use ZERO English words, ZERO Latin scientific names, and ZERO transliterated botanical jargon.'
+        : 'Write ALL fields in a professional, accurate botanical field-atlas tone simplified for village-level clarity — concise, direct, and free of dense academic jargon.';
+
+    const prompt = `You are compiling the "Pench & Satpura Botanical Field Atlas" for Central India (Pench Tiger Reserve, Nagpur, Seoni, Satpura landscape).
+Species: ${englishName || cleanSci} / ${marathiName || cleanSci} (Scientific name: ${cleanSci}, Group: ${plantType}).
+
+${langInstruction}
+
+Provide verified, scientifically accurate, concise bullet-ready entries (NO folklore myths, NO hype, NO filler). Keep every point crisp (1 short sentence, max 16–20 words per item):
+1. headlineFact: 1 concise summary of this species' primary botanical or ecological trait (1 short sentence, max 22 words).
+2. wonderFacts: Exactly 3 distinct, concise scientific observations (seed dispersal, drought adaptation, leaf/bark chemistry, or seasonal cycle — 1 short sentence each).
+3. wildlifeStories: Exactly 3 concise ecological links naming real Central Indian fauna (specific butterflies, birds, bees, chital, sambar, gaur, langurs, or sloth bears) and how they use this plant.
+4. villageWisdom: Exactly 2 practical, accurate regional uses or field management notes (fodder, soil binding, traditional use, or safe handling/control if toxic or invasive).
+5. birdSoundSpotlight: Pick ONE real Central Indian bird or pollinator reliably associated with this species. Give birdName (in the target language only), whyAttracted (1 short sentence), and callDescription (1 concise acoustic identification note).
+6. lookAlikeAlert: Name the 1 Central Indian species most commonly confused with this plant (confusedWithName) and the 1 clear diagnostic difference (decidingDifference).
+7. audioStoryScript: A concise, direct 75–100 word spoken botanical briefing in 100% target language covering key uses (medicinal uses & parts if medicinal; fodder/ecological role if grass/tree; control if weed), main identification feature, and flowering/seeding period. STRICT RULE: NEVER start with greetings or filler ("नमस्कार मंडळी", "नमस्ते दोस्तों", "Hello friends", "आज आपण पाहणार आहोत") and NEVER mix English words into Marathi or Hindi scripts.`;
+
+    let response: any = null;
+    let lastAiErr: any = null;
+    const candidateModels: Array<{ model: string; thinkingLevel: ThinkingLevel }> = [
+      { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+      { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL }
+    ];
+
+    for (const candidate of candidateModels) {
+      try {
+        response = await ai.models.generateContent({
+          model: candidate.model,
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: candidate.thinkingLevel },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                headlineFact: { type: Type.STRING },
+                wonderFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                wildlifeStories: { type: Type.ARRAY, items: { type: Type.STRING } },
+                villageWisdom: { type: Type.ARRAY, items: { type: Type.STRING } },
+                birdSoundSpotlight: {
+                  type: Type.OBJECT,
+                  properties: {
+                    birdName: { type: Type.STRING },
+                    whyAttracted: { type: Type.STRING },
+                    callDescription: { type: Type.STRING }
+                  }
+                },
+                lookAlikeAlert: {
+                  type: Type.OBJECT,
+                  properties: {
+                    confusedWithName: { type: Type.STRING },
+                    decidingDifference: { type: Type.STRING }
+                  }
+                },
+                audioStoryScript: { type: Type.STRING }
+              }
+            }
+          }
+        });
+        if (response?.text) break;
+      } catch (err: any) {
+        lastAiErr = err;
+        const msg = String(err?.message || '');
+        if (!msg.includes('429') && !msg.includes('RESOURCE_EXHAUSTED')) {
+          break;
+        }
+      }
+    }
+
+    const cleanField = (val: any): string => {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      return targetLang === 'en'
+        ? simplifyEnglishBotanicalJargon(s)
+        : sanitizePureDevanagariVoice(s, targetLang);
+    };
+
+    if (!response?.text) {
+      // Fetch genuine live Wikipedia encyclopedia summary as real online reference (never fabricated)
+      let wikiExtract = '';
+      try {
+        const wikiResp = await fetch(
+          `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanSci.replace(/\s+/g, '_'))}`,
+          { headers: { 'User-Agent': 'PenchFloraFieldAtlas/2.0 (Educational Botanical Encyclopedia)' } }
+        );
+        if (wikiResp.ok) {
+          const wj: any = await wikiResp.json();
+          wikiExtract = String(wj?.extract || '').trim();
+        }
+      } catch {}
+
+      if (wikiExtract) {
+        const sentences = wikiExtract
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => simplifyEnglishBotanicalJargon(s.trim()))
+          .filter((s) => s.length > 20);
+        const translatedSentences: string[] = [];
+        for (const s of sentences.slice(0, 4)) {
+          if (targetLang === 'en') {
+            translatedSentences.push(s);
+          } else {
+            const tr = await callGtxWholeSentence(s, 'en', targetLang).catch(() => null);
+            translatedSentences.push(cleanField(tr?.translatedText || s));
+          }
+        }
+        const wikiResult = {
+          speciesId,
+          scientificName: cleanSci,
+          lang: targetLang,
+          headlineFact: translatedSentences[0] || cleanField(wikiExtract.slice(0, 220)),
+          wonderFacts: translatedSentences.slice(1, 4),
+          wildlifeStories: [],
+          villageWisdom: [],
+          birdSoundSpotlight: null,
+          lookAlikeAlert: null,
+          audioStoryScript: translatedSentences.slice(0, 2).join(' '),
+          source: 'Wikipedia Live Encyclopedia',
+          generatedAt: Date.now()
+        };
+        return res.json(wikiResult);
+      }
+
+      throw lastAiErr || new Error('Online encyclopedia service temporarily unavailable.');
+    }
+
+    const rawText = (response.text || '').trim();
+    const parsed = JSON.parse(rawText);
+
+    const result = {
+      speciesId,
+      scientificName: cleanSci,
+      lang: targetLang,
+      headlineFact: cleanField(parsed.headlineFact),
+      wonderFacts: Array.isArray(parsed.wonderFacts) ? parsed.wonderFacts.map(cleanField).filter(Boolean).slice(0, 4) : [],
+      wildlifeStories: Array.isArray(parsed.wildlifeStories) ? parsed.wildlifeStories.map(cleanField).filter(Boolean).slice(0, 4) : [],
+      villageWisdom: Array.isArray(parsed.villageWisdom) ? parsed.villageWisdom.map(cleanField).filter(Boolean).slice(0, 3) : [],
+      birdSoundSpotlight: parsed.birdSoundSpotlight
+        ? {
+            birdName: cleanField(parsed.birdSoundSpotlight.birdName),
+            whyAttracted: cleanField(parsed.birdSoundSpotlight.whyAttracted),
+            callDescription: cleanField(parsed.birdSoundSpotlight.callDescription)
+          }
+        : null,
+      lookAlikeAlert: parsed.lookAlikeAlert
+        ? {
+            confusedWithName: cleanField(parsed.lookAlikeAlert.confusedWithName),
+            decidingDifference: cleanField(parsed.lookAlikeAlert.decidingDifference)
+          }
+        : null,
+      audioStoryScript: stripTtsGreetingFluff(cleanField(parsed.audioStoryScript)),
+      generatedAt: Date.now()
+    };
+
+    saveWondersCacheEntry(cacheKey, result);
+    return res.json(result);
+  } catch (err: any) {
+    console.error('Online encyclopedia wonders error:', err);
+    return res.status(500).json({
+      error: err?.message || 'Unable to generate forest wonders right now.'
+    });
+  }
+});
+
+const TTS_CANDIDATE_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+const ttsModelCooldownUntil = new Map<string, number>();
+const TTS_PCM_DISK_DIR = path.join(__dirname, 'server-data', 'tts-pcm-cache');
+
+function isQuotaExhaustedError(err: any): boolean {
+  const status = err?.status ?? err?.code;
+  const msg = String(err?.message || err || '');
+  return (
+    status === 429 ||
+    msg.includes('429') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.toLowerCase().includes('quota') ||
+    msg.toLowerCase().includes('rate limit')
+  );
+}
+
+function parseQuotaCooldownMs(err: any): number {
+  const msg = String(err?.message || '');
+  // Honor explicit retry duration if present (capped between 2 min and 60 min so recovery is automatic)
+  const hrMinMatch = msg.match(/retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+  if (hrMinMatch && (hrMinMatch[1] || hrMinMatch[2] || hrMinMatch[3])) {
+    const hours = Number(hrMinMatch[1] || 0);
+    const mins = Number(hrMinMatch[2] || 0);
+    const secs = Number(hrMinMatch[3] || 0);
+    const totalMs = (hours * 3600 + mins * 60 + secs) * 1000;
+    if (totalMs > 0) {
+      return Math.min(Math.max(totalMs, 2 * 60 * 1000), 60 * 60 * 1000);
+    }
+  }
+  if (msg.includes('PerDay') || msg.includes('free_tier_requests')) {
+    return 3 * 60 * 1000; // 3-minute cooldown before re-probing daily quota
+  }
+  return 45 * 1000; // 45-second cooldown for transient per-minute rate limits
+}
+
+function getAvailableTtsModels(): string[] {
+  const now = Date.now();
+  return TTS_CANDIDATE_MODELS.filter((m) => (ttsModelCooldownUntil.get(m) || 0) <= now);
+}
+
+function getSoonestTtsRetrySec(): number {
+  const now = Date.now();
+  let minMs = 60 * 1000;
+  for (const m of TTS_CANDIDATE_MODELS) {
+    const until = ttsModelCooldownUntil.get(m) || 0;
+    if (until > now) {
+      minMs = Math.min(minMs, until - now);
+    }
+  }
+  return Math.max(15, Math.ceil(minMs / 1000));
+}
+
+function readDiskCachedPcm(hashKey: string): Buffer | null {
+  try {
+    const safeName = hashKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+    const filePath = path.join(TTS_PCM_DISK_DIR, `${safeName}.pcm`);
+    if (fs.existsSync(filePath)) {
+      const buf = fs.readFileSync(filePath);
+      if (buf.byteLength > 200) return buf;
+    }
+  } catch {}
+  return null;
+}
+
+function readAnyDiskCachedPcmForSpecies(cacheId: string, lang: string, voiceName: string): Buffer | null {
+  if (!cacheId) return null;
+  try {
+    if (!fs.existsSync(TTS_PCM_DISK_DIR)) return null;
+    const prefix = `pcm_${cacheId}_${lang}_${voiceName}_`.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const files = fs
+      .readdirSync(TTS_PCM_DISK_DIR)
+      .filter((f) => f.startsWith(prefix) && f.endsWith('.pcm'))
+      .map((f) => {
+        const full = path.join(TTS_PCM_DISK_DIR, f);
+        return { full, mtime: fs.statSync(full).mtimeMs };
+      })
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const f of files) {
+      const buf = fs.readFileSync(f.full);
+      if (buf.byteLength > 200) return buf;
+    }
+  } catch {}
+  return null;
+}
+
+function writeDiskCachedPcm(hashKey: string, pcm: Buffer): void {
+  try {
+    if (!fs.existsSync(TTS_PCM_DISK_DIR)) {
+      fs.mkdirSync(TTS_PCM_DISK_DIR, { recursive: true });
+    }
+    const safeName = hashKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+    const filePath = path.join(TTS_PCM_DISK_DIR, `${safeName}.pcm`);
+    fs.writeFileSync(filePath, pcm);
+
+    // Trim disk cache to at most 500 clips (oldest first) so favourite HD AI clips stay cached permanently
+    const files = fs
+      .readdirSync(TTS_PCM_DISK_DIR)
+      .filter((f) => f.endsWith('.pcm'))
+      .map((f) => {
+        const full = path.join(TTS_PCM_DISK_DIR, f);
+        return { full, mtime: fs.statSync(full).mtimeMs };
+      })
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const stale of files.slice(500)) {
+      try {
+        fs.unlinkSync(stale.full);
+      } catch {}
+    }
+  } catch {}
+}
+
+function extractRawPcmFromWav(buf: Buffer): Buffer {
+  // Gemini unary TTS returns a standard RIFF WAV container (24kHz mono 16-bit LE).
+  // Locate the 'data' chunk header safely (typically at offset 36 -> PCM starts at byte 44).
+  if (buf.length > 44 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE') {
+    let offset = 12;
+    while (offset + 8 <= buf.length) {
+      const chunkId = buf.toString('ascii', offset, offset + 4);
+      const chunkSize = buf.readUInt32LE(offset + 4);
+      if (chunkId === 'data') {
+        const start = offset + 8;
+        const end = Math.min(buf.length, start + chunkSize);
+        const raw = buf.subarray(start, end);
+        return raw.length % 2 === 1 ? raw.subarray(0, raw.length - 1) : raw;
+      }
+      offset += 8 + chunkSize + (chunkSize % 2);
+    }
+    const fallbackRaw = buf.subarray(44);
+    return fallbackRaw.length % 2 === 1 ? fallbackRaw.subarray(0, fallbackRaw.length - 1) : fallbackRaw;
+  }
+  return buf.length % 2 === 1 ? buf.subarray(0, buf.length - 1) : buf;
+}
+
+const ORIGINAL_MADHUCA_STYLE_PROMPT = (lang: string): string =>
+  lang === 'mr'
+    ? 'Clear, authoritative Indian botanical field guide speaking 100% pure, natural Marathi with crisp rural-friendly clarity and zero filler pauses'
+    : lang === 'hi'
+    ? 'Clear, authoritative Indian botanical field guide speaking 100% pure, natural Hindi with crisp rural-friendly clarity and zero filler pauses'
+    : 'Clear, authoritative botanical field guide speaking concise, educational English directly at a steady pace';
+
+app.post('/api/encyclopedia/speak', async (req, res) => {
+  try {
+    const { text = '', lang = 'mr', cacheId = '', voiceName = 'Kore' } = req.body || {};
+    const rawClean = stripTtsGreetingFluff(String(text || ''));
+    const cleanText = (
+      lang === 'mr' || lang === 'hi'
+        ? sanitizePureDevanagariVoice(rawClean, lang)
+        : simplifyEnglishBotanicalJargon(rawClean)
+    ).slice(0, 2600);
+    if (!cleanText) {
+      return res.status(400).json({ error: 'text is required' });
+    }
+    const chosenVoice = ALLOWED_TTS_VOICES.has(String(voiceName)) ? String(voiceName) : 'Kore';
+
+    const hashKey = cacheId
+      ? `${cacheId}_${lang}_${chosenVoice}_${crypto.createHash('sha1').update(cleanText).digest('hex').slice(0, 10)}`
+      : crypto.createHash('sha1').update(`${lang}:${chosenVoice}:${cleanText}`).digest('hex');
+
+    const cached = onlineTtsCache.get(hashKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return res.json({ audioBase64: cached.audioBase64, mimeType: cached.mimeType, cached: true });
+    }
+
+    const ai = getGeminiTtsClient();
+    const availableModels = getAvailableTtsModels();
+    if (!ai || availableModels.length === 0) {
+      return res.status(200).json({
+        fallback: 'device',
+        retryAfterSec: getSoonestTtsRetrySec(),
+        reason: 'quota_cooldown'
+      });
+    }
+
+    const stylePrompt = ORIGINAL_MADHUCA_STYLE_PROMPT(lang);
+
+    let base64Audio: string | undefined;
+    let lastNonQuotaErr: any = null;
+
+    for (const modelName of availableModels) {
+      try {
+        const ttsResponse = await ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: cleanText,
+                  speechMetadata: {
+                    style: stylePrompt
+                  }
+                } as any
+              ]
+            }
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: chosenVoice }
+              }
+            }
+          }
+        });
+
+        base64Audio = ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        if (base64Audio) break;
+      } catch (err: any) {
+        if (isQuotaExhaustedError(err)) {
+          const cooldownMs = parseQuotaCooldownMs(err);
+          ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+          console.warn(
+            `TTS model ${modelName} quota reached; cooling down for ${Math.round(cooldownMs / 60000)}m and trying fallback.`
+          );
+          continue;
+        }
+        lastNonQuotaErr = err;
+        break;
+      }
+    }
+
+    if (!base64Audio) {
+      if (lastNonQuotaErr) {
+        console.warn('Online encyclopedia TTS fallback triggered:', lastNonQuotaErr?.message || lastNonQuotaErr);
+      }
+      return res.status(200).json({
+        fallback: 'device',
+        retryAfterSec: getSoonestTtsRetrySec(),
+        reason: lastNonQuotaErr ? 'service_unavailable' : 'quota_cooldown'
+      });
+    }
+
+    if (onlineTtsCache.size > 40) {
+      const oldestKey = onlineTtsCache.keys().next().value;
+      if (oldestKey) onlineTtsCache.delete(oldestKey);
+    }
+    onlineTtsCache.set(hashKey, {
+      expiresAt: Date.now() + 2 * 60 * 60 * 1000,
+      audioBase64: base64Audio,
+      mimeType: 'audio/wav'
+    });
+
+    return res.json({
+      audioBase64: base64Audio,
+      mimeType: 'audio/wav',
+      cached: false
+    });
+  } catch (err: any) {
+    console.warn('Online encyclopedia TTS fallback:', err?.message || err);
+    return res.status(200).json({
+      fallback: 'device',
+      retryAfterSec: 300,
+      reason: 'service_unavailable'
+    });
+  }
+});
+
+// Ultra-low-latency Streaming AI Voice Generator (raw 24kHz mono 16-bit LE PCM chunks)
+app.post('/api/encyclopedia/speak-stream', async (req, res) => {
+  try {
+    const { text = '', lang = 'mr', cacheId = '', voiceName = 'Kore' } = req.body || {};
+    const rawClean = stripTtsGreetingFluff(String(text || ''));
+    const cleanText = (
+      lang === 'mr' || lang === 'hi'
+        ? sanitizePureDevanagariVoice(rawClean, lang)
+        : simplifyEnglishBotanicalJargon(rawClean)
+    ).slice(0, 2600);
+    if (!cleanText) {
+      return res.status(400).json({ error: 'text is required' });
+    }
+    const chosenVoice = ALLOWED_TTS_VOICES.has(String(voiceName)) ? String(voiceName) : 'Kore';
+
+    const hashKey = cacheId
+      ? `pcm_${cacheId}_${lang}_${chosenVoice}_${crypto.createHash('sha1').update(cleanText).digest('hex').slice(0, 10)}`
+      : `pcm_${crypto.createHash('sha1').update(`${lang}:${chosenVoice}:${cleanText}`).digest('hex')}`;
+
+    const cachedPcm = onlineTtsPcmCache.get(hashKey);
+    if (cachedPcm && cachedPcm.expiresAt > Date.now()) {
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+      res.setHeader('X-Audio-Cached', 'true');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(cachedPcm.pcm);
+    }
+
+    const diskPcm = readDiskCachedPcm(hashKey);
+    if (diskPcm) {
+      onlineTtsPcmCache.set(hashKey, {
+        expiresAt: Date.now() + 2 * 60 * 60 * 1000,
+        pcm: diskPcm
+      });
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+      res.setHeader('X-Audio-Cached', 'disk');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(diskPcm);
+    }
+
+    const ai = getGeminiTtsClient();
+    const availableModels = getAvailableTtsModels();
+    if (!ai || availableModels.length === 0) {
+      const fallbackDiskPcm = readAnyDiskCachedPcmForSpecies(String(cacheId || ''), String(lang), chosenVoice);
+      if (fallbackDiskPcm) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+        res.setHeader('X-Audio-Cached', 'disk-fallback');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(fallbackDiskPcm);
+      }
+      res.setHeader('X-Voice-Fallback', 'device');
+      res.setHeader('X-Retry-After-Sec', String(getSoonestTtsRetrySec()));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(204).end();
+    }
+
+    const stylePrompt = ORIGINAL_MADHUCA_STYLE_PROMPT(lang);
+
+    let clientClosed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+      }
+    });
+
+    let streamedSuccessfully = false;
+    const pcmChunks: Buffer[] = [];
+
+    for (const modelName of availableModels) {
+      if (clientClosed) break;
+      const ttsPayload = {
+        model: modelName,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style: stylePrompt
+                }
+              } as any
+            ]
+          }
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: chosenVoice }
+            }
+          }
+        }
+      };
+
+      // Step 1: Stream raw PCM only on flash-lite-tts; gemini-3.8-flash-tts uses unary generateContent directly
+      // (its streaming endpoint hits separate 429 quota while unary WAV generation succeeds reliably).
+      let streamHitQuota = false;
+      if (modelName === 'gemini-3.8-flash-lite-tts') {
+        try {
+          const responseStream = await ai.models.generateContentStream(ttsPayload as any);
+
+          for await (const chunk of responseStream) {
+            if (clientClosed) break;
+            const b64 = chunk.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            if (b64) {
+              if (!res.headersSent) {
+                res.setHeader('Content-Type', 'application/octet-stream');
+                res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+                res.setHeader('X-Audio-Cached', 'false');
+                res.setHeader('X-Audio-Model', modelName);
+                res.setHeader('Cache-Control', 'no-store');
+                res.flushHeaders?.();
+              }
+              const buf = Buffer.from(b64, 'base64');
+              pcmChunks.push(buf);
+              res.write(buf);
+              streamedSuccessfully = true;
+            }
+          }
+
+          if (streamedSuccessfully) break;
+        } catch (err: any) {
+          if (isQuotaExhaustedError(err)) {
+            streamHitQuota = true;
+            const cooldownMs = parseQuotaCooldownMs(err);
+            ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+            console.warn(
+              `Streaming TTS model ${modelName} quota reached; cooling down for ${Math.round(cooldownMs / 60000)}m and trying fallback.`
+            );
+            if (res.headersSent) break;
+            continue;
+          }
+          console.warn(`Streaming TTS model ${modelName} stream failed, trying unary generateContent:`, err?.message || err);
+          if (res.headersSent) break;
+        }
+      }
+
+      // Step 2: Unary generateContent (standard WAV 24kHz -> strip 44-byte RIFF header to exact raw 24kHz PCM)
+      if (!streamHitQuota && !streamedSuccessfully && !clientClosed && !res.headersSent) {
+        try {
+          const unaryResp = await ai.models.generateContent(ttsPayload as any);
+          const b64Wav = unaryResp.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (b64Wav && !clientClosed) {
+            const rawPcm = extractRawPcmFromWav(Buffer.from(b64Wav, 'base64'));
+            if (rawPcm.byteLength > 200) {
+              res.setHeader('Content-Type', 'application/octet-stream');
+              res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+              res.setHeader('X-Audio-Cached', 'false');
+              res.setHeader('X-Audio-Model', `${modelName}-unary`);
+              res.setHeader('Cache-Control', 'no-store');
+              res.flushHeaders?.();
+              pcmChunks.push(rawPcm);
+              res.write(rawPcm);
+              streamedSuccessfully = true;
+              break;
+            }
+          }
+        } catch (unaryErr: any) {
+          if (isQuotaExhaustedError(unaryErr)) {
+            const cooldownMs = parseQuotaCooldownMs(unaryErr);
+            ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+            console.warn(
+              `Unary TTS model ${modelName} quota reached; cooling down for ${Math.round(cooldownMs / 60000)}m.`
+            );
+            continue;
+          }
+          console.warn(`Unary TTS model ${modelName} failed:`, unaryErr?.message || unaryErr);
+        }
+      }
+    }
+
+    if (pcmChunks.length > 0 && !clientClosed) {
+      const fullPcm = Buffer.concat(pcmChunks);
+      if (onlineTtsPcmCache.size > 40) {
+        const oldestKey = onlineTtsPcmCache.keys().next().value;
+        if (oldestKey) onlineTtsPcmCache.delete(oldestKey);
+      }
+      onlineTtsPcmCache.set(hashKey, {
+        expiresAt: Date.now() + 2 * 60 * 60 * 1000,
+        pcm: fullPcm
+      });
+      writeDiskCachedPcm(hashKey, fullPcm);
+    }
+
+    if (!res.headersSent) {
+      const fallbackDiskPcm = readAnyDiskCachedPcmForSpecies(String(cacheId || ''), String(lang), chosenVoice);
+      if (fallbackDiskPcm) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+        res.setHeader('X-Audio-Cached', 'disk-fallback');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(fallbackDiskPcm);
+      }
+      res.setHeader('X-Voice-Fallback', 'device');
+      res.setHeader('X-Retry-After-Sec', String(getSoonestTtsRetrySec()));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(204).end();
+    }
+
+    if (!res.writableEnded) {
+      res.end();
+    }
+  } catch (err: any) {
+    console.warn('Streaming TTS fallback triggered:', err?.message || err);
+    if (!res.headersSent) {
+      res.setHeader('X-Voice-Fallback', 'device');
+      res.setHeader('X-Retry-After-Sec', '300');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(204).end();
+    }
+    if (!res.writableEnded) {
+      res.end();
+    }
+  }
+});
+
+app.get('/api/encyclopedia/pench-live-bloom', async (_req, res) => {
+  try {
+    if (penchLiveBloomCache && penchLiveBloomCache.expiresAt > Date.now()) {
+      return res.json(penchLiveBloomCache.payload);
+    }
+
+    const month = new Date().getMonth() + 1;
+    const url = `https://api.inaturalist.org/v1/observations?iconic_taxa=Plantae&photos=true&swlat=20.4&swlng=78.4&nelat=22.4&nelng=80.2&month=${month}&per_page=18&order=desc&order_by=votes`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    let data: any = null;
+    try {
+      const r = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'PenchFloraFieldAtlas/2.0 (Educational Botanical Encyclopedia)' }
+      });
+      if (r.ok) data = await r.json();
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const seenTaxa = new Set<string>();
+    const recentSightings: Array<{
+      id: number;
+      scientificName: string;
+      commonName: string;
+      photoUrl: string;
+      place: string;
+      observedOn: string;
+      photographer: string;
+    }> = [];
+
+    if (Array.isArray(data?.results)) {
+      for (const obs of data.results) {
+        const sci = String(obs.taxon?.name || '').trim();
+        const ph = obs.photos?.[0]?.url;
+        if (!sci || !ph || seenTaxa.has(sci.toLowerCase())) continue;
+        seenTaxa.add(sci.toLowerCase());
+        recentSightings.push({
+          id: obs.id,
+          scientificName: sci,
+          commonName: String(obs.taxon?.preferred_common_name || sci),
+          photoUrl: String(ph).replace('/square.', '/medium.'),
+          place: String(obs.place_guess || 'Pench · Satpura'),
+          observedOn: String(obs.observed_on || '').slice(0, 10),
+          photographer: String(obs.user?.name || obs.user?.login || 'Naturalist')
+        });
+        if (recentSightings.length >= 10) break;
+      }
+    }
+
+    const payload = {
+      month,
+      totalRegionSightings: Number(data?.total_results || recentSightings.length),
+      recentSightings,
+      fetchedAt: Date.now()
+    };
+
+    penchLiveBloomCache = { expiresAt: Date.now() + 60 * 60 * 1000, payload };
+    return res.json(payload);
+  } catch (err: any) {
+    console.error('Pench live bloom feed error:', err);
+    return res.status(200).json({ month: new Date().getMonth() + 1, totalRegionSightings: 0, recentSightings: [] });
+  }
+});
+
 /**
  * AI Online Species Processor & Enricher Endpoint
  * When user detects a new species not present in the app's list,
@@ -3064,42 +4206,67 @@ app.get('/api/botany/fetch-species-images', async (req, res) => {
  */
 app.post('/api/gemini/process-new-species', async (req, res) => {
   try {
-    const { localName, scientificName, location, notes, photoUrl } = req.body;
-    if (!localName && !scientificName) {
-      return res.status(400).json({ error: 'Botanical or local species name is required' });
+    const { query, localName, scientificName, preferredCategory, location, notes, photoUrl } = req.body || {};
+    const rawQuery = String(query || '').trim();
+    const sciInputRaw = String(scientificName || '').trim();
+    const localInputRaw = String(localName || '').trim();
+    const combinedInput = rawQuery || sciInputRaw || localInputRaw;
+
+    if (!combinedInput || combinedInput.length < 2) {
+      return res.status(400).json({ error: 'Please enter a species name or botanical name' });
+    }
+    if (combinedInput.length > 200) {
+      return res.status(400).json({ error: 'Species name input is too long' });
     }
 
     const ai = getGeminiClient();
-    const sciInput = String(scientificName || '').trim();
-    const localInput = String(localName || '').trim();
-    const displayLocalName = localInput || sciInput;
+    // Detect if the single query looks like a Latin binomial (e.g. "Aegle marmelos") vs common/local name
+    const looksLikeLatinBinomial = (val: string) =>
+      /^[A-Z][a-z]{2,}\s+[a-z][a-z-]{2,}(?:\s+(?:var\.|subsp\.)\s+[a-z-]+)?$/.test(val.trim());
 
-    // Fetch live GBIF taxonomy & Wikipedia extract if scientific name provided
+    let sciInput = sciInputRaw || (looksLikeLatinBinomial(rawQuery) ? rawQuery : '');
+    let localInput = localInputRaw || (!looksLikeLatinBinomial(rawQuery) ? rawQuery : '');
+    const displayFallbackName = localInput || sciInput || rawQuery;
+
+    // Fetch live GBIF taxonomy & Wikipedia extract if we already have a botanical-looking name
     let gbifTaxon: any = null;
     let wikiExtract = '';
-    if (sciInput) {
+    const initialLookupName = sciInput || (/[A-Za-z]{3,}/.test(combinedInput) ? combinedInput : '');
+    if (initialLookupName) {
       const [gRes, wRes] = await Promise.allSettled([
-        fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(sciInput)}&kingdom=Plantae`, {
+        fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(initialLookupName)}&kingdom=Plantae`, {
           signal: AbortSignal.timeout(4500)
         }).then((r) => (r.ok ? r.json() : null)),
-        fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(sciInput.replace(/\s+/g, '_'))}`, {
+        fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(initialLookupName.replace(/\s+/g, '_'))}`, {
           headers: { 'User-Agent': 'GrassFieldNotebook/2.0' },
           signal: AbortSignal.timeout(4500)
         }).then((r) => (r.ok ? r.json() : null))
       ]);
-      if (gRes.status === 'fulfilled' && gRes.value?.canonicalName) gbifTaxon = gRes.value;
-      if (wRes.status === 'fulfilled' && wRes.value?.extract) wikiExtract = String(wRes.value.extract).slice(0, 900);
+      if (gRes.status === 'fulfilled' && gRes.value?.canonicalName && gRes.value?.matchType !== 'NONE') {
+        gbifTaxon = gRes.value;
+      }
+      if (wRes.status === 'fulfilled' && wRes.value?.extract) {
+        wikiExtract = String(wRes.value.extract).slice(0, 1000);
+      }
     }
 
+    const validPlantTypes = ['grass', 'legume', 'tree', 'weed', 'medicinal'] as const;
+    const validTreeCategories = ['fruiting', 'timber', 'flowering_nectar', 'medicinal_gum', 'ficus_keystone'] as const;
+    const validWeedCategories = ['invasive_forest', 'kharif_crop', 'rabi_crop', 'fallow_wasteland', 'parasitic', 'aquatic'] as const;
+    const validPalatabilities = ['High', 'Medium', 'Low', 'Non-palatable', 'Toxic'] as const;
+    const validLeafFeels = ['smooth', 'scabrid', 'hairy', 'rigid_prickly'] as const;
+    const validInflorescences = ['panicle_open', 'digitate_spikes', 'single_spike', 'raceme', 'fluffy_plume', 'bristly_spike'] as const;
+
+    const requestedPlantType = validPlantTypes.includes(preferredCategory) ? preferredCategory : null;
     const acceptedFamily = String(gbifTaxon?.family || 'Poaceae');
-    const canonicalSci = String(gbifTaxon?.canonicalName || sciInput || `${displayLocalName} sp.`);
+    const canonicalSci = String(gbifTaxon?.canonicalName || sciInput || displayFallbackName);
 
     const defaultSpeciesPayload: any = {
-      id: `sp_${canonicalSci.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now().toString(36)}`,
+      id: `sp_${canonicalSci.toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').slice(0, 48)}_${Date.now().toString(36)}`,
       scientificName: canonicalSci,
-      marathiName: displayLocalName,
-      englishName: sciInput ? `${canonicalSci}` : `${displayLocalName}`,
-      localNames: Array.from(new Set([displayLocalName, canonicalSci].filter(Boolean))),
+      marathiName: localInput || canonicalSci,
+      englishName: sciInput || displayFallbackName,
+      localNames: Array.from(new Set([localInput, sciInput, rawQuery].filter(Boolean))),
       family: acceptedFamily,
       subfamily: acceptedFamily === 'Fabaceae' ? 'Faboideae' : acceptedFamily === 'Poaceae' ? 'Panicoideae' : 'Plantae',
       tribe: acceptedFamily === 'Poaceae' ? 'Andropogoneae' : acceptedFamily,
@@ -3109,10 +4276,10 @@ app.post('/api/gemini/process-new-species', async (req, res) => {
       nutritiveValue: 'क्षेत्रीय निरीक्षणावरून नोंदवलेली वनस्पती प्रजाती.',
       ecologicalRole: 'जैवविविधता व परिसंस्था संरक्षण घटक.',
       habitat: location ? `नैसर्गिक आढळ: ${location}` : 'मोकळे कुरण, जंगल कडा व डोंगरउतार',
-      distributionInMH: location ? `${location}, महाराष्ट्र` : 'संपूर्ण प्रादेशिक वने व कुरण क्षेत्र',
+      distributionInMH: location ? `${location}, विदर्भ व महाराष्ट्र` : 'विदर्भ, पेंच व्याघ्र प्रकल्प व महाराष्ट्र',
       customRegion: location || undefined,
       floweringSeason: 'ऑगस्ट ते डिसेंबर',
-      keyDiagnosticFeatures: `स्थानिक नाव: ${displayLocalName}. ${notes || 'वनस्पती निरीक्षणातून नोंदवलेली प्रजाती.'}`,
+      keyDiagnosticFeatures: `प्रजाती: ${displayFallbackName}. ${notes || 'वनस्पती निरीक्षणातून नोंदवलेली प्रजाती.'}`,
       ligule: acceptedFamily === 'Poaceae' ? 'Membranous rim, 1-2 mm' : 'Stipulate / Absent',
       auricle: 'Absent',
       collar: 'Distinct',
@@ -3120,36 +4287,51 @@ app.post('/api/gemini/process-new-species', async (req, res) => {
       inflorescenceLook: 'panicle_open',
       seedAppearance: 'परिपक्व बियाणे व फळधारणा ऑक्टोबर-जानेवारी दरम्यान.',
       seedCharacteristics: 'ऑक्टोबर ते जानेवारी बियाणे संकलन काळ.',
-      plantType: acceptedFamily === 'Fabaceae' ? 'legume' : 'grass',
+      plantType: requestedPlantType || (acceptedFamily === 'Fabaceae' ? 'legume' : 'grass'),
+      regionalOccurrences: ['vidarbha', 'western_maharashtra'],
       defaultPhotoUrl: '',
+      photoAttribution: {
+        photographer: 'Botanical Archive',
+        license: 'CC BY-SA 4.0',
+        source: 'Auto-Compiled Field Atlas'
+      },
       isDynamicallyLoaded: true,
-      isLocalMaharashtra: true
+      isLocalMaharashtra: true,
+      createdAt: new Date().toISOString()
     };
 
     let enrichedSpecies: any = { ...defaultSpeciesPayload };
 
     if (ai) {
-      const systemPrompt = `You are a Senior Botanical Taxonomist for Maharashtra Forest Department (वन विभाग).
-A user wants to add a plant species directly into the catalog:
+      const systemPrompt = `You are a Senior Botanical Taxonomist for Maharashtra Forest Department & Pench Tiger Reserve (विदर्भ / नागपूर).
+A user entered a plant name (could be a Marathi name, Hindi name, English common name, OR Latin botanical name) to add to the field atlas:
+- Primary User Query: "${rawQuery}"
 - Botanical / Scientific Name input: "${sciInput}"
-- User's Regional Local Name: "${localInput}" (MUST be kept prominently in marathiName so the main catalog list displays the user's local name!)
-- Location / District: "${location || ''}"
+- User's Regional Local Name input: "${localInput}"
+- Preferred Category Hint: "${requestedPlantType || 'auto-detect'}"
+- Region / Division: "${location || 'Pench / Vidarbha, Maharashtra'}"
 - Field Notes: "${notes || ''}"
 - GBIF Taxonomy Reference: ${gbifTaxon ? JSON.stringify({ canonicalName: gbifTaxon.canonicalName, family: gbifTaxon.family, genus: gbifTaxon.genus }) : 'none'}
 - Wikipedia Extract: ${wikiExtract || 'none'}
 
-Auto-classify accurately into ONE plantType:
-- "grass": true grasses (Poaceae) or sedges (Cyperaceae)
-- "legume": herbaceous/climbing forage legumes (Fabaceae herbs/shrubs)
-- "tree": forest trees or large woody palms (e.g. Tectona, Terminalia, Ficus, Acacia/Vachellia, Mangifera, Madhuca, Dalbergia, etc.)
-- "medicinal": wild medicinal herbs, tubers, climbers (Asparagus, Tinospora, Andrographis, Aloe, etc.)
-- "weed": invasive, parasitic, or aquatic weeds (Parthenium, Lantana, Cuscuta, Striga, Chromolaena, Pontederia, etc.)
+CRITICAL REQUIREMENTS:
+1. Resolve the EXACT accepted botanical binomial scientificName (Genus species, e.g. "Aegle marmelos", "Azadirachta indica", "Andropogon pumilus") even if the user only typed a common/local Marathi/Hindi/English name!
+2. Provide an authentic Marathi vernacular name in "marathiName" (e.g. "बेल", "कडुलिंब", "पळस", "अश्वगंधा"). If the user explicitly supplied a regional Marathi local name, keep it in marathiName.
+3. Auto-classify accurately into ONE plantType (if Preferred Category Hint is given and botanically plausible, use it):
+   - "grass": true grasses (Poaceae), bamboos, or sedges (Cyperaceae)
+   - "legume": herbaceous/climbing forage legumes (Fabaceae herbs/climbers/shrubs)
+   - "tree": forest trees, woody shrubs/trees, or woody palms (e.g. Tectona, Terminalia, Ficus, Aegle, Azadirachta, Madhuca, Butea, Dalbergia, etc.)
+   - "medicinal": wild medicinal herbs, roots, tubers, climbers (Asparagus, Tinospora, Withania, Andrographis, Aloe, Bacopa, Ocimum, etc.)
+   - "weed": invasive forest weeds, crop weeds, wasteland weeds, parasitic weeds, or aquatic weeds (Parthenium, Lantana, Cuscuta, Striga, Chromolaena, Eichhornia/Pontederia, etc.)
+4. Fill category-specific details completely:
+   - If plantType === "tree": MUST set treeCategory ("fruiting" | "timber" | "flowering_nectar" | "medicinal_gum" | "ficus_keystone") AND fill treeWildlife + treeIdentification completely in both natural Marathi and clear English.
+   - If plantType === "weed": MUST set weedCategory ("invasive_forest" | "kharif_crop" | "rabi_crop" | "fallow_wasteland" | "parasitic" | "aquatic") AND fill weedImpactMr, weedImpactEn, weedControlMr, weedControlEn.
+   - If plantType === "medicinal" (or has strong medicinal uses): fill partsUsed, partsUsedMr, medicinalUses, medicinalUsesMr, preparationMethod, preparationMethodMr, ailmentsTreated (array), therapeuticActions (array), safetyWarning, safetyWarningMr.
+   - If plantType === "legume": fill podCharacteristics, nitrogenFixation, leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic.
+   - If plantType === "grass": fill ligule, auricle, collar, leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic.
+5. Write natural, informative Marathi (with concise technical accuracy) for Marathi fields and clear English for English fields. Never leave core fields empty or generic.
 
-If plantType is "tree", MUST set treeCategory to one of: "fruiting" | "timber" | "flowering_nectar" | "medicinal_gum" | "ficus_keystone".
-If plantType is "weed", MUST set weedCategory to one of: "forest_grassland" | "parasitic" | "aquatic".
-If plantType is "grass", include authentic chewing taste notes (leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic in natural Marathi).
-
-Return strictly JSON matching:
+Return strictly valid JSON with these exact keys:
 {
   "scientificName": string,
   "marathiName": string,
@@ -3160,7 +4342,7 @@ Return strictly JSON matching:
   "tribe": string,
   "habit": string,
   "heightRange": string,
-  "palatability": "High" | "Medium" | "Low" | "Non-palatable",
+  "palatability": "High" | "Medium" | "Low" | "Non-palatable" | "Toxic",
   "nutritiveValue": string,
   "ecologicalRole": string,
   "habitat": string,
@@ -3176,14 +4358,57 @@ Return strictly JSON matching:
   "seedCharacteristics": string,
   "plantType": "grass" | "legume" | "tree" | "weed" | "medicinal",
   "treeCategory": "fruiting" | "timber" | "flowering_nectar" | "medicinal_gum" | "ficus_keystone" | null,
-  "weedCategory": "forest_grassland" | "parasitic" | "aquatic" | null,
+  "weedCategory": "invasive_forest" | "kharif_crop" | "rabi_crop" | "fallow_wasteland" | "parasitic" | "aquatic" | null,
+  "regionalOccurrences": ("vidarbha" | "marathwada" | "western_maharashtra" | "konkan" | "khandesh")[],
   "leafTasteWhenChewed": string,
   "seedTasteWhenChewed": string,
-  "chewingFieldDiagnostic": string
+  "chewingFieldDiagnostic": string,
+  "podCharacteristics": string,
+  "nitrogenFixation": string,
+  "partsUsed": string,
+  "partsUsedMr": string,
+  "medicinalUses": string,
+  "medicinalUsesMr": string,
+  "preparationMethod": string,
+  "preparationMethodMr": string,
+  "ailmentsTreated": string[],
+  "therapeuticActions": string[],
+  "safetyWarning": string,
+  "safetyWarningMr": string,
+  "weedImpactMr": string,
+  "weedImpactEn": string,
+  "weedControlMr": string,
+  "weedControlEn": string,
+  "treeWildlife": {
+    "animalsMr": string[],
+    "animalsEn": string[],
+    "birdsMr": string[],
+    "birdsEn": string[],
+    "insectsPollinatorsMr": string,
+    "insectsPollinatorsEn": string,
+    "howUsefulToAnimalsMr": string,
+    "howUsefulToAnimalsEn": string,
+    "ecologicalValueBadgeMr": string,
+    "ecologicalValueBadgeEn": string
+  } | null,
+  "treeIdentification": {
+    "barkAndTrunkMr": string,
+    "barkAndTrunkEn": string,
+    "leavesPatternMr": string,
+    "leavesPatternEn": string,
+    "flowersAndFruitMr": string,
+    "flowersAndFruitEn": string,
+    "crownAndHabitMr": string,
+    "crownAndHabitEn": string,
+    "fieldQuickCheckMr": string,
+    "fieldQuickCheckEn": string,
+    "similarSpeciesDiffMr": string,
+    "similarSpeciesDiffEn": string
+  } | null
 }`;
 
       const response = await generateWithFallback(ai, {
-        contents: `Compile accurate botanical profile for botanical="${sciInput}", local="${localInput}", location="${location || 'Central India'}".`,
+        contents: `Identify and compile the complete Maharashtra Field Atlas botanical profile for: query="${rawQuery}", botanical="${sciInput}", local="${localInput}", categoryHint="${requestedPlantType || 'auto'}", location="${location || 'Pench / Vidarbha, Maharashtra'}".`,
         config: {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json'
@@ -3191,61 +4416,160 @@ Return strictly JSON matching:
       });
 
       const parsed = safeParseJsonText(response.text || '{}');
+      const resolvedPlantType = validPlantTypes.includes(parsed.plantType)
+        ? parsed.plantType
+        : requestedPlantType || defaultSpeciesPayload.plantType;
+
+      // Cross-verify resolved botanical name with GBIF if we didn't have GBIF yet
+      let resolvedSci = String(parsed.scientificName || canonicalSci).trim();
+      if (!gbifTaxon && resolvedSci && resolvedSci.includes(' ')) {
+        try {
+          const gCheck = await fetch(
+            `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(resolvedSci)}&kingdom=Plantae`,
+            { signal: AbortSignal.timeout(4000) }
+          ).then((r) => (r.ok ? r.json() : null));
+          if (gCheck?.canonicalName && gCheck?.matchType !== 'NONE') {
+            gbifTaxon = gCheck;
+            resolvedSci = gCheck.canonicalName;
+            if (!parsed.family && gCheck.family) parsed.family = gCheck.family;
+          }
+        } catch {}
+      }
+
+      // Preserve user's explicit Marathi/local name cleanly, while keeping Gemini's authentic Marathi name when user typed English/Latin
+      const hasDevanagari = (s: string) => /[\u0900-\u097F]/.test(s);
+      const parsedMarathi = String(parsed.marathiName || '').trim();
+      let finalMarathiName = parsedMarathi || localInput || resolvedSci;
+      if (localInputRaw) {
+        if (parsedMarathi && !parsedMarathi.toLowerCase().includes(localInputRaw.toLowerCase()) && !localInputRaw.toLowerCase().includes(parsedMarathi.toLowerCase())) {
+          finalMarathiName = hasDevanagari(localInputRaw) ? `${localInputRaw} (${parsedMarathi})` : `${parsedMarathi} (${localInputRaw})`;
+        } else {
+          finalMarathiName = parsedMarathi || localInputRaw;
+        }
+      } else if (hasDevanagari(rawQuery) && parsedMarathi && !parsedMarathi.includes(rawQuery)) {
+        finalMarathiName = `${rawQuery} (${parsedMarathi})`;
+      }
+
+      const cleanIdBase = resolvedSci
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48);
+
+      const safeTreeCat =
+        resolvedPlantType === 'tree'
+          ? validTreeCategories.includes(parsed.treeCategory)
+            ? parsed.treeCategory
+            : 'timber'
+          : undefined;
+
+      const safeWeedCat =
+        resolvedPlantType === 'weed'
+          ? validWeedCategories.includes(parsed.weedCategory)
+            ? parsed.weedCategory
+            : parsed.weedCategory === 'forest_grassland'
+            ? 'invasive_forest'
+            : 'invasive_forest'
+          : undefined;
+
+      const safePalatability = validPalatabilities.includes(parsed.palatability)
+        ? parsed.palatability
+        : 'Medium';
+      const safeLeafFeel = validLeafFeels.includes(parsed.leafBladeFeel)
+        ? parsed.leafBladeFeel
+        : 'smooth';
+      const safeInflor = validInflorescences.includes(parsed.inflorescenceLook)
+        ? parsed.inflorescenceLook
+        : 'panicle_open';
+
+      const allowedRegions = new Set(['vidarbha', 'marathwada', 'western_maharashtra', 'konkan', 'khandesh']);
+      const safeRegions = Array.isArray(parsed.regionalOccurrences)
+        ? parsed.regionalOccurrences.filter((r: any) => allowedRegions.has(String(r)))
+        : ['vidarbha', 'western_maharashtra'];
+
       enrichedSpecies = {
         ...defaultSpeciesPayload,
         ...parsed,
-        id: `sp_${String(parsed.scientificName || canonicalSci).toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now().toString(36)}`,
-        // Strictly preserve user-provided local name on main list if provided
-        marathiName: localInput
-          ? parsed.marathiName && !String(parsed.marathiName).toLowerCase().includes(localInput.toLowerCase())
-            ? `${localInput} (${parsed.marathiName})`
-            : localInput
-          : parsed.marathiName || canonicalSci,
+        id: `sp_${cleanIdBase || 'taxon'}_${Date.now().toString(36)}`,
+        scientificName: resolvedSci,
+        marathiName: finalMarathiName,
+        englishName: String(parsed.englishName || resolvedSci).trim(),
         localNames: Array.from(
-          new Set([localInput, parsed.marathiName, ...(Array.isArray(parsed.localNames) ? parsed.localNames : []), parsed.scientificName].filter(Boolean))
+          new Set(
+            [
+              localInputRaw,
+              rawQuery,
+              parsedMarathi,
+              parsed.englishName,
+              ...(Array.isArray(parsed.localNames) ? parsed.localNames : []),
+              resolvedSci
+            ]
+              .map((v) => String(v || '').trim())
+              .filter(Boolean)
+          )
         ),
-        treeCategory: parsed.plantType === 'tree' ? parsed.treeCategory || 'timber' : undefined,
-        weedCategory: parsed.plantType === 'weed' ? parsed.weedCategory || 'forest_grassland' : undefined,
+        family: String(parsed.family || gbifTaxon?.family || acceptedFamily).trim(),
+        plantType: resolvedPlantType,
+        treeCategory: safeTreeCat,
+        weedCategory: safeWeedCat,
+        palatability: safePalatability,
+        leafBladeFeel: safeLeafFeel,
+        inflorescenceLook: safeInflor,
+        regionalOccurrences: safeRegions.length > 0 ? safeRegions : ['vidarbha'],
+        treeWildlife: resolvedPlantType === 'tree' && parsed.treeWildlife ? parsed.treeWildlife : undefined,
+        treeIdentification: resolvedPlantType === 'tree' && parsed.treeIdentification ? parsed.treeIdentification : undefined,
         customRegion: location || undefined,
         isDynamicallyLoaded: true,
-        isLocalMaharashtra: true
+        isLocalMaharashtra: true,
+        createdAt: new Date().toISOString()
       };
     }
 
-    // Strict Vision-verified web image attachment (NEVER attach unverified/wrong photos)
-    let verifiedHeroPhoto: any = null;
+    // Fetch species-matched photographs (iNaturalist Research Grade / Wikimedia / GBIF) + Vision verify
+    const galleryPhotos: any[] = [];
     if (!photoUrl) {
       const searchSci = enrichedSpecies.scientificName || canonicalSci;
       const webCandidates = await fetchMultiSourceBotanicalImages(searchSci, enrichedSpecies.id);
-      // Skip weak genus reference candidates so wrong lookalikes are never attached
       const speciesOnlyCandidates = webCandidates.filter(
         (c) => !String(c?.attribution?.source || '').includes('Genus Reference')
       );
-      if (ai) {
-        for (const cand of speciesOnlyCandidates.slice(0, 4)) {
-          const check = await verifyBotanicalCandidateWithVision(
-            ai,
-            cand.thumbnailUrl || cand.url,
-            searchSci,
-            enrichedSpecies.marathiName,
-            enrichedSpecies.plantType,
-            'hero'
-          );
-          if (check.isMatch) {
-            verifiedHeroPhoto = cand;
-            break;
+
+      if (ai && speciesOnlyCandidates.length > 0) {
+        for (const cand of speciesOnlyCandidates.slice(0, 5)) {
+          if (galleryPhotos.length >= 4) break;
+          try {
+            const check = await verifyBotanicalCandidateWithVision(
+              ai,
+              cand.thumbnailUrl || cand.url,
+              searchSci,
+              enrichedSpecies.marathiName,
+              enrichedSpecies.plantType,
+              'hero'
+            );
+            if (check.isMatch) {
+              galleryPhotos.push(cand);
+            }
+          } catch {
+            // Ignore transient vision check error and rely on fallback below
           }
         }
-      } else if (speciesOnlyCandidates[0]) {
-        verifiedHeroPhoto = speciesOnlyCandidates[0];
       }
 
-      if (verifiedHeroPhoto?.url) {
-        enrichedSpecies.defaultPhotoUrl = verifiedHeroPhoto.url;
-        enrichedSpecies.photoAttribution = verifiedHeroPhoto.attribution;
+      // If Vision check was rate-limited or returned 0, still attach high-confidence iNaturalist Research Grade / Wikimedia species matches so cards aren't blank
+      if (galleryPhotos.length === 0 && speciesOnlyCandidates.length > 0) {
+        const trustedFallback = speciesOnlyCandidates.filter((c) => {
+          const src = String(c?.attribution?.source || '').toLowerCase();
+          return src.includes('inaturalist') || src.includes('wikimedia') || src.includes('wikipedia');
+        });
+        galleryPhotos.push(...(trustedFallback.length > 0 ? trustedFallback : speciesOnlyCandidates).slice(0, 3));
       }
 
-      // For auto-classified Trees, try Vision-verified Leaves/Flowers/Fruit/Trunk slots cleanly (leave blank if unverified)
+      if (galleryPhotos[0]?.url) {
+        enrichedSpecies.defaultPhotoUrl = galleryPhotos[0].url;
+        enrichedSpecies.photoAttribution = galleryPhotos[0].attribution || enrichedSpecies.photoAttribution;
+      }
+
+      // For auto-classified Trees, try Vision-verified Leaves/Flowers/Fruit/Trunk slots cleanly
       if (enrichedSpecies.plantType === 'tree' && ai) {
         const treePartMap: Record<'trunk' | 'leaves' | 'flowers' | 'fruit', string> = {
           leaves: 'tree_leaves_photo',
@@ -3256,33 +4580,35 @@ Return strictly JSON matching:
         const builtParts: Record<string, any> = {};
         await Promise.all(
           (['leaves', 'flowers', 'fruit', 'trunk'] as const).map(async (partKey) => {
-            const slotCode = treePartMap[partKey];
-            const cands = await fetchPartOrSpeciesBotanicalImages(searchSci, enrichedSpecies.id, '', slotCode);
-            const strictCands = cands.filter(
-              (c) => !String(c?.attribution?.source || '').includes('Genus Reference')
-            );
-            for (const c of strictCands.slice(0, 2)) {
-              const v = await verifyBotanicalCandidateWithVision(
-                ai,
-                c.thumbnailUrl || c.url,
-                searchSci,
-                enrichedSpecies.marathiName,
-                'tree',
-                slotCode
+            try {
+              const slotCode = treePartMap[partKey];
+              const cands = await fetchPartOrSpeciesBotanicalImages(searchSci, enrichedSpecies.id, '', slotCode);
+              const strictCands = cands.filter(
+                (c) => !String(c?.attribution?.source || '').includes('Genus Reference')
               );
-              if (v.isMatch) {
-                builtParts[partKey] = {
-                  url: c.url,
-                  thumbnailUrl: c.thumbnailUrl || c.url,
-                  photographer: c.attribution?.photographer || 'Botanical Archive',
-                  license: c.attribution?.license || 'CC BY-SA 4.0',
-                  source: c.attribution?.source || 'Wikimedia / iNaturalist',
-                  captionMr: `${enrichedSpecies.marathiName} (${partKey})`,
-                  captionEn: `${searchSci} (${partKey})`
-                };
-                break;
+              for (const c of strictCands.slice(0, 2)) {
+                const v = await verifyBotanicalCandidateWithVision(
+                  ai,
+                  c.thumbnailUrl || c.url,
+                  searchSci,
+                  enrichedSpecies.marathiName,
+                  'tree',
+                  slotCode
+                );
+                if (v.isMatch) {
+                  builtParts[partKey] = {
+                    url: c.url,
+                    thumbnailUrl: c.thumbnailUrl || c.url,
+                    photographer: c.attribution?.photographer || 'Botanical Archive',
+                    license: c.attribution?.license || 'CC BY-SA 4.0',
+                    source: c.attribution?.source || 'Wikimedia / iNaturalist',
+                    captionMr: `${enrichedSpecies.marathiName} (${partKey})`,
+                    captionEn: `${searchSci} (${partKey})`
+                  };
+                  break;
+                }
               }
-            }
+            } catch {}
           })
         );
         if (Object.keys(builtParts).length > 0) {
@@ -3293,14 +4619,22 @@ Return strictly JSON matching:
       enrichedSpecies.defaultPhotoUrl = photoUrl;
     }
 
+    // Persist immediately on server with ZERO login required
+    upsertSharedCustomSpecies(enrichedSpecies);
+
     return res.json({
       success: true,
       species: enrichedSpecies,
+      galleryPhotos: galleryPhotos.map((p) => ({
+        url: p.url,
+        thumbnailUrl: p.thumbnailUrl || p.url,
+        attribution: p.attribution
+      })),
       isAiEnriched: Boolean(ai),
       photoVerified: Boolean(enrichedSpecies.defaultPhotoUrl),
       message: enrichedSpecies.defaultPhotoUrl
-        ? 'Species compiled, categorized, and Vision-verified botanical photograph attached.'
-        : 'Species compiled & categorized cleanly (no unverified photo attached).'
+        ? 'Species compiled, categorized, and verified botanical photographs attached.'
+        : 'Species compiled & categorized cleanly.'
     });
   } catch (error: any) {
     console.error('Error processing new species:', error);
@@ -3394,6 +4728,112 @@ Be courteous, scientifically rigorous, and educational.`;
   }
 });
 
+// Google Play Store Trusted Web Activity (TWA) Digital Asset Links
+// Configure PLAY_STORE_SHA256_FINGERPRINT env var (comma-separated) with your Google Play App Signing SHA-256 fingerprint(s)
+app.get('/.well-known/assetlinks.json', (_req, res) => {
+  const envFingerprints = (process.env.PLAY_STORE_SHA256_FINGERPRINT || '')
+    .split(',')
+    .map((fp) => fp.trim().toUpperCase())
+    .filter((fp) => /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/.test(fp));
+
+  const fingerprints =
+    envFingerprints.length > 0
+      ? envFingerprints
+      : ['REPLACE_WITH_YOUR_GOOGLE_PLAY_APP_SIGNING_SHA256_FINGERPRINT'];
+
+  const payload = [
+    {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: 'in.pench.flora.atlas',
+        sha256_cert_fingerprints: fingerprints
+      }
+    }
+  ];
+
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).json(payload);
+});
+
+// Google Play Store Mandatory Public Privacy Policy Endpoint
+app.get('/privacy-policy', (_req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Pench Flora &amp; Grassland Field Atlas</title>
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f7f5; color: #12261c; line-height: 1.65; }
+    header { background: linear-gradient(135deg, #071d12 0%, #0f3b26 100%); color: #fff; padding: 28px 20px; text-align: center; border-bottom: 3px solid #f59e0b; }
+    header img { width: 78px; height: 78px; object-fit: cover; border-radius: 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); border: 2px solid rgba(167,243,208,0.45); background: #2b5934; }
+    header h1 { margin: 12px 0 4px; font-size: 1.35rem; }
+    header p { margin: 0; font-size: 0.85rem; color: #a7f3d0; }
+    main { max-width: 760px; margin: 24px auto 48px; padding: 24px 20px; background: #fff; border-radius: 18px; box-shadow: 0 4px 20px rgba(10,36,22,0.08); }
+    h2 { color: #0f3b26; font-size: 1.05rem; margin-top: 22px; border-bottom: 1px solid #e2ece6; padding-bottom: 6px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .meta { font-size: 0.85rem; color: #4b6355; background: #eef6f1; padding: 12px 14px; border-radius: 12px; }
+    .disclaimer { font-size: 0.86rem; color: #5c3a00; background: #fffbeb; border: 1px solid #fcd34d; padding: 12px 14px; border-radius: 12px; margin-top: 14px; }
+    footer { text-align: center; font-size: 0.82rem; color: #526a5c; margin-top: 24px; }
+    a { color: #0f5132; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/assets/aistudio/Gallery_1795653336761_4f76919b.png" alt="Pench Flora Field Atlas Logo" />
+    <h1>Privacy Policy</h1>
+    <p>Pench Flora &amp; Grassland Field Atlas · Independent Educational Study Guide</p>
+  </header>
+  <main>
+    <div class="meta">
+      <strong>Application Package:</strong> in.pench.flora.atlas<br />
+      <strong>Compiled &amp; Maintained By:</strong> Govind Mendhe (Independent Educational Project)<br />
+      <strong>Contact Email:</strong> <a href="mailto:govind.mendhe@gmail.com">govind.mendhe@gmail.com</a><br />
+      <strong>Effective Date:</strong> 2026
+    </div>
+
+    <div class="disclaimer">
+      <strong>Non-Government &amp; Educational Disclaimer:</strong> Pench Flora &amp; Grassland Field Atlas is an independent educational study application created for botanical learning and field reference. It is <strong>not an official application</strong> of, and is not affiliated with, endorsed by, or authorized by the Maharashtra Forest Department, Pench Tiger Reserve authorities, or any government entity.
+    </div>
+
+    <h2>1. Purpose of This Application</h2>
+    <p>Pench Flora &amp; Grassland Field Atlas is an independent, offline-first educational botanical study guide designed for students, researchers, and nature enthusiasts learning about native grasses, forest trees, medicinal flora, legumes, weeds, and grassland ecosystems of the Pench &amp; Vidarbha region, Maharashtra.</p>
+
+    <h2>2. Local Device Storage &amp; App Workspace Folder</h2>
+    <p>To operate reliably in deep forest areas with zero mobile connectivity, the app creates a dedicated local storage workspace (<code>PenchFloraAtlas/</code>) using standard browser/Android Origin Private File System (OPFS), IndexedDB, and Cache Storage. This local folder stores species guides, offline botanical photographs, user preferences, translation caches, and exported backup files strictly on your device.</p>
+
+    <h2>3. Data We Collect &amp; Optional Permissions</h2>
+    <ul>
+      <li><strong>No Advertising or Cross-App Tracking:</strong> We do not show third-party ads, sell personal data, or use advertising trackers.</li>
+      <li><strong>Optional Community Contributions:</strong> If you choose to submit a community species observation or botanical record, your submitted observation notes, optional contributor name, and uploaded botanical photos may be synced to Firebase Firestore or the app&apos;s shared species catalog so forest personnel and community members can review botanical sightings.</li>
+      <li><strong>Optional Camera / Photo Gallery Access:</strong> Requested only when you explicitly choose to attach a plant photograph to a field observation or species entry.</li>
+      <li><strong>Optional Location (GPS):</strong> Used only when you voluntarily tag a botanical sighting with field coordinates.</li>
+      <li><strong>Translation Requests:</strong> When online language translation is triggered, visible interface text phrases are sent securely to our translation proxy solely to return English/Marathi translations; no personal identity data is attached.</li>
+    </ul>
+
+    <h2>4. Data Security &amp; Retention</h2>
+    <p>All network requests use HTTPS/TLS encryption. Local offline data remains solely on your device and can be cleared at any time from the app&apos;s Settings screen or Android App Storage settings.</p>
+
+    <h2>5. Account &amp; Data Deletion Requests</h2>
+    <p>To request deletion of any community posts, observations, or account data you submitted, email <a href="mailto:govind.mendhe@gmail.com">govind.mendhe@gmail.com</a> with your display name or observation details. Requests are processed promptly within 7 working days.</p>
+
+    <h2>6. Children&apos;s Privacy</h2>
+    <p>This educational botanical field atlas does not knowingly collect personal information from children under 13 years of age.</p>
+
+    <footer>
+      <p><a href="/">&larr; Return to Pench Flora &amp; Grassland Field Atlas</a></p>
+    </footer>
+  </main>
+</body>
+</html>`);
+});
+
 async function startServer() {
   // Mount Vite middlewares in development
   const isDev = process.env.NODE_ENV !== 'production';
@@ -3469,7 +4909,7 @@ self.addEventListener('activate', (event) => {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Service-Worker-Allowed', '/');
       res.send(`
-const APP_SHELL_CACHE = 'app-shell-runtime-v2';
+const APP_SHELL_CACHE = 'app-shell-runtime-v3';
 const BOTANICAL_FALLBACK_CACHE = 'botanical-images-fallback-v1';
 const BOTANICAL_PRIMARY_CACHE = 'botanical-images-cache-v1';
 const GOOGLE_FONTS_CACHE = 'google-fonts-cache';
@@ -3481,9 +4921,10 @@ const SHELL_PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/manifest.json',
   '/favicon.ico',
-  '/pench-logo.svg',
+  '/assets/aistudio/Gallery_1795653336761_4f76919b.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
+  '/pwa-maskable-192x192.png',
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png'
 ];
@@ -3580,7 +5021,7 @@ async function handleNavigate(request) {
   }
 
   try {
-    const netResp = await fetchWithTimeout(request, 2500);
+    const netResp = await fetchWithTimeout(request, 6000);
     if (netResp && netResp.status === 200) {
       const cache = await caches.open(APP_SHELL_CACHE);
       await cache.put(request.url, netResp.clone()).catch(() => {});

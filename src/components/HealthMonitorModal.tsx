@@ -67,7 +67,7 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
             <div>
               <h3 className="text-base font-bold flex items-center space-x-1.5">
                 <span>{t('monitorTitle', currentLang)}</span>
-                <span className="text-[10px] bg-emerald-500 text-emerald-950 px-2 py-0.5 rounded font-black">
+                <span className="text-xs bg-emerald-500 text-emerald-950 px-2 py-0.5 rounded font-black">
                   AI FACT CHECK & HEAL
                 </span>
               </h3>
@@ -92,7 +92,7 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
         {/* Health Metrics Strip */}
         <div className="p-4 bg-stone-50 border-b border-stone-200 grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0 text-xs">
           <div className="bg-white p-3 rounded-2xl border border-stone-200 shadow-2xs">
-            <span className="text-stone-500 text-[11px] block">
+            <span className="text-stone-500 text-xs block">
               {currentLang === 'mr' ? 'प्रणाली अचूकता' : currentLang === 'hi' ? 'प्रणाली शुद्धता' : 'System Integrity'}
             </span>
             <span className="text-lg font-black text-emerald-700 flex items-center space-x-1">
@@ -102,13 +102,13 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
           </div>
 
           <div className="bg-white p-3 rounded-2xl border border-stone-200 shadow-2xs">
-            <span className="text-stone-500 text-[11px] block">
+            <span className="text-stone-500 text-xs block">
               {currentLang === 'mr' ? 'एकूण प्रजाती' : currentLang === 'hi' ? 'कुल प्रजातियाँ' : 'Total Species'}
             </span>
             <span className="text-lg font-black text-stone-900">
               {displaySpeciesCount}
             </span>
-            <span className="text-[10px] text-purple-700 block font-bold">
+            <span className="text-xs text-purple-700 block font-bold">
               {currentLang === 'mr'
                 ? `${toMarathiNumerals(displaySpeciesCount)} पूर्ण प्रजाती`
                 : currentLang === 'hi'
@@ -118,25 +118,25 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
           </div>
 
           <div className="bg-white p-3 rounded-2xl border border-stone-200 shadow-2xs">
-            <span className="text-stone-500 text-[11px] block">
+            <span className="text-stone-500 text-xs block">
               {currentLang === 'mr' ? 'साठवलेले फोटो' : currentLang === 'hi' ? 'सुरक्षित फोटो' : 'Cached Photos'}
             </span>
             <span className="text-lg font-black text-stone-900">
               {monitorState.cachedImagesCount}
             </span>
-            <span className="text-[10px] text-stone-500 block">
+            <span className="text-xs text-stone-500 block">
               IndexedDB Blobs
             </span>
           </div>
 
           <div className="bg-white p-3 rounded-2xl border border-stone-200 shadow-2xs">
-            <span className="text-stone-500 text-[11px] block">
+            <span className="text-stone-500 text-xs block">
               {currentLang === 'mr' ? 'आपोआप दुरुस्ती' : currentLang === 'hi' ? 'स्वतः सुधार' : 'Auto-Repaired'}
             </span>
             <span className="text-lg font-black text-emerald-800">
               {monitorState.autoFixedCount}
             </span>
-            <span className="text-[10px] text-emerald-600 font-bold block">
+            <span className="text-xs text-emerald-600 font-bold block">
               {currentLang === 'mr' ? 'त्रुटींचे स्व-निवारण' : currentLang === 'hi' ? 'त्रुटि निवारण' : 'Self-Healed Issues'}
             </span>
           </div>
@@ -155,12 +155,12 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
                   : 'Scientific Botanical Fact Audit'}
               </span>
             </span>
-            <span className="bg-emerald-700 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full">
+            <span className="bg-emerald-700 text-white font-bold text-xs px-2.5 py-0.5 rounded-full">
               {currentLang === 'mr' ? 'शास्त्रीय मानक प्रमाणित' : 'BSI / POWO Verified'}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-stone-700">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-stone-700">
             <div className="bg-white/80 p-2 rounded-xl border border-emerald-200">
               <strong>प्रजाती वर्गीकरण तपासणी:</strong> {toMarathiNumerals(displaySpeciesCount)} प्रजातींची द्विपद शास्त्रीय नावे (Binomial), कूळ व गुणधर्म निकष प्रमाणित आहेत.
             </div>
@@ -180,7 +180,7 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
               {onOpenOfflineDownload && (
                 <button
                   onClick={onOpenOfflineDownload}
-                  className="px-2 py-1 rounded-lg bg-emerald-800 text-white text-[10px] font-bold hover:bg-emerald-700 shrink-0 ml-2"
+                  className="px-2 py-1 rounded-lg bg-emerald-800 text-white text-xs font-bold hover:bg-emerald-700 shrink-0 ml-2"
                 >
                   डाऊनलोड करा
                 </button>
@@ -199,7 +199,7 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
                 ? 'स्वतः सुधार एवं तथ्य जांच लॉग'
                 : 'Real-time Self-Healing & Fact Audit Logs'}
             </span>
-            <span className="text-[11px] text-stone-400 font-normal">
+            <span className="text-xs text-stone-400 font-normal">
               {currentLang === 'mr' ? 'शेवटची तपासणी:' : currentLang === 'hi' ? 'अंतिम जांच:' : 'Last Check:'} {new Date(monitorState.lastRun).toLocaleTimeString()}
             </span>
           </h4>
@@ -229,16 +229,16 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-[11px] uppercase tracking-wider text-stone-500">
+                  <span className="font-bold text-xs uppercase tracking-wider text-stone-500">
                     [{log.category}]
                   </span>
-                  <span className="text-[10px] text-stone-400 font-mono">
+                  <span className="text-xs text-stone-400 font-mono">
                     {new Date(log.timestamp).toLocaleTimeString()}
                   </span>
                 </div>
                 <p className="mt-0.5 font-medium leading-relaxed">{log.message}</p>
                 {log.autoFixed && (
-                  <span className="inline-block mt-1 text-[10px] bg-emerald-200/80 text-emerald-900 px-1.5 py-0.2 rounded font-bold">
+                  <span className="inline-block mt-1 text-xs bg-emerald-200/80 text-emerald-900 px-1.5 py-0.2 rounded font-bold">
                     ✓ {currentLang === 'mr' ? 'आपोआप दुरुस्त केले' : currentLang === 'hi' ? 'स्वतः सुधारा गया' : 'Auto-Healed'}
                   </span>
                 )}

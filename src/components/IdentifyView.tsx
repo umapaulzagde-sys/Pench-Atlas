@@ -109,7 +109,7 @@ export const IdentifyView: React.FC<IdentifyViewProps> = ({
 
         <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="space-y-0.5 min-w-0">
-            <p className="text-[11px] font-semibold text-amber-300/95 tracking-wide">
+            <p className="text-xs font-semibold text-amber-300/95 tracking-wide">
               {currentLang === 'mr'
                 ? 'पेंच व्याघ्र प्रकल्प · क्षेत्रीय ओळख व संदर्भ प्रणाली'
                 : currentLang === 'hi'
@@ -123,7 +123,7 @@ export const IdentifyView: React.FC<IdentifyViewProps> = ({
                 ? activeTool.titleHi
                 : activeTool.titleEn}
             </h2>
-            <p className="text-xs sm:text-[13px] text-emerald-100/85 max-w-2xl leading-snug">
+            <p className="text-xs sm:text-sm text-emerald-100/85 max-w-2xl leading-snug">
               {currentLang === 'mr'
                 ? activeTool.descMr
                 : currentLang === 'hi'
@@ -171,14 +171,14 @@ export const IdentifyView: React.FC<IdentifyViewProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <span
-                    className={`block text-[11.5px] sm:text-xs font-semibold leading-tight truncate ${
+                    className={`block text-xs sm:text-xs font-semibold leading-tight truncate ${
                       isActive ? 'text-white' : 'text-emerald-50'
                     }`}
                   >
                     {currentLang === 'mr' ? tool.titleMr : currentLang === 'hi' ? tool.titleHi : tool.titleEn}
                   </span>
                   <span
-                    className={`block text-[10px] font-medium leading-tight mt-0.5 truncate tabular-nums ${
+                    className={`block text-xs font-medium leading-tight mt-0.5 truncate tabular-nums ${
                       isActive ? 'text-emerald-50/90' : 'text-emerald-200/75'
                     }`}
                   >

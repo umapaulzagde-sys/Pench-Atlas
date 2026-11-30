@@ -6,6 +6,10 @@
 
 import { Language } from '../types';
 import { toMarathiNumerals } from './translationEngine';
+import {
+  simplifyEnglishBotanicalJargon,
+  simplifyDevanagariBotanicalJargon
+} from './plainLanguageSimplifier';
 
 const EMOJI_STRIP_REGEX =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+/gu;
@@ -95,8 +99,8 @@ export function formatBotanicalHeight(raw: string | undefined | null, lang: Lang
 }
 
 /**
- * Cleans casual filler, cartoon emojis, exclamation hype, and equation-style shorthand
- * into authoritative, publication-ready botanical monograph prose.
+ * Cleans casual filler, cartoon emojis, exclamation hype, and academic botanical jargon
+ * into clear, village-friendly field guide prose.
  */
 export function normalizeBotanicalText(raw: string | undefined | null): string {
   if (!raw || !raw.trim()) return '';
@@ -128,6 +132,12 @@ export function normalizeBotanicalText(raw: string | undefined | null): string {
     .replace(/\s+([.,;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
+
+  // Replace hard academic English/Devanagari botanical jargon with everyday village language
+  s = simplifyEnglishBotanicalJargon(s);
+  if (/[\u0900-\u097F]/.test(s)) {
+    s = simplifyDevanagariBotanicalJargon(s, 'mr');
+  }
 
   return s;
 }

@@ -1,8 +1,7 @@
 /**
- * Bidirectional Google Translate Integration Helper (English <-> Marathi <-> Hindi)
- * Uses our APK-safe DOM translator backed by Google Translate GTX + Gemini 4 Hydrogen
- * so full-app translation works reliably in Android APKs, WebViews, and browsers
- * without React DOM corruption or one-way cookie lock-in.
+ * Bidirectional Full-Page Translation Helper (English <-> Marathi <-> Hindi)
+ * Backed by Layer 1 (/api/translate-batch), Layer 2 (TreeWalker + WeakMap + MutationObserver),
+ * and Layer 3 (Persistent Sentence Cache + Longest-First Offline Phrase Matcher).
  */
 
 import { Language } from '../types';

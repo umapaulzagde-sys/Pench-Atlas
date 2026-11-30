@@ -102,19 +102,81 @@ service cloud.firestore {
                        existing().userId == request.auth.uid;
     }
 
-    // Community User-Detected Species (Accessible to all users of the app)
+    function isValidCommunitySpecies(data) {
+      return data.keys().hasAll([
+               'id', 'scientificName', 'marathiName', 'family',
+               'palatability', 'plantType', 'addedByUserId', 'addedByUserName', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'scientificName', 'marathiName', 'englishName', 'localNames',
+               'family', 'subfamily', 'tribe', 'habit', 'heightRange',
+               'palatability', 'nutritiveValue', 'ecologicalRole', 'habitat',
+               'distributionInMH', 'floweringSeason', 'keyDiagnosticFeatures',
+               'ligule', 'auricle', 'collar', 'leafBladeFeel', 'inflorescenceLook',
+               'seedAppearance', 'seedCharacteristics', 'medicinalUses', 'medicinalUsesMr',
+               'plantType', 'treeCategory', 'weedCategory', 'customRegion',
+               'defaultPhotoUrl', 'isDynamicallyLoaded', 'isLocalMaharashtra',
+               'addedByUserId', 'addedByUserName', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.scientificName is string && data.scientificName.size() > 0 && data.scientificName.size() <= 200 &&
+             data.marathiName is string && data.marathiName.size() > 0 && data.marathiName.size() <= 200 &&
+             (!('englishName' in data) || (data.englishName is string && data.englishName.size() <= 200)) &&
+             (!('localNames' in data) || (data.localNames is list && data.localNames.size() <= 20 && (data.localNames.size() == 0 || data.localNames[0] is string))) &&
+             data.family is string && data.family.size() > 0 && data.family.size() <= 120 &&
+             (!('subfamily' in data) || (data.subfamily is string && data.subfamily.size() <= 120)) &&
+             (!('tribe' in data) || (data.tribe is string && data.tribe.size() <= 120)) &&
+             (!('habit' in data) || (data.habit is string && data.habit.size() <= 300)) &&
+             (!('heightRange' in data) || (data.heightRange is string && data.heightRange.size() <= 120)) &&
+             data.palatability in ['High', 'Medium', 'Low', 'Unpalatable'] &&
+             (!('nutritiveValue' in data) || (data.nutritiveValue is string && data.nutritiveValue.size() <= 1000)) &&
+             (!('ecologicalRole' in data) || (data.ecologicalRole is string && data.ecologicalRole.size() <= 1000)) &&
+             (!('habitat' in data) || (data.habitat is string && data.habitat.size() <= 500)) &&
+             (!('distributionInMH' in data) || (data.distributionInMH is string && data.distributionInMH.size() <= 500)) &&
+             (!('floweringSeason' in data) || (data.floweringSeason is string && data.floweringSeason.size() <= 200)) &&
+             (!('keyDiagnosticFeatures' in data) || (data.keyDiagnosticFeatures is string && data.keyDiagnosticFeatures.size() <= 2000)) &&
+             (!('ligule' in data) || (data.ligule is string && data.ligule.size() <= 500)) &&
+             (!('auricle' in data) || (data.auricle is string && data.auricle.size() <= 500)) &&
+             (!('collar' in data) || (data.collar is string && data.collar.size() <= 500)) &&
+             (!('leafBladeFeel' in data) || (data.leafBladeFeel is string && data.leafBladeFeel.size() <= 80)) &&
+             (!('inflorescenceLook' in data) || (data.inflorescenceLook is string && data.inflorescenceLook.size() <= 80)) &&
+             (!('seedAppearance' in data) || (data.seedAppearance is string && data.seedAppearance.size() <= 2000)) &&
+             (!('seedCharacteristics' in data) || (data.seedCharacteristics is string && data.seedCharacteristics.size() <= 2000)) &&
+             (!('medicinalUses' in data) || (data.medicinalUses is string && data.medicinalUses.size() <= 2000)) &&
+             (!('medicinalUsesMr' in data) || (data.medicinalUsesMr is string && data.medicinalUsesMr.size() <= 2000)) &&
+             data.plantType in ['grass', 'legume', 'tree', 'medicinal', 'weed', 'climber_parasite', 'fungi_algae_lichen'] &&
+             (!('treeCategory' in data) || (data.treeCategory is string && data.treeCategory.size() <= 60)) &&
+             (!('weedCategory' in data) || (data.weedCategory is string && data.weedCategory.size() <= 60)) &&
+             (!('customRegion' in data) || (data.customRegion is string && data.customRegion.size() <= 200)) &&
+             (!('defaultPhotoUrl' in data) || (data.defaultPhotoUrl is string && data.defaultPhotoUrl.size() <= 2000)) &&
+             (!('isDynamicallyLoaded' in data) || data.isDynamicallyLoaded is bool) &&
+             (!('isLocalMaharashtra' in data) || data.isLocalMaharashtra is bool) &&
+             data.addedByUserId is string && data.addedByUserId.size() > 0 && data.addedByUserId.size() <= 128 &&
+             data.addedByUserName is string && data.addedByUserName.size() > 0 && data.addedByUserName.size() <= 150 &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    // Community User-Added Species (Visible to ALL users across all 7 categories; zero PII)
     match /community_species/{speciesId} {
       allow read: if true;
 
-      allow create: if isSignedIn() &&
-                       isValidId(speciesId) &&
+      // Any user (authenticated or zero-login field user / standalone APK) can submit a new species
+      // strictly validated against isValidCommunitySpecies; immutable for guest submissions.
+      allow create: if isValidId(speciesId) &&
                        incoming().id == speciesId &&
-                       incoming().addedByUserId == request.auth.uid;
+                       isValidCommunitySpecies(incoming()) &&
+                       (
+                         (isSignedIn() && incoming().addedByUserId == request.auth.uid) ||
+                         (!isSignedIn() && incoming().addedByUserId == 'community_guest')
+                       );
 
       allow update: if isSignedIn() &&
                        isValidId(speciesId) &&
+                       isValidCommunitySpecies(incoming()) &&
                        existing().addedByUserId == request.auth.uid &&
-                       incoming().addedByUserId == request.auth.uid;
+                       incoming().addedByUserId == existing().addedByUserId &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt;
 
       allow delete: if isSignedIn() &&
                        isValidId(speciesId) &&

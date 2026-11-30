@@ -26,6 +26,21 @@ class AppErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
     console.error('App runtime boundary caught error:', error, info);
+    const msg = error instanceof Error ? error.message : String(error || '');
+    const isStaleBundleError =
+      /Invalid hook call|useState|useEffect|useMemo|useRef|Failed to fetch dynamically imported module|Importing a module script failed/i.test(
+        msg
+      );
+    if (isStaleBundleError && typeof window !== 'undefined') {
+      try {
+        const key = 'pench_atlas_auto_recover_ts';
+        const last = Number(sessionStorage.getItem(key) || '0');
+        if (!last || Date.now() - last > 15000) {
+          sessionStorage.setItem(key, String(Date.now()));
+          void this.handleRecover();
+        }
+      } catch {}
+    }
   }
 
   handleRecover = async () => {

@@ -5,31 +5,32 @@
  */
 
 import { Language, GrassSpecies, Palatability, LeafFeel } from '../types';
+import { toPlainBotanicalLanguage } from './plainLanguageSimplifier';
 
 export const BOTANICAL_TERMS_MR: Record<string, string> = {
-  'caryopsis': 'कॅरिऑप्सिस (गवताचा दाणा / बी)',
-  'awn': 'शूक / कुसळ (बियावरील टोकदार काटा)',
-  'awns': 'शूक / कुसळे (बियावरील टोकदार काटे)',
-  'geniculate awn': 'कोपरा असलेले कुसळ (वाकलेला काटा)',
-  'lemma': 'लेम्मा (बियाण्याचे आतील आवरण)',
-  'palea': 'पेलिया (बियाण्यावरील आतील नाजूक पापुद्रा)',
-  'glume': 'ग्ल्यूम (बियाण्याचे बाहेरील टरफल)',
-  'glumes': 'ग्ल्यूम्स (बियाण्याची बाहेरील टरफले)',
-  'spikelet': 'स्पाइकलेट (फुलाची छोटी लोंबी)',
-  'spikelets': 'स्पाइकलेट्स (फुलांच्या छोट्या लोंब्या)',
-  'raceme': 'रेसिम (साखळीसारखा तुरा / सोंडेसारखी लोंबी)',
-  'racemes': 'रेसेम्स (साखळीसारखे तुरे / सोंडेसारख्या लोंब्या)',
-  'panicle': 'पॅनिकल (फांद्यांचा पसरलेला तुरा)',
-  'panicles': 'पॅनिकल्स (फांद्यांचे पसरलेले तुरे)',
-  'culm': 'कल्म (गवताचे खोड / मुख्य काडी)',
-  'culms': 'कल्म्स (गवताचे खोड / मुख्य काड्या)',
-  'ligule': 'लॅग्युल (पात्याच्या बेचक्यातील पडदा किंवा लव)',
-  'auricle': 'ऑरिकल (पानाच्या बुडाशी खोडाला पकडणारे कान)',
-  'collar': 'कॉलर (पाते व खोड जोडणारा बाहेरचा पट्टा)',
-  'callus': 'कॅलस (बियाण्याच्या तळाचा टोकदार भाग)',
-  'involucre': 'काटेरी वेष्टन (बियाभोवतीचे काटेरी आवरण)',
-  'bur': 'काटेरी गोंडा (कपड्याला चिकटणारे बी)',
-  'rugose': 'सुरकुत्या असलेले (खडबडीत)',
+  'caryopsis': 'गवताचा छोटा दाणा / बी',
+  'awn': 'बियावरील बारीक टोकदार काटा (कुसळ)',
+  'awns': 'बियांवरील बारीक टोकदार काटे (कुसळे)',
+  'geniculate awn': 'मध्ये वाकलेला टोकदार काटा (कुसळ)',
+  'lemma': 'बियावरचे आतील पातळ टरफल',
+  'palea': 'बियावरचा आतील मऊ पापुद्रा',
+  'glume': 'बियाबाहेरचे टरफल',
+  'glumes': 'बियाबाहेरची टरफले',
+  'spikelet': 'फुलाची लहान लोंबी',
+  'spikelets': 'फुलांच्या लहान लोंब्या',
+  'raceme': 'एकामागोमाग फुलांचा लांब तुरा',
+  'racemes': 'एकामागोमाग फुलांचे लांब तुरे',
+  'panicle': 'फांद्या-फांद्यांचा पसरलेला फुलतुरा',
+  'panicles': 'फांद्या-फांद्यांचे पसरलेले फुलतुरे',
+  'culm': 'गवताची मुख्य काडी / खोड',
+  'culms': 'गवताच्या मुख्य काड्या / खोड',
+  'ligule': 'पान व काडीच्या बेचक्यातील पातळ पडदा किंवा लव',
+  'auricle': 'पानाच्या बुडाशी काडीला पकडणारे लहान कान',
+  'collar': 'पान आणि काडी जोडणारा बाहेरचा पट्टा',
+  'callus': 'बियाच्या तळाचा टोकदार भाग',
+  'involucre': 'बियाभोवतीचे काटेरी आवरण',
+  'bur': 'कपड्याला चिकटणारा काटेरी गोंडा',
+  'rugose': 'सुरकुत्या असलेले खडबडीत',
   'hispid': 'कडक केसाळ',
   'silky hairs': 'मऊ रेशमी केस',
   'silky': 'रेशमी मऊ',
@@ -39,24 +40,24 @@ export const BOTANICAL_TERMS_MR: Record<string, string> = {
   'ellipsoid': 'अंडाकृती लांबट गोल',
   'oblong': 'लांबट आकाराचे',
   'ovate': 'अंड्याच्या आकाराचे',
-  'lanceolate': 'भाल्याच्या पात्यासारखे टोकदार',
+  'lanceolate': 'भाल्याच्या पात्यासारखे लांबट टोकदार',
   'subglobose': 'जवळपास गोलाकार',
   'globose': 'पूर्ण गोलाकार',
   'dorsally compressed': 'पाठीकडून चपटे दाबलेले',
   'laterally compressed': 'दोन्ही बाजूंनी चपटे दाबलेले',
   'compressed': 'चपटे दाबलेले',
   'awnless': 'कुसळ नसलेले (बिनकुसळी)',
-  'sterile': 'बी न धरणारे (निर्बीज)',
-  'fertile': 'बी धरणारे (सबीज)',
+  'sterile': 'बी न धरणारे',
+  'fertile': 'बी धरणारे',
   'hybrid': 'संकरित जात',
-  'gregarious flowering': 'संपूर्ण क्षेत्रात एकाच वेळी फुलोरा येणे',
+  'gregarious flowering': 'संपूर्ण रानात एकाच वेळी फुले येणे',
   'propagated vegetatively': 'मुळांपासून किंवा काड्यांपासून नवीन रोप तयार होणे',
-  'perennial': 'बहुवार्षिक (अनेक वर्षे टिकणारे)',
-  'annual': 'एकवार्षिक (एका हंगामापुरते)',
+  'perennial': 'अनेक वर्षे टिकणारे (बहुवार्षिक)',
+  'annual': 'एका हंगामापुरते वाढणारे (एकवार्षिक)',
   'tussock': 'दाट झुबका / ठोंब',
   'tufted': 'झुबकेदार वाढणारे',
-  'stoloniferous': 'जमिनीवर पसरणारी आडवी फांदी असलेले (स्टोलॉन)',
-  'rhizomatous': 'जमिनीखाली कंद/गाठ असलेले (रायझोम)'
+  'stoloniferous': 'जमिनीवरून धावणारी आडवी फांदी असलेले',
+  'rhizomatous': 'जमिनीखाली कंद किंवा गाठ असलेले'
 };
 
 // Convert English numerals to Marathi Devanagari numerals
@@ -71,7 +72,8 @@ export function toMarathiNumerals(input: string | number): string {
 
 // Deep localization for seed morphology & botanical descriptions
 export function translateSeedDescription(text: string, lang: Language): string {
-  if (!text || lang === 'en') return text;
+  if (!text) return text;
+  if (lang === 'en') return toPlainBotanicalLanguage(text, 'en');
 
   let out = text;
 
@@ -92,31 +94,32 @@ export function translateSeedDescription(text: string, lang: Language): string {
   out = out.replace(/September to November/gi, 'सप्टेंबर ते नोव्हेंबर');
   out = out.replace(/Throughout the year/gi, 'वर्षभर');
 
-  // Botanical terminology mapping
-  out = out.replace(/Oblong-ellipsoid caryopsis/gi, 'लंबवट-लंबगोलाकार बीजकण');
-  out = out.replace(/Oblong-ellipsoid/gi, 'लंबवट-लंबगोलाकार');
-  out = out.replace(/dorsally compressed/gi, 'पाठीकडून दाबलेले');
-  out = out.replace(/laterally compressed/gi, 'बाजूंनी दाबलेले');
-  out = out.replace(/geniculate awn/gi, 'कोपरा असलेला शूक');
-  out = out.replace(/twisted geniculate awn/gi, 'वळणदार कोपरा असलेला शूक');
-  out = out.replace(/slender twisted geniculate awn/gi, 'बारीक वळणदार कोपरा असलेला शूक');
-  out = out.replace(/Awn hygroscopic/gi, 'शूक दमट हवेत पीळ घेणारा');
-  out = out.replace(/seeds easily adhere to animal coats/gi, 'बियाणे प्राण्यांच्या अंगाला सहज चिकटते');
-  out = out.replace(/bearing a slender twisted geniculate awn/gi, 'लेम्मापासून निघणारा बारीक वळणदार कोपरा असलेला शूक');
-  out = out.replace(/from the lemma/gi, 'लेम्मापासून');
+  // Botanical terminology mapping (plain everyday words)
+  out = out.replace(/Oblong-ellipsoid caryopsis/gi, 'लांबट गोल गवताचा दाणा (बी)');
+  out = out.replace(/Oblong-ellipsoid/gi, 'लांबट गोल');
+  out = out.replace(/dorsally compressed/gi, 'पाठीकडून चपटे दाबलेले');
+  out = out.replace(/laterally compressed/gi, 'दोन्ही बाजूंनी चपटे दाबलेले');
+  out = out.replace(/geniculate awn/gi, 'मध्ये वाकलेला टोकदार काटा (कुसळ)');
+  out = out.replace(/twisted geniculate awn/gi, 'पीळ असलेला वाकलेला काटा (कुसळ)');
+  out = out.replace(/slender twisted geniculate awn/gi, 'बारीक पीळदार वाकलेला काटा (कुसळ)');
+  out = out.replace(/Awn hygroscopic/gi, 'कुसळ दमट हवेत पीळ घेतो');
+  out = out.replace(/seeds easily adhere to animal coats/gi, 'बिया प्राण्यांच्या अंगावर सहज चिकटतात');
+  out = out.replace(/bearing a slender twisted geniculate awn/gi, 'आतील टरफलातून निघणारा बारीक पीळदार वाकलेला काटा (कुसळ)');
+  out = out.replace(/from the lemma/gi, 'बियाच्या आतील टरफलापासून');
   out = out.replace(/light amber to reddish-brown/gi, 'फिकट पिवळसर ते लालसर-तपकिरी');
   out = out.replace(/1,000 seed weight/gi, '१,००० बियांचे वजन');
   out = out.replace(/approx\.?/gi, 'अंदाजे');
-  out = out.replace(/harvest/gi, 'काढणी काळ');
+  out = out.replace(/harvest/gi, 'काढणीचा काळ');
   out = out.replace(/\bseeds per kg\b/gi, 'बिया प्रति किलो');
   out = out.replace(/\bseeds per gram\b/gi, 'बिया प्रति ग्रॅम');
   out = out.replace(/\bgermination\b/gi, 'उगवण क्षमता');
-  out = out.replace(/\bcaryopsis\b/gi, 'गवताचा बीजकण');
+  out = out.replace(/\bcaryopsis\b/gi, 'गवताचा छोटा दाणा (बी)');
   out = out.replace(/\bseed rate\b/gi, 'बियाणे प्रमाण');
   out = out.replace(/\bcollected in\b/gi, 'संकलन काळ:');
 
-  // Convert English numbers to Devanagari numerals
+  // Convert English numbers to Devanagari numerals & remove any leftover jargon
   out = out.replace(/\d+(\.\d+)?/g, (match) => toMarathiNumerals(match));
+  out = toPlainBotanicalLanguage(out, lang);
 
   return out;
 }
@@ -124,98 +127,98 @@ export function translateSeedDescription(text: string, lang: Language): string {
 export const I18N_STRINGS = {
   mr: {
     appTitle: 'Pench Flora & Grassland Field Atlas',
-    appSubtitle: 'नागपूर पेंच व्याघ्र प्रकल्प — गवत, वनवृक्ष, वनौषधी व द्विदल वनस्पती क्षेत्रीय कोश',
+    appSubtitle: 'पेंच वनस्पती अभ्यास कोश — गवत, वनवृक्ष, वनौषधी व शेंगवर्गीय झाडे',
     compiledBy: 'Compiled by Govind Mendhe · govind.mendhe@gmail.com',
     contact: 'govind.mendhe@gmail.com',
     online: 'ऑनलाईन',
     offline: 'ऑफलाईन',
-    downloadBtn: 'संपूर्ण ऑफलाईन वनस्पती संच जतन करा',
-    downloadDesc: 'सर्व प्रजाती नोंदी, प्रमाणित छायाचित्रे व ओळख की इंटरनेटविना उपलब्ध ठेवा',
-    seedLabel: 'बीज आकारशास्त्र व रचना',
+    downloadBtn: 'संपूर्ण माहिती ऑफलाईन सेव्ह करा',
+    downloadDesc: 'सर्व झाडे-गवतांची माहिती, फोटो व ओळख की इंटरनेटशिवाय पाहण्यासाठी जतन करा',
+    seedLabel: 'बिया कशा दिसतात',
     scientificName: 'शास्त्रीय नाव',
-    family: 'वनस्पती कुल',
-    forageQuality: 'चारा गुणवत्ता प्रत',
-    season: 'फुलोरा व फलधारणा काळ',
-    leafTexture: 'पर्णस्पर्श व पोत',
-    search: 'प्रजाती शोधा (उदा. मारवेल, साग, Dichanthium)...',
-    filter: 'वर्गीकरण',
-    allSpecies: 'सर्व प्रजाती',
-    sopTitle: 'बीज संकलन मार्गदर्शक',
-    meadowSopTitle: 'कुरण परिसंस्था व्यवस्थापन',
-    toughIdTitle: 'द्विभाजक क्षेत्रीय ओळख की',
-    partsTitle: 'गवत अवयव व शरीररचना',
+    family: 'वनस्पती कुळ',
+    forageQuality: 'जनावरांना चारा',
+    season: 'फुले व फळे येण्याचा काळ',
+    leafTexture: 'पानाला हात लावल्यावर कसे वाटते',
+    search: 'झाड किंवा गवत शोधा (उदा. मारवेल, साग, पळस)...',
+    filter: 'गट निवडा',
+    allSpecies: 'सर्व झाडे व गवते',
+    sopTitle: 'बिया गोळा करण्याची सोपी पद्धत',
+    meadowSopTitle: 'कुरण जपण्याची माहिती',
+    toughIdTitle: 'सोपी वनस्पती ओळख की',
+    partsTitle: 'गवताचे भाग सोप्या भाषेत',
     languageLabel: 'भाषा',
     marathi: 'मराठी',
     english: 'English',
-    noResults: 'जुळणारी प्रजाती आढळली नाही',
-    noResultsHint: 'वेगळे नाव शोधा किंवा वर्गीकरण गाळणी रीसेट करा.',
-    loading: 'माहिती संकलित होत आहे...',
+    noResults: 'तुम्ही शोधलेली वनस्पती सापडली नाही',
+    noResultsHint: 'दुसरे नाव टाकून पहा किंवा निवडलेला गट बदला.',
+    loading: 'माहिती उघडत आहे...',
     allFilter: 'सर्व',
-    excellentFilter: 'उच्च प्रतीचा चारा',
+    excellentFilter: 'उत्तम चारा',
     moderateFilter: 'मध्यम चारा',
-    lowFilter: 'कमी / अखाद्य',
-    seasonFilter: 'ऋतुचक्र',
-    backToList: 'यादीकडे परत',
-    shareViaWhatsApp: 'क्षेत्रीय नोंद शेअर करा',
-    copied: 'क्लिपबोर्डवर जतन झाले',
-    markComplete: 'पूर्ण नोंदवा',
-    step: 'टप्पा',
-    zoomFull: 'पूर्ण आकारात पहा',
-    offlinePackageReady: 'ऑफलाईन वनस्पती संच सज्ज',
-    diagnosticFeatures: 'प्रमुख निदान लक्षणे',
-    growthHabit: 'वृद्धी स्वरूप व उंची',
-    habitat: 'नैसर्गिक अधिवास',
-    distribution: 'नागपूर पेंच व महाराष्ट्रातील वितरण',
-    nutritiveValue: 'पोषणमूल्य व चारा उपयुक्तता',
-    ecologicalRole: 'परिसंस्था व संवर्धन भूमिका',
+    lowFilter: 'कमी / खाण्यायोग्य नाही',
+    seasonFilter: 'हंगाम',
+    backToList: 'यादीवर परत जा',
+    shareViaWhatsApp: 'ही माहिती शेअर करा',
+    copied: 'कॉपी झाले',
+    markComplete: 'पूर्ण झाले',
+    step: 'पायरी',
+    zoomFull: 'मोठा फोटो पहा',
+    offlinePackageReady: 'ऑफलाईन माहिती तयार आहे',
+    diagnosticFeatures: 'ओळखण्याच्या मुख्य खुणा',
+    growthHabit: 'झाडाची वाढ व उंची',
+    habitat: 'कुठे उगवते (जागा व माती)',
+    distribution: 'पेंच व महाराष्ट्रात कुठे सापडते',
+    nutritiveValue: 'जनावरांना व वन्यजीवांना उपयोग',
+    ecologicalRole: 'जंगलासाठी व प्राण्यांसाठी महत्त्व',
     close: 'बंद करा'
   },
   en: {
     appTitle: 'Pench Flora & Grassland Field Atlas',
-    appSubtitle: 'Nagpur Pench Tiger Reserve — Native Grasses, Forest Trees, Medicinals & Wildlife Flora',
+    appSubtitle: 'Pench Flora Study Guide — Native Grasses, Forest Trees, Medicinal Plants & Legumes',
     compiledBy: 'Compiled by Govind Mendhe · govind.mendhe@gmail.com',
     contact: 'govind.mendhe@gmail.com',
     online: 'Online',
     offline: 'Offline',
-    downloadBtn: 'Save Complete Offline Field Atlas',
-    downloadDesc: 'Store all species guides, verified photographs & field keys for zero-network use',
-    seedLabel: 'Seed Morphology & Diagnostics',
+    downloadBtn: 'Save Full Guide for Offline Use',
+    downloadDesc: 'Store all species notes, photos & field keys so they work without internet',
+    seedLabel: 'What the Seeds Look Like',
     scientificName: 'Scientific Name',
-    family: 'Family',
-    forageQuality: 'Forage Grade',
-    season: 'Phenology',
-    leafTexture: 'Foliar Surface',
-    search: 'Search taxa (e.g., Marvel, Teak, Dichanthium)...',
+    family: 'Plant Family',
+    forageQuality: 'Grazing Quality',
+    season: 'Flowering & Fruiting Season',
+    leafTexture: 'How the Leaf Feels',
+    search: 'Search plants (e.g., Marvel, Teak, Palash)...',
     filter: 'Filter',
-    allSpecies: 'All Taxa',
+    allSpecies: 'All Plants',
     sopTitle: 'Seed Collection Guide',
-    meadowSopTitle: 'Grassland Ecology Guide',
-    toughIdTitle: 'Field Identification Key',
-    partsTitle: 'Grass Morphology & Diagnostic Anatomy',
+    meadowSopTitle: 'Grassland Care Guide',
+    toughIdTitle: 'Simple Plant ID Key',
+    partsTitle: 'Parts of a Grass Plant',
     languageLabel: 'Language',
     marathi: 'मराठी',
     english: 'English',
-    noResults: 'No matching taxa found',
-    noResultsHint: 'Try a scientific or vernacular name, or clear active filters.',
+    noResults: 'No matching plants found',
+    noResultsHint: 'Try another local or scientific name, or clear filters.',
     loading: 'Loading...',
     allFilter: 'All',
-    excellentFilter: 'High Palatability',
-    moderateFilter: 'Moderate Forage',
-    lowFilter: 'Low / Non-palatable',
+    excellentFilter: 'Great Fodder',
+    moderateFilter: 'Fair Fodder',
+    lowFilter: 'Low / Not Eaten',
     seasonFilter: 'Season',
-    backToList: 'Back to Directory',
+    backToList: 'Back to List',
     shareViaWhatsApp: 'Share Field Note',
     copied: 'Copied to clipboard',
     markComplete: 'Mark Complete',
     step: 'Step',
-    zoomFull: 'Inspect Fullscreen',
-    offlinePackageReady: 'Offline Atlas Ready',
-    diagnosticFeatures: 'Key Diagnostic Characters',
-    growthHabit: 'Habit & Stature',
-    habitat: 'Habitat & Edaphic Niche',
-    distribution: 'Nagpur Pench & Maharashtra Distribution',
-    nutritiveValue: 'Nutritive Profile & Utilization',
-    ecologicalRole: 'Ecological & Conservation Significance',
+    zoomFull: 'View Full Photo',
+    offlinePackageReady: 'Offline Guide Ready',
+    diagnosticFeatures: 'Key Signs to Identify',
+    growthHabit: 'Growth & Height',
+    habitat: 'Where It Grows (Soil & Spot)',
+    distribution: 'Where Found in Pench & Maharashtra',
+    nutritiveValue: 'Fodder & Wildlife Use',
+    ecologicalRole: 'Importance for Forest & Wildlife',
     close: 'Close'
   }
 };

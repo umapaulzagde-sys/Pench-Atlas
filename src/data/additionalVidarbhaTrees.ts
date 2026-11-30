@@ -1171,7 +1171,7 @@ export const ADDITIONAL_VIDARBHA_TREES: TreeSpecInput[] = [
       trunkMr: 'गडद काळसर भेगाळलेली साल (साल सहज ओळखता येते — काजऱ्याची साल गुळगुळीत असते!).',
       trunkEn: 'Thick dark grey-black deeply cracked bark with square scales (unlike smooth S. nux-vomica).',
       leavesMr: 'जवळपास देठ नसलेली समोरासमोर ३–५ धनुष्याकृती शिरांची टोकदार चमकदार पाने.',
-      leavesEn: 'Subsissile opposite elliptic-ovate glossy leaves with 3–5 curved veins.',
+      leavesEn: 'Subsessile opposite elliptic-ovate glossy leaves with 3–5 curved veins.',
       flowersMr: 'पांढरी लहान सुगंधी चांदणीसारखी फुले छोट्या गुच्छात.',
       flowersEn: 'Small white fragrant flowers in short axillary cymes.',
       fruitMr: 'बोरापेक्षा थोडे लहान, पिकल्यावर काळे फळ व आत १–२ टणक तपकिरी निर्मळी बिया.',

@@ -394,7 +394,7 @@ class GrassDB {
       sttApiKey: '',
       enableAutonomousMonitor: true,
       autoSyncOnline: true,
-      defaultObserverName: 'गोविंद मेंढे, वनरक्षक, पेंच व्याघ्र प्रकल्प (Pench Tiger Reserve)',
+      defaultObserverName: 'Field Botany Learner (Pench Flora Atlas)',
       rangePresets: [],
       roundPresets: [],
       beatPresets: []

@@ -27,6 +27,7 @@ import {
   sortPhotosByPriority
 } from '../data/speciesPhotoIndex';
 import { offlineCacheService, OFFLINE_READY_FLAG_KEY } from './offlineCacheService';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 type Listener = (state: MonitorHealthState) => void;
 
@@ -577,13 +578,17 @@ class AutonomousHealthMonitor {
       });
     }
 
-    // 2. AI Engine Health (Gemini 4 Hydrogen)
+    // 2. AI Engine Health (skipped in standalone offline APK — zero cloud API keys)
     let aiWorking = false;
-    let aiDetailMr = 'इंटरनेट ऑफलाईन — स्थानिक BSI नियम सक्रिय';
-    let aiDetailEn = 'Offline — Local BSI fallback active';
+    let aiDetailMr = isStandaloneApkMode()
+      ? 'स्टँडअलोन ऑफलाईन APK मोड — स्थानिक वनस्पती नियम व ऑफलाईन आवाज पॅक सक्रिय'
+      : 'इंटरनेट ऑफलाईन — स्थानिक BSI नियम सक्रिय';
+    let aiDetailEn = isStandaloneApkMode()
+      ? 'Standalone Offline APK — Local botanical rules & offline packs active'
+      : 'Offline — Local BSI fallback active';
     let aiLatency = 0;
 
-    if (typeof navigator !== 'undefined' && navigator.onLine) {
+    if (!isStandaloneApkMode() && typeof navigator !== 'undefined' && navigator.onLine) {
       try {
         const res = await fetch('/api/health/ai-and-services', { signal: AbortSignal.timeout(7000) });
         if (res.ok) {

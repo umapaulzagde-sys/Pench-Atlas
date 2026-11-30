@@ -322,10 +322,10 @@ export const VIDARBHA_TREE_VISUALS: Record<string, RawTreeMediaSet> = {
       "source": "Wikimedia Commons"
     },
     "fruit": {
-      "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/Harra_%28Terminalia_chebula%29_fallen_fruit_at_23_Mile%2C_Duars%2C_WB_W_IMG_5900.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/8/88/Harra_%28Terminalia_chebula%29_fallen_fruit_at_23_Mile%2C_Duars%2C_WB_W_IMG_5900.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "photographer": "J.M.Garg",
-      "license": "CC BY-SA 3.0",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Bahera_%28Terminalia_bellirica%29_fruits.jpg/960px-Bahera_%28Terminalia_bellirica%29_fruits.jpg",
+      "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Bahera_%28Terminalia_bellirica%29_fruits.jpg/400px-Bahera_%28Terminalia_bellirica%29_fruits.jpg",
+      "photographer": "Wikimedia Commons Contributor",
+      "license": "CC BY-SA 4.0",
       "source": "Wikimedia Commons"
     }
   },
@@ -1852,11 +1852,11 @@ export const VIDARBHA_TREE_VISUALS: Record<string, RawTreeMediaSet> = {
       "source": "Wikimedia Commons"
     },
     "fruit": {
-      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Grewia_leptopetala-2-bsi-yercaud-salem-India.JPG/960px-Grewia_leptopetala-2-bsi-yercaud-salem-India.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Grewia_leptopetala-2-bsi-yercaud-salem-India.JPG/960px-Grewia_leptopetala-2-bsi-yercaud-salem-India.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "photographer": "Yercaud-elango",
-      "license": "CC BY-SA 4.0",
-      "source": "Wikimedia Commons"
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/757981154/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/757981154/medium.jpg",
+      "photographer": "Kobita Dass Kolli",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
     }
   },
   "albizia_odoratissima": {

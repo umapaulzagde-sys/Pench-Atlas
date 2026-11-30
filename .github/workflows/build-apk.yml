@@ -1,0 +1,84 @@
+name: Build Standalone Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production web bundle (zero Gemini API keys)
+        env:
+          GEMINI_API_KEY: ''
+          VITE_GEMINI_API_KEY: ''
+        run: npm run build
+
+      - name: Verify zero Gemini API keys or endpoints leaked into dist/
+        run: |
+          if grep -rnE "VITE_GEMINI_API_KEY|GEMINI_API_KEY|generativelanguage\.googleapis\.com" dist/; then
+            echo "ERROR: Gemini API key or endpoint reference detected in dist/!"
+            exit 1
+          fi
+          echo "Verified: zero Gemini API keys or endpoints inside dist/."
+
+      - name: Initialize Capacitor Android platform if missing
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Sync Capacitor Android plugins (@capacitor/filesystem & @capacitor-community/text-to-speech)
+        run: npx cap sync android
+
+      - name: Configure AndroidManifest.xml (largeHeap for smooth ZIP extraction)
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            if ! grep -q 'android:largeHeap="true"' "$MANIFEST"; then
+              sed -i 's/<application /<application android:largeHeap="true" /' "$MANIFEST"
+            fi
+            cat "$MANIFEST"
+          fi
+
+      - name: Build Android APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK artifact
+        run: |
+          mkdir -p release-artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-artifacts/PenchFloraAtlas-Standalone-Offline.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PenchFloraAtlas-Android-APK
+          path: release-artifacts/PenchFloraAtlas-Standalone-Offline.apk
+          retention-days: 30

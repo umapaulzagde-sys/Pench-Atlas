@@ -12,6 +12,7 @@ import { dbService } from './db';
 import { getCuratedPhotoForSpecies, sortPhotosByPriority } from '../data/speciesPhotoIndex';
 import { healthMonitor } from './healthMonitor';
 import { publishRectificationsGlobally } from './rectificationSync';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 export interface InspectionProgress {
   percent: number;
@@ -27,11 +28,19 @@ export async function checkAiHealth(): Promise<{
   aiMessage: string;
   latencyMs: number;
 }> {
+  if (isStandaloneApkMode()) {
+    return {
+      aiWorking: false,
+      aiModel: 'offline-standalone',
+      aiMessage: 'Standalone Offline APK Mode (zero cloud API calls)',
+      latencyMs: 0
+    };
+  }
   const res = await fetch('/api/health/ai-and-services');
   if (!res.ok) {
     return {
       aiWorking: false,
-      aiModel: 'gemini-4-hydrogen',
+      aiModel: 'offline-standalone',
       aiMessage: `HTTP ${res.status}`,
       latencyMs: 0
     };
@@ -74,6 +83,10 @@ export async function runAiBotanicalInspection(
         batchIndex: b + 1,
         totalBatches: batches.length
       });
+    }
+
+    if (isStandaloneApkMode()) {
+      continue;
     }
 
     try {
@@ -259,6 +272,10 @@ export async function runAiSpeciesImageAuditAndClean(
   removedCount: number;
   corrections: BotanicalCorrection[];
 }> {
+  if (isStandaloneApkMode()) {
+    return { auditedCount: 0, removedCount: 0, corrections: [] };
+  }
+
   const candidates: {
     species: GrassSpecies;
     imageUrl: string;
@@ -451,6 +468,10 @@ export async function executeAiInspectorTask(params: {
     state = 'महाराष्ट्र',
     submittedByName = 'वन विभाग अभ्यासक'
   } = params;
+
+  if (isStandaloneApkMode()) {
+    throw new Error('Online AI Inspector is disabled in standalone offline APK mode.');
+  }
 
   const cleanPrompt = taskPrompt.trim();
   const lowerPrompt = cleanPrompt.toLowerCase();
@@ -849,6 +870,9 @@ export async function runTwiceDailyAutonomousInspection(
   status: AutonomousAuditStatus;
 }> {
   const current = getAutonomousAuditStatus();
+  if (isStandaloneApkMode()) {
+    return { ran: false, corrections: [], status: current };
+  }
   if (!force && !current.enabled) {
     return { ran: false, corrections: [], status: current };
   }

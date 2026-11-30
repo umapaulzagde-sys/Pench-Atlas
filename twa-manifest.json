@@ -1,0 +1,62 @@
+{
+  "packageId": "in.pench.flora.atlas",
+  "host": "ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app",
+  "name": "Pench Flora & Grassland Field Atlas",
+  "launcherName": "Pench Flora",
+  "display": "standalone",
+  "themeColor": "#0B3B24",
+  "themeColorDark": "#061810",
+  "navigationColor": "#061810",
+  "navigationColorDark": "#061810",
+  "navigationDividerColor": "#0B3B24",
+  "navigationDividerColorDark": "#061810",
+  "backgroundColor": "#071D12",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "pench-flora-release"
+  },
+  "appVersionName": "2.4.0",
+  "appVersionCode": 240,
+  "shortcuts": [
+    {
+      "name": "Native Grasses",
+      "shortName": "Grasses",
+      "url": "/?category=grass",
+      "chosenIconUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "Forest Trees",
+      "shortName": "Trees",
+      "url": "/?category=tree",
+      "chosenIconUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "Field ID Key",
+      "shortName": "Identify",
+      "url": "/?tab=identify",
+      "chosenIconUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/pwa-192x192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": true
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app/",
+  "minSdkVersion": 21,
+  "orientation": "portrait"
+}

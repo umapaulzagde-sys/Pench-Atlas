@@ -19,6 +19,7 @@ import { toMarathiNumerals } from '../../utils/translationEngine';
 import { dbService } from '../../services/db';
 import { CachedImg } from '../CachedImg';
 import { PlantTypeFilterType } from '../SpeciesList';
+import { MonthSymbolIcon, getMonthSpecialTag, PhenologySymbolLegend } from '../MonthPhenologySymbol';
 
 interface SeasonalNotificationCardProps {
   species: GrassSpecies[];
@@ -102,6 +103,7 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
     threeMonthDigests.find((entry) => entry.monthId === selectedMonthId) || threeMonthDigests[0];
   const digest = activeEntry.digest;
   const nextMonthDigest = threeMonthDigests[1].digest;
+  const activeMonthMeta = MONTHS_DATA.find((item) => item.id === selectedMonthId) || MONTHS_DATA[0];
 
   const visibleHighlights = useMemo(() => {
     const base =
@@ -121,8 +123,10 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
 
   const formatNum = (n: number) => (currentLang === 'en' ? String(n) : toMarathiNumerals(n));
 
+  const getMonthMeta = (mId: number) => MONTHS_DATA.find((item) => item.id === mId) || MONTHS_DATA[0];
+
   const getMonthLabel = (mId: number) => {
-    const m = MONTHS_DATA.find((item) => item.id === mId) || MONTHS_DATA[0];
+    const m = getMonthMeta(mId);
     return currentLang === 'mr' ? m.nameMr : currentLang === 'hi' ? m.nameHi : m.nameEn;
   };
 
@@ -142,50 +146,52 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
   return (
     <section
       aria-label="3-Month Seasonal Flowering and Fruiting Forecast"
-      className="glass-crystal-dark rounded-2xl p-3 sm:p-3.5 space-y-2.5"
+      className="glass-crystal-dark rounded-2xl p-3.5 sm:p-4 space-y-3"
     >
-      {/* Slim 1-Line Header */}
+      {/* Clear Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Calendar className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-          <h3 className="text-[12px] sm:text-[13px] font-semibold text-white truncate">
+          <Calendar className="w-4 h-4 text-emerald-300 shrink-0" />
+          <h3 className="text-sm sm:text-base font-bold text-white truncate">
             {currentLang === 'mr'
               ? '३ महिन्यांचा पेंच हंगाम'
               : currentLang === 'hi'
               ? '३ महीनों का पेंच मौसम'
               : '3-Month Pench Season'}
           </h3>
-          <span className="text-[10.5px] text-emerald-300/90 tabular-nums shrink-0">
+          <span className="text-xs font-semibold text-emerald-300/95 tabular-nums shrink-0">
             · {formatNum(digest.allMatches.length)}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => onOpenCalendarMonth('grass', selectedMonthId)}
-            className="text-[10.5px] font-semibold text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-0.5 cursor-pointer"
+            className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-0.5 cursor-pointer"
           >
-            <span>{currentLang === 'mr' ? 'दिनदर्शिका' : currentLang === 'hi' ? 'कैलेंडर' : 'Calendar'}</span>
-            <ChevronRight className="w-3 h-3" />
+            <span>{currentLang === 'mr' ? '१२ महिने दिनदर्शिका' : currentLang === 'hi' ? '१२ माह कैलेंडर' : '12-Mo Calendar'}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand seasonal forecast' : 'Collapse seasonal forecast'}
-            className="w-7 h-7 rounded-lg bg-white/8 hover:bg-white/15 text-emerald-100 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-white/8 hover:bg-white/15 text-emerald-100 flex items-center justify-center transition-colors cursor-pointer"
           >
-            {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      {/* Slim 3-Month Selector Tabs (Vibrant Emerald Active State) */}
-      <div className="grid grid-cols-3 gap-1.5">
+      {/* 3-Month Selector Tiles with Phenology Symbol & Why-Special Label */}
+      <div className="grid grid-cols-3 gap-2">
         {threeMonthDigests.map(({ monthId, digest: mDigest }, idx) => {
           const isSelected = selectedMonthId === monthId;
           const isNextComing = idx === 1;
+          const mMeta = getMonthMeta(monthId);
           const label = getMonthLabel(monthId);
+          const specialTag = getMonthSpecialTag(mMeta, currentLang);
           return (
             <button
               key={monthId}
@@ -195,34 +201,39 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
                 setPhaseFilter('all');
                 if (collapsed) setCollapsed(false);
               }}
-              className={`rounded-xl px-2 py-1.5 text-left transition-all cursor-pointer border ${
+              className={`rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer border ${
                 isSelected
                   ? 'bg-[#10B981] text-white border-emerald-400/80 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.5)]'
                   : isNextComing
                   ? 'bg-white/8 hover:bg-white/14 text-white border-emerald-400/35'
-                  : 'bg-white/5 hover:bg-white/12 text-emerald-100/85 border-white/10'
+                  : 'bg-white/5 hover:bg-white/12 text-emerald-100/90 border-white/10'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
                 <span
-                  className={`text-[9.5px] font-medium truncate ${
-                    isSelected ? 'text-emerald-50/90' : isNextComing ? 'text-emerald-300' : 'text-emerald-200/70'
+                  className={`text-xs font-medium truncate ${
+                    isSelected ? 'text-emerald-50' : isNextComing ? 'text-emerald-300' : 'text-emerald-200/80'
                   }`}
                 >
                   {getMonthSlotBadge(idx)}
                 </span>
-                {isNextComing && (
-                  <Sparkles className={`w-2.5 h-2.5 shrink-0 ${isSelected ? 'text-white' : 'text-emerald-300'}`} />
-                )}
+                <MonthSymbolIcon
+                  symbolType={mMeta.symbolType}
+                  active={isSelected}
+                  className="w-4 h-4 shrink-0"
+                />
               </div>
-              <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                <span className="text-[11.5px] sm:text-xs font-semibold leading-tight truncate">
+              <div className="flex items-baseline justify-between gap-1 mt-1">
+                <span className="text-sm font-bold leading-tight truncate">
                   {label}
                 </span>
-                <span className={`text-[9.5px] tabular-nums shrink-0 ${isSelected ? 'text-white/90' : 'text-white/55'}`}>
+                <span className={`text-xs font-semibold tabular-nums shrink-0 ${isSelected ? 'text-white/95' : 'text-emerald-200/75'}`}>
                   {formatNum(mDigest.allMatches.length)}
                 </span>
               </div>
+              <p className={`text-xs leading-snug truncate mt-0.5 ${isSelected ? 'text-emerald-50/95' : 'text-emerald-200/85'}`}>
+                {specialTag}
+              </p>
             </button>
           );
         })}
@@ -230,15 +241,34 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
 
       {!collapsed && (
         <>
-          {/* Compact Phase Filter Row */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {/* Active Month Special Purpose Banner */}
+          <div className="rounded-xl bg-white/6 border border-white/10 px-3 py-2 flex items-start gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shrink-0 mt-0.5">
+              <MonthSymbolIcon symbolType={activeMonthMeta.symbolType} className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-emerald-300">
+                {monthLabel} — {getMonthSpecialTag(activeMonthMeta, currentLang)}
+              </p>
+              <p className="text-xs sm:text-sm text-emerald-50/90 leading-snug mt-0.5">
+                {currentLang === 'mr'
+                  ? activeMonthMeta.seasonContextMr
+                  : currentLang === 'hi'
+                  ? activeMonthMeta.seasonContextHi
+                  : activeMonthMeta.seasonContextEn}
+              </p>
+            </div>
+          </div>
+
+          {/* Phase Filter Row */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setPhaseFilter('all')}
-              className={`min-h-[26px] px-2.5 rounded-lg text-[10.5px] font-medium transition-all whitespace-nowrap cursor-pointer tabular-nums ${
+              className={`min-h-[32px] px-3 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer tabular-nums ${
                 phaseFilter === 'all'
                   ? 'bg-[#10B981] text-white font-semibold'
-                  : 'bg-white/6 text-emerald-100/80 hover:bg-white/12 hover:text-white'
+                  : 'bg-white/8 text-emerald-100 hover:bg-white/15 hover:text-white'
               }`}
             >
               {currentLang === 'mr'
@@ -251,13 +281,13 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
             <button
               type="button"
               onClick={() => setPhaseFilter('flowering')}
-              className={`min-h-[26px] px-2.5 rounded-lg text-[10.5px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer tabular-nums ${
+              className={`min-h-[32px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer tabular-nums ${
                 phaseFilter === 'flowering'
                   ? 'bg-[#10B981] text-white font-semibold'
-                  : 'bg-white/6 text-emerald-100/80 hover:bg-white/12 hover:text-white'
+                  : 'bg-white/8 text-emerald-100 hover:bg-white/15 hover:text-white'
               }`}
             >
-              <Flower2 className="w-3 h-3" />
+              <Flower2 className="w-3.5 h-3.5" />
               <span>
                 {currentLang === 'mr'
                   ? `फुलोरा (${formatNum(digest.floweringCount)})`
@@ -270,32 +300,32 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
             <button
               type="button"
               onClick={() => setPhaseFilter('fruiting')}
-              className={`min-h-[26px] px-2.5 rounded-lg text-[10.5px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer tabular-nums ${
+              className={`min-h-[32px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer tabular-nums ${
                 phaseFilter === 'fruiting'
                   ? 'bg-[#10B981] text-white font-semibold'
-                  : 'bg-white/6 text-emerald-100/80 hover:bg-white/12 hover:text-white'
+                  : 'bg-white/8 text-emerald-100 hover:bg-white/15 hover:text-white'
               }`}
             >
-              <Sprout className="w-3 h-3" />
+              <Sprout className="w-3.5 h-3.5" />
               <span>
                 {currentLang === 'mr'
-                  ? `बियाणे (${formatNum(digest.fruitingCount)})`
+                  ? `फळे / बियाणे (${formatNum(digest.fruitingCount)})`
                   : currentLang === 'hi'
-                  ? `फल-बीज (${formatNum(digest.fruitingCount)})`
-                  : `Seed (${digest.fruitingCount})`}
+                  ? `फल / बीज (${formatNum(digest.fruitingCount)})`
+                  : `Fruit / Seed (${digest.fruitingCount})`}
               </span>
             </button>
           </div>
 
-          {/* Sleek Swipeable Species Photo Cards */}
+          {/* Swipeable Species Photo Cards */}
           {visibleHighlights.length === 0 ? (
-            <p className="py-2 text-center text-[11px] text-emerald-100/75">
+            <p className="py-2 text-center text-sm text-emerald-100/80">
               {currentLang === 'mr'
                 ? `${monthLabel} महिन्यासाठी या टप्प्यात नोंद नाही.`
                 : `No species in this phase for ${monthLabel}.`}
             </p>
           ) : (
-            <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1">
               {visibleHighlights.map((item) => {
                 const sp = item.species;
                 const photo = resolveCardPhoto(sp, cachedPhotos);
@@ -312,9 +342,9 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
                     key={sp.id}
                     type="button"
                     onClick={() => onSelectSpecies(sp)}
-                    className="shrink-0 w-32 sm:w-36 rounded-xl bg-black/30 hover:bg-black/45 border border-white/12 overflow-hidden text-left active:scale-[0.98] cursor-pointer group flex flex-col transition-all"
+                    className="shrink-0 w-36 sm:w-44 rounded-xl bg-black/35 hover:bg-black/50 border border-white/15 overflow-hidden text-left active:scale-[0.98] cursor-pointer group flex flex-col transition-all"
                   >
-                    <div className="relative h-16 w-full bg-emerald-950/30 overflow-hidden">
+                    <div className="relative h-20 w-full bg-emerald-950/40 overflow-hidden">
                       <CachedImg
                         src={photo}
                         fallback={<img src={fallbackSvg} alt={sp.marathiName} className="w-full h-full object-cover" />}
@@ -323,17 +353,17 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                      <span className="absolute bottom-1 left-1.5 text-[9px] font-medium text-emerald-200 truncate max-w-[90%]">
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                      <span className="absolute bottom-1 left-2 text-xs font-semibold text-emerald-200 truncate max-w-[90%]">
                         {phaseText}
                       </span>
                     </div>
 
-                    <div className="p-1.5">
-                      <p className="text-[11px] font-semibold text-white leading-tight line-clamp-1">
+                    <div className="p-2">
+                      <p className="text-xs sm:text-sm font-bold text-white leading-snug break-words whitespace-normal">
                         {currentLang === 'en' ? sp.englishName : sp.marathiName}
                       </p>
-                      <p className="text-[9.5px] italic text-emerald-200/70 truncate mt-0.5">
+                      <p className="text-xs italic text-emerald-200/80 leading-snug break-words whitespace-normal mt-0.5" data-no-dom-translate="true">
                         {sp.scientificName}
                       </p>
                     </div>
@@ -343,12 +373,15 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
             </div>
           )}
 
-          {/* Slim Inline Next-Month Special Species Row (Zero Nested Boxes) */}
+          {/* Compact Symbol Legend */}
+          <PhenologySymbolLegend currentLang={currentLang} compact />
+
+          {/* Inline Next-Month Special Species Row */}
           {selectedMonthId !== nextMonthId && nextMonthSpecials.length > 0 && (
-            <div className="pt-2 border-t border-white/10 space-y-1.5">
+            <div className="pt-2.5 border-t border-white/10 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-300 truncate">
-                  <Sparkles className="w-3 h-3 shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 truncate">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {currentLang === 'mr'
                       ? `पुढील महिना (${nextMonthLabel}) खास:`
@@ -363,14 +396,14 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
                     setSelectedMonthId(nextMonthId);
                     setPhaseFilter('all');
                   }}
-                  className="text-[10px] font-semibold text-emerald-200/80 hover:text-white inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                  className="text-xs font-semibold text-emerald-200 hover:text-white inline-flex items-center gap-0.5 cursor-pointer shrink-0"
                 >
-                  <span>{currentLang === 'mr' ? 'सर्व' : currentLang === 'hi' ? 'सभी' : 'All'}</span>
-                  <ChevronRight className="w-2.5 h-2.5" />
+                  <span>{currentLang === 'mr' ? 'सर्व पहा' : currentLang === 'hi' ? 'सभी देखें' : 'View All'}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
                 {nextMonthSpecials.map((item) => {
                   const sp = item.species;
                   const thumb = resolveCardPhoto(sp, cachedPhotos);
@@ -380,9 +413,9 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
                       key={`next-${sp.id}`}
                       type="button"
                       onClick={() => onSelectSpecies(sp)}
-                      className="shrink-0 flex items-center gap-1.5 pr-2.5 pl-1 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-white border border-white/10 transition-colors cursor-pointer max-w-[165px]"
+                      className="shrink-0 flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-xl bg-white/8 hover:bg-white/15 text-white border border-white/12 transition-colors cursor-pointer"
                     >
-                      <div className="w-6 h-6 rounded-md overflow-hidden bg-black/30 shrink-0">
+                      <div className="w-7 h-7 rounded-lg overflow-hidden bg-black/30 shrink-0">
                         <CachedImg
                           src={thumb}
                           fallback={<img src={fallbackSvg} alt={sp.marathiName} className="w-full h-full object-cover" />}
@@ -392,7 +425,7 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
                           className="w-full h-full object-cover"
                         />
                       </div>
-                      <span className="text-[10.5px] font-medium text-emerald-50 truncate">
+                      <span className="text-xs font-semibold text-emerald-50 whitespace-nowrap">
                         {currentLang === 'en' ? sp.englishName : sp.marathiName}
                       </span>
                     </button>
@@ -406,3 +439,4 @@ export const SeasonalNotificationCard: React.FC<SeasonalNotificationCardProps> =
     </section>
   );
 };
+

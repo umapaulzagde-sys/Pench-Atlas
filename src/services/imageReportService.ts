@@ -9,6 +9,7 @@ import { dbService } from './db';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import { publishRectificationsGlobally } from './rectificationSync';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 export type ImageSlotType =
   | 'hero'
@@ -76,6 +77,9 @@ export async function reportAndRectifySpeciesImage(
   req: ImageReportRequest,
   currentSpeciesObj?: GrassSpecies
 ): Promise<ImageReportResult> {
+  if (isStandaloneApkMode()) {
+    throw new Error('Online AI image verification is disabled in standalone offline APK mode.');
+  }
   const response = await fetch('/api/gemini/verify-and-rectify-image', {
     method: 'POST',
     headers: {
@@ -243,7 +247,7 @@ export async function reportAndRectifySpeciesImage(
         rectifiedImageUrl: result.rectifiedImageUrl,
         rectifiedThumbnailUrl: result.thumbnailUrl,
         reportedByUserId: auth.currentUser.uid,
-        reportedByUserName: auth.currentUser.displayName || 'वनपाल / वनरक्षक',
+        reportedByUserName: auth.currentUser.displayName || 'Field Study Contributor',
         createdAt: new Date().toISOString()
       });
     }

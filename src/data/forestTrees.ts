@@ -172,6 +172,57 @@ const TREE_CATEGORY_MAP: Record<string, TreeCategory> = {
   trema_orientalis: 'medicinal_gum'
 };
 
+const TOXIC_TREE_IDS = new Set([
+  'cleistanthus_collinus',
+  'strychnos_nux_vomica',
+  'semecarpus_anacardium',
+  'holarrhena_pubescens'
+]);
+
+const LOW_PALATABILITY_TREE_IDS = new Set([
+  'strychnos_potatorum',
+  'tectona_grandis',
+  'boswellia_serrata',
+  'sterculia_urens',
+  'alstonia_scholaris',
+  'pongamia_pinnata',
+  'azadirachta_indica',
+  'millingtonia_hortensis',
+  'cassia_fistula',
+  'butea_monosperma'
+]);
+
+const HIGH_PALATABILITY_TREE_IDS = new Set([
+  'madhuca_longifolia',
+  'ziziphus_mauritiana',
+  'ziziphus_xylopyrus',
+  'ziziphus_oenoplia',
+  'grewia_tiliifolia',
+  'aegle_marmelos',
+  'syzygium_cumini',
+  'phyllanthus_emblica',
+  'buchanania_lanzan',
+  'diospyros_melanoxylon',
+  'terminalia_bellirica',
+  'anogeissus_latifolia',
+  'hardwickia_binata',
+  'bauhinia_racemosa',
+  'bauhinia_variegata',
+  'cordia_dichotoma',
+  'schleichera_oleosa',
+  'limonia_acidissima',
+  'mangifera_indica',
+  'tamarindus_indica',
+  'dendrocalamus_strictus'
+]);
+
+function resolveTreePalatability(id: string, scientificName: string): GrassSpecies['palatability'] {
+  if (TOXIC_TREE_IDS.has(id)) return 'Toxic';
+  if (LOW_PALATABILITY_TREE_IDS.has(id)) return 'Low';
+  if (HIGH_PALATABILITY_TREE_IDS.has(id) || scientificName.toLowerCase().startsWith('ficus ')) return 'High';
+  return 'Medium';
+}
+
 function buildForestTree(t: TreeSpecInput): GrassSpecies {
   const media = VIDARBHA_TREE_VISUALS[t.id];
   const hero = curatedSpeciesPhotos[t.id];
@@ -194,7 +245,7 @@ function buildForestTree(t: TreeSpecInput): GrassSpecies {
     regionalOccurrences: ['vidarbha', 'marathwada', 'western_maharashtra'],
     habit: t.habit,
     heightRange: t.heightRange,
-    palatability: 'Medium',
+    palatability: resolveTreePalatability(t.id, t.scientificName),
     nutritiveValue: t.wildlife.howUsefulToAnimalsMr,
     ecologicalRole: t.ecologicalRole,
     habitat: t.habitat,

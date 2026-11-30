@@ -23,6 +23,8 @@ import {
   sortPhotosByPriority
 } from '../data/speciesPhotoIndex';
 import { GrassSpecies } from '../types';
+import { markAllSpeciesEncyclopediaOfflineReady } from './encyclopediaCache';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 export const OFFLINE_READY_FLAG_KEY = 'offline_package_ready_v1';
 export const OFFLINE_DISMISSED_FLAG_KEY = 'offline_prompt_dismissed_v1';
@@ -441,7 +443,7 @@ class OfflineBrowserCacheService {
           `${origin}/pwa-512x512.png`,
           `${origin}/pwa-maskable-512x512.png`,
           `${origin}/apple-touch-icon.png`,
-          `${origin}/pench-logo.svg`
+          `${origin}/assets/aistudio/Gallery_1795653336761_4f76919b.png`
         ]);
 
         const googleFontCssUrls = new Set<string>();
@@ -601,16 +603,18 @@ class OfflineBrowserCacheService {
       }
     } catch {}
 
-    // 2. Fallback via same-origin server image proxy (guarantees CORS-free bytes)
-    try {
-      const proxied = await fetch(`/api/offline-image-proxy?url=${encodeURIComponent(url)}`, {
-        signal: AbortSignal.timeout(14000)
-      });
-      if (proxied.ok) {
-        const b = await proxied.blob();
-        if (b && b.size > 300) return b;
-      }
-    } catch {}
+    // 2. Fallback via same-origin server image proxy (desktop / web preview ONLY — disabled in standalone APK)
+    if (!isStandaloneApkMode()) {
+      try {
+        const proxied = await fetch(`/api/offline-image-proxy?url=${encodeURIComponent(url)}`, {
+          signal: AbortSignal.timeout(14000)
+        });
+        if (proxied.ok) {
+          const b = await proxied.blob();
+          if (b && b.size > 300) return b;
+        }
+      } catch {}
+    }
 
     return null;
   }
@@ -776,6 +780,7 @@ class OfflineBrowserCacheService {
   ): Promise<{
     ok: boolean;
     count: number;
+    speciesCount?: number;
     totalBytes: number;
     newlyDownloaded: number;
     alreadyCached: number;
@@ -982,11 +987,11 @@ class OfflineBrowserCacheService {
 
           completedImages++;
           if (onProgress && (completedImages % 4 === 0 || completedImages === totalImages)) {
-            const pct = Math.min(96, Math.round(10 + (completedImages / Math.max(1, totalImages)) * 86));
+            const pct = Math.min(92, Math.round(10 + (completedImages / Math.max(1, totalImages)) * 82));
             const mbSaved = (runningBytes / (1024 * 1024)).toFixed(1);
             onProgress(
               pct,
-              `ब्राउझर कॅशमध्ये फोटो सेव्ह सुरू: ${completedImages}/${totalImages} (${mbSaved} MB जतन)`
+              `फोटो व माहिती ऑफलाईन जतन सुरू: ${completedImages}/${totalImages} फोटो (${mbSaved} MB)`
             );
           }
         }
@@ -995,6 +1000,13 @@ class OfflineBrowserCacheService {
       await Promise.all(
         Array.from({ length: Math.min(CONCURRENCY, Math.max(1, totalImages)) }, () => worker())
       );
+
+      // Prepare & pin ALL species' encyclopedia stories ("कथा") & offline photo galleries ("फोटो")
+      if (onProgress) {
+        onProgress(95, `सर्व ${allSpecies.length} प्रजातींच्या कथा, ओळख नोंदी व फोटो संच ऑफलाईन जतन करत आहे...`);
+      }
+      const allSavedPhotos = await dbService.getAllPhotos().catch(() => []);
+      markAllSpeciesEncyclopediaOfflineReady(allSpecies, allSavedPhotos);
 
       // Refresh app shell one more time so SW & caches are consistent
       if (onProgress) {
@@ -1007,6 +1019,7 @@ class OfflineBrowserCacheService {
         return {
           ok: false,
           count: 0,
+          speciesCount: allSpecies.length,
           totalBytes: 0,
           newlyDownloaded,
           alreadyCached,
@@ -1019,9 +1032,9 @@ class OfflineBrowserCacheService {
       const now = Date.now();
       this.lastUpdatedAt = now;
 
-      // Also fetch current version hashes if online so incremental updates track cleanly
+      // Also fetch current version hashes if online in web preview (skip /api in standalone APK)
       try {
-        if (navigator.onLine) {
+        if (navigator.onLine && !isStandaloneApkMode()) {
           const vmRes = await fetch('/api/offline-package/version-manifest.json', {
             cache: 'no-store',
             signal: AbortSignal.timeout(5000)
@@ -1056,13 +1069,14 @@ class OfflineBrowserCacheService {
       if (onProgress) {
         onProgress(
           100,
-          `✓ सर्व ${allSpecies.length} प्रजाती, ${blobStats.count} अस्सल फोटो (${mbFinal} MB) व संपूर्ण माहिती ब्राउझर कॅशमध्ये जतन — आता इंटरनेटशिवाय १००% सज्ज!`
+          `✓ सर्व ${allSpecies.length} प्रजाती, ${blobStats.count} फोटो (${mbFinal} MB) व संपूर्ण कथा ऑफलाईन जतन — आता इंटरनेटशिवाय १००% सज्ज!`
         );
       }
 
       return {
         ok: true,
         count: blobStats.count,
+        speciesCount: allSpecies.length,
         totalBytes: blobStats.totalBytes,
         newlyDownloaded,
         alreadyCached,
@@ -1094,7 +1108,8 @@ class OfflineBrowserCacheService {
     this.incrementalSyncPromise = (async (): Promise<IncrementalSyncResult> => {
       const offlineOnly =
         typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
-      const isOnline = typeof navigator !== 'undefined' && navigator.onLine && !offlineOnly;
+      const isOnline =
+        !isStandaloneApkMode() && typeof navigator !== 'undefined' && navigator.onLine && !offlineOnly;
 
       const stats = await this.hydrateOfflineCache();
 

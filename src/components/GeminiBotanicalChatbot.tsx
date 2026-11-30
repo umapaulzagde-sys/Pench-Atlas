@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Sparkles, Bot, User, Loader2, RotateCcw, HelpCircle, Check, Copy } from 'lucide-react';
 import { Language } from '../types';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
+import { generateOfflineBotanicalAnswer } from '../services/gemini';
 
 interface Message {
   id: string;
@@ -24,16 +26,18 @@ const SUGGESTED_QUERIES = [
 ];
 
 export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ currentLang }) => {
+  const standaloneApk = isStandaloneApkMode();
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'welcome_1',
       sender: 'assistant',
       text: currentLang === 'mr'
-        ? 'नमस्कार! मी **महाराष्ट्र वन विभाग व पेंच व्याघ्र प्रकल्प AI वनस्पतिशास्त्र साहाय्यक (Gemini 4 Hydrogen)** आहे.\n\nआपण मला १०५+ गवत प्रजाती (Poaceae), रानटी द्विदल शिंबी (Fabaceae), ७०:३० कुरण विकास, बियाणे संकलन, चव चाचणी (Taste when chewed), किंवा CPT/CCT नियमांबद्दल कोणताही प्रश्न विचारू शकता.'
-        : 'Welcome! I am the **Maharashtra Forest Department & Pench Tiger Reserve AI Botanical Advisor (Gemini 4 Hydrogen)**.\n\nAsk me anything regarding Maharashtra grasses, forest legumes, 70:30 meadow restoration, seed collection SOP, or chewing field diagnostics.',
+        ? 'नमस्कार! मी **Pench Flora & Grassland Field Atlas शैक्षणिक वनस्पतिशास्त्र अभ्यास सहाय्यक** आहे.\n\nआपण मला गवत प्रजाती (Poaceae), रानटी द्विदल शिंबी (Fabaceae), वनवृक्ष व वनौषधींबद्दल कोणताही प्रश्न विचारू शकता.'
+        : 'Welcome! I am the **Pench Flora & Grassland Field Atlas Botanical Study Assistant**.\n\nAsk me anything regarding regional grasses, forest trees, medicinal herbs, or field diagnostics.',
       timestamp: Date.now(),
-      model: 'gemini-4-hydrogen',
-      isOnline: true
+      model: standaloneApk ? 'offline-atlas' : 'local-guide',
+      isOnline: !standaloneApk
     }
   ]);
 
@@ -49,6 +53,10 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  if (standaloneApk) {
+    return null;
+  }
 
   const handleSend = async (queryText?: string) => {
     const textToSend = (queryText || input).trim();
@@ -66,6 +74,21 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
     setIsSending(true);
 
     try {
+      if (isStandaloneApkMode() || !navigator.onLine) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant_${Date.now()}`,
+            sender: 'assistant',
+            text: generateOfflineBotanicalAnswer(textToSend),
+            timestamp: Date.now(),
+            model: 'offline-atlas',
+            isOnline: false
+          }
+        ]);
+        return;
+      }
+
       const response = await fetch('/api/gemini/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -86,21 +109,20 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
       const assistantMsg: Message = {
         id: `assistant_${Date.now()}`,
         sender: 'assistant',
-        text: data.reply || 'माहिती प्राप्त झाली नाही. कृपया पुन्हा प्रयत्न करा.',
+        text: data.reply || generateOfflineBotanicalAnswer(textToSend),
         timestamp: Date.now(),
-        model: data.model || 'gemini-4-hydrogen',
+        model: data.model || 'offline-atlas',
         isOnline: data.isOnline ?? true
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: any) {
-      console.error('Chat error:', err);
+    } catch {
       const errorMsg: Message = {
         id: `err_${Date.now()}`,
         sender: 'assistant',
-        text: '⚠️ संपर्कात अडथळा आला. स्थानिक वनस्पतिशास्त्र ज्ञानकोश उपलब्ध आहे. कृपया आपला प्रश्न पुन्हा विचारून पहा.',
+        text: generateOfflineBotanicalAnswer(textToSend),
         timestamp: Date.now(),
-        model: 'local-fallback',
+        model: 'offline-atlas',
         isOnline: false
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -143,11 +165,11 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
               <h3 className="font-bold text-sm sm:text-base">
                 Google Gemini वनस्पती व बियाणे चॅटबॉक्स
               </h3>
-              <span className="text-[10px] bg-emerald-800 text-emerald-200 font-bold px-2 py-0.5 rounded-full border border-emerald-700">
+              <span className="text-xs bg-emerald-800 text-emerald-200 font-bold px-2 py-0.5 rounded-full border border-emerald-700">
                 gemini-4-hydrogen
               </span>
             </div>
-            <p className="text-[11px] text-emerald-300 flex items-center space-x-1">
+            <p className="text-xs text-emerald-300 flex items-center space-x-1">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block"></span>
               <span>पेंच व्याघ्र प्रकल्प • महाराष्ट्र वन विभाग वैज्ञानिक सल्लागार</span>
             </p>
@@ -165,7 +187,7 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
 
       {/* Suggested Questions Quick Bar */}
       <div className="bg-stone-50 border-b border-stone-200 p-2.5 overflow-x-auto no-scrollbar flex items-center space-x-2">
-        <span className="text-[11px] font-bold text-stone-500 whitespace-nowrap pl-1">
+        <span className="text-xs font-bold text-stone-500 whitespace-nowrap pl-1">
           💡 सुचवलेले प्रश्न:
         </span>
         {SUGGESTED_QUERIES.map((q, idx) => (
@@ -212,7 +234,7 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
 
                 {/* Footer details on bot messages */}
                 {!isUser && (
-                  <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between text-[10px] text-stone-400">
+                  <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between text-xs text-stone-400">
                     <span className="font-mono">
                       {m.model || 'gemini-4-hydrogen'} • {m.isOnline ? '🟢 Live Gemini' : '🟡 Botanical Core'}
                     </span>

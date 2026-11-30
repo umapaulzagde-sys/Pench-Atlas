@@ -2408,6 +2408,54 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "source": "iNaturalist",
     "caption": "Millettia pinnata (台灣屏東縣)"
   },
+  "casearia_graveolens": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/656507310/large.jpg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/656507310/medium.jpg",
+    "photographer": "Dinesh Valke",
+    "license": "CC BY-SA",
+    "source": "iNaturalist",
+    "caption": "Casearia graveolens (Kothale, Akole, Ahilyanagar, Maharashtra, India)"
+  },
+  "oxalis_corniculata": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/279196/large.jpg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/279196/medium.jpg",
+    "photographer": "jacinta lluch valero",
+    "license": "CC BY-SA",
+    "source": "iNaturalist",
+    "caption": "Oxalis corniculata (Creeping Woodsorrel / आंबुशी)"
+  },
+  "biophytum_sensitivum": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89580782/large.jpeg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89580782/medium.jpeg",
+    "photographer": "blackdogto",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Biophytum sensitivum (Little Tree Plant / छोटी लाजाळू)"
+  },
+  "enicostema_axillare": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30444296/large.jpg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30444296/medium.jpg",
+    "photographer": "Troos van der Merwe",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Enicostema axillare (Indian Whitehead / नाय-मामजक)"
+  },
+  "hygrophila_auriculata": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/171554437/large.jpeg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/171554437/medium.jpeg",
+    "photographer": "Santosh Dalvi",
+    "license": "CC BY-NC",
+    "source": "iNaturalist",
+    "caption": "Hygrophila auriculata (Marsh Barbel / तालीमखाना, Maharashtra)"
+  },
+  "acmella_paniculata": {
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104491268/large.jpeg",
+    "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104491268/medium.jpeg",
+    "photographer": "Subhajit Roy",
+    "license": "CC BY-NC-ND",
+    "source": "iNaturalist",
+    "caption": "Acmella paniculata (Toothache Plant / अक्कलकारा)"
+  },
   ...VIDARBHA_NEW_PRIMARY_PHOTOS
 };
 
@@ -2542,13 +2590,6 @@ export const curatedSeedPhotos: Record<string, SpeciesPhotoEntry> = {
     "license": "CC BY 2.0",
     "source": "Wikimedia Commons"
   },
-  "themeda_quadrivalvis": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kangaroo_grass_seed_%285389238551%29.jpg/960px-Kangaroo_grass_seed_%285389238551%29.jpg",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kangaroo_grass_seed_%285389238551%29.jpg/960px-Kangaroo_grass_seed_%285389238551%29.jpg",
-    "photographer": "John Tann",
-    "license": "CC BY 2.0",
-    "source": "Wikimedia Commons"
-  },
   "cynodon_dactylon": {
     "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/Starr_010206-0228_Cynodon_dactylon.jpg/960px-Starr_010206-0228_Cynodon_dactylon.jpg",
     "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/Starr_010206-0228_Cynodon_dactylon.jpg/960px-Starr_010206-0228_Cynodon_dactylon.jpg",
@@ -2563,21 +2604,7 @@ export const curatedSeedPhotos: Record<string, SpeciesPhotoEntry> = {
     "license": "CC BY 3.0",
     "source": "Wikimedia Commons"
   },
-  "cenchrus_setigerus": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Fountain_Grass_seed_%288651356183%29.jpg/960px-Fountain_Grass_seed_%288651356183%29.jpg",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Fountain_Grass_seed_%288651356183%29.jpg/960px-Fountain_Grass_seed_%288651356183%29.jpg",
-    "photographer": "John Tann",
-    "license": "CC BY 2.0",
-    "source": "Wikimedia Commons"
-  },
   "coix_lacryma_jobi": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Seeds_of_Coix_lacryma-jobi.jpg/960px-Seeds_of_Coix_lacryma-jobi.jpg",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Seeds_of_Coix_lacryma-jobi.jpg/960px-Seeds_of_Coix_lacryma-jobi.jpg",
-    "photographer": "Lionel Allorge",
-    "license": "CC BY-SA 3.0",
-    "source": "Wikimedia Commons"
-  },
-  "coix_aquatica": {
     "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Seeds_of_Coix_lacryma-jobi.jpg/960px-Seeds_of_Coix_lacryma-jobi.jpg",
     "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Seeds_of_Coix_lacryma-jobi.jpg/960px-Seeds_of_Coix_lacryma-jobi.jpg",
     "photographer": "Lionel Allorge",
@@ -2609,41 +2636,6 @@ export const curatedSeedPhotos: Record<string, SpeciesPhotoEntry> = {
     "photoUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Dichanthium_annulatum_spikelet_pair4_%286955110610%29.jpg/960px-Dichanthium_annulatum_spikelet_pair4_%286955110610%29.jpg",
     "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Dichanthium_annulatum_spikelet_pair4_%286955110610%29.jpg/960px-Dichanthium_annulatum_spikelet_pair4_%286955110610%29.jpg",
     "photographer": "Harry Rose",
-    "license": "CC BY 2.0",
-    "source": "Wikimedia Commons"
-  },
-  "dichanthium_caricosum": {
-    "photoUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/16/Dichanthium_annulatum_spikelet_pair5_%287101179747%29.jpg/960px-Dichanthium_annulatum_spikelet_pair5_%287101179747%29.jpg",
-    "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/16/Dichanthium_annulatum_spikelet_pair5_%287101179747%29.jpg/960px-Dichanthium_annulatum_spikelet_pair5_%287101179747%29.jpg",
-    "photographer": "Harry Rose",
-    "license": "CC BY 2.0",
-    "source": "Wikimedia Commons"
-  },
-  "chrysopogon_fulvus": {
-    "photoUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Chrysopogon_gryllus_sl16.jpg/960px-Chrysopogon_gryllus_sl16.jpg",
-    "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Chrysopogon_gryllus_sl16.jpg/960px-Chrysopogon_gryllus_sl16.jpg",
-    "photographer": "Stefan Lefnaer",
-    "license": "CC BY-SA 4.0",
-    "source": "Wikimedia Commons"
-  },
-  "chrysopogon_zizanioides": {
-    "photoUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Chrysopogon_gryllus_sl16.jpg/960px-Chrysopogon_gryllus_sl16.jpg",
-    "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Chrysopogon_gryllus_sl16.jpg/960px-Chrysopogon_gryllus_sl16.jpg",
-    "photographer": "Stefan Lefnaer",
-    "license": "CC BY-SA 4.0",
-    "source": "Wikimedia Commons"
-  },
-  "chloris_barbata": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Fountain_Grass_seed_%288651356183%29.jpg/960px-Fountain_Grass_seed_%288651356183%29.jpg",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Fountain_Grass_seed_%288651356183%29.jpg/960px-Fountain_Grass_seed_%288651356183%29.jpg",
-    "photographer": "John Tann",
-    "license": "CC BY 2.0",
-    "source": "Wikimedia Commons"
-  },
-  "chloris_dolichostachya": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Fountain_Grass_seed_%288651356183%29.jpg/960px-Fountain_Grass_seed_%288651356183%29.jpg",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Fountain_Grass_seed_%288651356183%29.jpg/960px-Fountain_Grass_seed_%288651356183%29.jpg",
-    "photographer": "John Tann",
     "license": "CC BY 2.0",
     "source": "Wikimedia Commons"
   },
@@ -2722,20 +2714,6 @@ export const curatedSeedPhotos: Record<string, SpeciesPhotoEntry> = {
     "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/Blackcurrant_Swirl_Angel%27s_Trumpet_-_Flickr_-_Swallowtail_Garden_Seeds.jpg/960px-Blackcurrant_Swirl_Angel%27s_Trumpet_-_Flickr_-_Swallowtail_Garden_Seeds.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
     "photographer": "Swallowtail Garden Seeds from Santa Rosa, California, United",
     "license": "CC BY 2.0",
-    "source": "Wikimedia Commons"
-  },
-  "aloe_barbadensis": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Starr-091222-1017-Aloe_massawana-seed_capsules_dehisced-Honokanaia-Kahoolawe_%2824875012822%29.jpg/960px-Starr-091222-1017-Aloe_massawana-seed_capsules_dehisced-Honokanaia-Kahoolawe_%2824875012822%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Starr-091222-1017-Aloe_massawana-seed_capsules_dehisced-Honokanaia-Kahoolawe_%2824875012822%29.jpg/960px-Starr-091222-1017-Aloe_massawana-seed_capsules_dehisced-Honokanaia-Kahoolawe_%2824875012822%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "photographer": "Forest and Kim Starr",
-    "license": "CC BY 3.0 us",
-    "source": "Wikimedia Commons"
-  },
-  "argemone_mexicana": {
-    "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Argemone_ochroleuca_flower_and_unripe_fruit_IMG_0593s.jpg/960px-Argemone_ochroleuca_flower_and_unripe_fruit_IMG_0593s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Argemone_ochroleuca_flower_and_unripe_fruit_IMG_0593s.jpg/960px-Argemone_ochroleuca_flower_and_unripe_fruit_IMG_0593s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "photographer": "JonRichfield",
-    "license": "CC BY-SA 3.0",
     "source": "Wikimedia Commons"
   },
   "centella_asiatica": {
@@ -4555,14 +4533,6 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "license": "CC-BY-NC",
       "source": "iNaturalist",
       "caption": "Themeda triandra (Ballarat-Skipton Rail Trail, Bunkers Hill, VIC, AU)"
-    },
-    {
-      "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Themeda_quadrivalvis.jpg/1280px-Themeda_quadrivalvis.jpg",
-      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Themeda_quadrivalvis.jpg/400px-Themeda_quadrivalvis.jpg",
-      "photographer": "Macleay Grass Man",
-      "license": "CC BY 2.0",
-      "source": "Wikimedia Commons",
-      "caption": "Themeda tremula — Field Photo 6"
     }
   ],
   "panicum_antidotale": [
@@ -4705,14 +4675,6 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "license": "CC-BY-NC",
       "source": "iNaturalist",
       "caption": "Coix (Java, Sumedang, West Java, ID)"
-    },
-    {
-      "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Coix_lacryma-jobi1.jpg/1280px-Coix_lacryma-jobi1.jpg",
-      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Coix_lacryma-jobi1.jpg/400px-Coix_lacryma-jobi1.jpg",
-      "photographer": "Rasbak",
-      "license": "CC BY-SA 3.0",
-      "source": "Wikimedia Commons",
-      "caption": "Coix aquatica — Field Photo 6"
     }
   ],
   "panicum_miliaceum": [
@@ -6869,14 +6831,6 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Chloris (八卦路, 南投市, TW)"
     },
     {
-      "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Starr_040117-0035_Chloris_barbata.jpg/1280px-Starr_040117-0035_Chloris_barbata.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Starr_040117-0035_Chloris_barbata.jpg/400px-Starr_040117-0035_Chloris_barbata.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "photographer": "Forest &amp; Kim Starr",
-      "license": "CC BY 3.0",
-      "source": "Wikimedia Commons",
-      "caption": "Chloris dolichostachya — Field Photo 5"
-    },
-    {
       "photoUrl": "https://images.mobot.org/tropicosimages6/detailimages/TropicosImagesVol6/102406000/32DE272A-7E72-4850-9A79-3824A7D59BD1.jpg",
       "thumbnailUrl": "https://images.mobot.org/tropicosimages6/detailimages/TropicosImagesVol6/102406000/32DE272A-7E72-4850-9A79-3824A7D59BD1.jpg",
       "photographer": "MBG",
@@ -8251,14 +8205,6 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "license": "CC-BY-NC",
       "source": "iNaturalist",
       "caption": "Ischaemum polystachyum (Kitti Circle Island Road, FM)"
-    },
-    {
-      "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Ischaemum_rugosum_Kew_K001131672.jpg/1280px-Ischaemum_rugosum_K001131672.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Ischaemum_rugosum_Kew_K001131672.jpg/400px-Ischaemum_rugosum_K001131672.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "photographer": "Royal Botanic Gardens, Kew",
-      "license": "CC BY 4.0",
-      "source": "Wikimedia Commons",
-      "caption": "Ischaemum pilosum — Field Photo 6"
     }
   ],
   "paspalidium_geminatum": [
@@ -17909,6 +17855,170 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "license": "CC BY-NC",
       "source": "iNaturalist",
       "caption": "Millettia pinnata (Sanjayanagara, Bengaluru, Karnataka 560094, India)"
+    }
+  ],
+  "casearia_graveolens": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/656507310/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/656507310/medium.jpg",
+      "photographer": "Dinesh Valke",
+      "license": "CC BY-SA",
+      "source": "iNaturalist",
+      "caption": "Casearia graveolens (Kothale, Akole, Ahilyanagar, Maharashtra, India)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/704572833/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/704572833/medium.jpg",
+      "photographer": "Daulat Pardhi",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Casearia graveolens (Bhorande, Maharashtra, India)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/577559565/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/577559565/medium.jpg",
+      "photographer": "Aditya Gadkari",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Casearia graveolens (Mumbai, Maharashtra, India)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/518758758/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/518758758/medium.jpg",
+      "photographer": "Neha Kudchadkar",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Casearia graveolens (Thane, Maharashtra, India)"
+    }
+  ],
+  "oxalis_corniculata": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/279196/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/279196/medium.jpg",
+      "photographer": "jacinta lluch valero",
+      "license": "CC BY-SA",
+      "source": "iNaturalist",
+      "caption": "Oxalis corniculata — trifoliate heart-shaped leaves & yellow flowers"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/289239525/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/289239525/medium.jpg",
+      "photographer": "Douglas Goldman",
+      "license": "CC BY-SA",
+      "source": "iNaturalist",
+      "caption": "Oxalis corniculata — creeping habit and cylindrical seed pods"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/587405337/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/587405337/medium.jpg",
+      "photographer": "zebedeugalinha",
+      "license": "CC BY",
+      "source": "iNaturalist",
+      "caption": "Oxalis corniculata — bright 5-petaled yellow bloom close-up"
+    }
+  ],
+  "biophytum_sensitivum": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89580782/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89580782/medium.jpeg",
+      "photographer": "blackdogto",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Biophytum sensitivum — miniature palm-like rosette with yellow blooms"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/57753061/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/57753061/medium.jpeg",
+      "photographer": "ananthakrishna",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Biophytum sensitivum — sensitive pinnate leaflets (India)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/565217079/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/565217079/medium.jpg",
+      "photographer": "bob8247",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Biophytum sensitivum — apical whorl of flowers & leaflets"
+    }
+  ],
+  "enicostema_axillare": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30444296/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30444296/medium.jpg",
+      "photographer": "Troos van der Merwe",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Enicostema axillare — opposite 3-veined leaves & axillary white flowers"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/567210324/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/567210324/medium.jpg",
+      "photographer": "SONU KUMAR",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Enicostema axillare — wild medicinal herb in Indian grassland"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/107717062/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/107717062/medium.jpg",
+      "photographer": "Riana Fourie",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Enicostema axillare — star-like white sessile blossoms"
+    }
+  ],
+  "hygrophila_auriculata": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/171554437/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/171554437/medium.jpeg",
+      "photographer": "Santosh Dalvi",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Hygrophila auriculata — spiny whorls & violet flowers (Maharashtra)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/360572425/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/360572425/medium.jpg",
+      "photographer": "Shriram Bhakare",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Hygrophila auriculata — wetland habitat & golden nodal spines (Maharashtra)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174926068/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174926068/medium.jpeg",
+      "photographer": "Meehir Pawar",
+      "license": "CC BY-SA",
+      "source": "iNaturalist",
+      "caption": "Hygrophila auriculata — purple bilabiate blooms (Maharashtra)"
+    }
+  ],
+  "acmella_paniculata": [
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104491268/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104491268/medium.jpeg",
+      "photographer": "Subhajit Roy",
+      "license": "CC BY-NC-ND",
+      "source": "iNaturalist",
+      "caption": "Acmella paniculata — conical yellow button flower heads (India)"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/16545181/large.jpeg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/16545181/medium.jpeg",
+      "photographer": "johnallcock",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Acmella paniculata — rayless yellow flower cones & serrated leaves"
+    },
+    {
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/187651341/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/187651341/medium.jpg",
+      "photographer": "Inaya Rizqi",
+      "license": "CC BY-NC",
+      "source": "iNaturalist",
+      "caption": "Acmella paniculata — close-up of pungent medicinal flower head"
     }
   ],
   ...VIDARBHA_NEW_GALLERIES

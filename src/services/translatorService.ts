@@ -1,10 +1,15 @@
 /**
- * Dedicated English <-> Marathi <-> Hindi Translator Service for Web & Android APK
- * Primary Online Engine: /api/gemini/translate (Gemini 4 Hydrogen Dedicated Translator with full authority)
- * Offline Engine: Comprehensive Botanical, Forestry & Everyday EN->MR / MR->EN Dictionary + Persistent Cache
+ * Layer 3: Instant Offline Bidirectional Dictionary + Phrase Matcher & Online /api/translate Client
+ * 1. Checks persistent localStorage sentence cache first (100% offline, zero latency).
+ * 2. Falls back to longest-first greedy phrase matcher (EN_TO_MR_PHRASES / MR_TO_EN_PHRASES / EN_TO_HI_PHRASES)
+ *    plus English plural stem stripping (-ies -> -y, -es, -s) for single-word lookups.
+ * 3. When online, calls Layer 1 whole-sentence backend proxy (/api/translate).
  */
 
 export type TranslateLangCode = 'en' | 'mr' | 'hi';
+
+import { simplifyDevanagariBotanicalJargon } from '../utils/plainLanguageSimplifier';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 export interface TranslationOutput {
   translatedText: string;
@@ -72,6 +77,9 @@ const EN_TO_MR_LEXICON: Record<string, string> = {
   'laterally compressed': 'बाजूंनी दाबलेले',
   'semi-arid': 'निम-कोरडवाहू',
   'rain-shadow': 'पर्जन्यछायेचा प्रदेश',
+  'dry deciduous forest': 'शुष्क पानझडी जंगल',
+  'moist deciduous forest': 'आर्द्र पानझडी जंगल',
+  'pench tiger reserve': 'पेंच व्याघ्र प्रकल्प',
   'deciduous forest': 'पानझडी जंगल',
   'dry deciduous': 'शुष्क पानझडी',
   'moist deciduous': 'आर्द्र पानझडी',
@@ -125,38 +133,55 @@ const EN_TO_MR_LEXICON: Record<string, string> = {
   'fruiting': 'फलधारणा',
   'season': 'हंगाम',
   'caryopsis': 'गवताचा छोटा दाणा (बी)',
+  'trifoliolate': 'तीन पानांचे एकत्र पान (बेलासारखे)',
+  'trifoliate': 'तीन पानांचे एकत्र पान (बेलासारखे)',
+  'bifoliolate': 'दोन जोड पानांचे पान (आपट्यासारखे)',
+  'bipinnate': 'बाभळीसारखी बारीक दुहेरी पिसांसारखी पाने',
+  'pinnate': 'कडुलिंबासारखी पिसांसारखी संयुक्त पाने',
+  'palmate': 'हाताच्या पंज्यासारखी पसरलेली पाने',
+  'lanceolate': 'भाल्याच्या टोकासारखे लांबट-निमुळते',
+  'obovate': 'उलट्या अंड्याच्या आकाराचे',
+  'ovate': 'अंड्याच्या आकाराचे',
+  'elliptic': 'लंबगोल आकाराचे',
+  'cordate': 'हृदयाच्या आकाराचे',
+  'dehiscent': 'पिकल्यावर आपोआप फुटणारे',
+  'indehiscent': 'पिकल्यावर न फुटणारे बंद',
+  'drupe': 'आत एकच कोय असलेले रसाळ फळ',
+  'samara': 'वाऱ्यावर उडणारे पंख असलेले बी',
+  'calyx': 'फुलाखालची हिरवी पाकळी',
+  'corolla': 'फुलाच्या रंगीत पाकळ्या',
   'awn': 'कुसळ (काटा)',
   'awns': 'कुसळे (काटे)',
   'awned': 'कुसळ असलेले',
   'awnless': 'बिनकुसळी (काट्याशिवाय)',
-  'ligule': 'लॅग्युल (पात्याच्या बेचक्यातील पडदा किंवा लव)',
-  'auricle': 'ऑरिकल (पानाच्या बेचक्यातले छोटे कान)',
-  'collar': 'कॉलर (पान व खोडाचा सांधा)',
+  'ligule': 'पानाच्या बेचक्यातील छोटा पडदा किंवा लव',
+  'auricle': 'पानाच्या बुडाचे छोटे कान',
+  'collar': 'पान व खोड जोडणारा पट्टा',
   'blade': 'पाते',
   'sheath': 'खोडावरील पानाचे वेष्टन',
-  'culm': 'गवताचे खोड (काडी)',
-  'culms': 'खोडे (काड्या)',
+  'culm': 'गवताची मुख्य काडी (खोड)',
+  'culms': 'गवताच्या काड्या',
   'stem': 'खोड',
   'node': 'पेर (गाठ)',
   'nodes': 'पेरे (गाठी)',
   'internode': 'कांडे',
   'internodes': 'कांडे',
   'inflorescence': 'फुलोरा (तुरा)',
-  'panicle': 'विखुरलेला फुलोरा (तुरा)',
+  'panicle': 'फांद्यांचा पसरलेला फुलोरा',
   'spike': 'कणीस (लोंबी)',
   'spikes': 'लोंब्या',
-  'spikelet': 'फुलाची छोटी लोंबी (स्पाइकलेट)',
-  'spikelets': 'फुलांच्या छोट्या लोंब्या',
-  'raceme': 'लोंबी / फुलांचा तुरा',
+  'spikelet': 'गवताची छोटी लोंबी',
+  'spikelets': 'गवताच्या छोट्या लोंब्या',
+  'raceme': 'लोंबीसारखा फुलांचा तुरा',
   'racemes': 'लोंब्या / फुलांचे तुरे',
-  'digitate': 'पंजाकार (बोटांसारखे)',
-  'glume': 'तुसाचे आवरण (ग्ल्यूम)',
-  'glumes': 'तुसाची आवरणे',
-  'lemma': 'बाह्य बीज आवरण (लेम्मा)',
-  'palea': 'आतील बीज आवरण (पॅलिया)',
-  'callus': 'बीजतळ (कॅलस)',
-  'involucre': 'काटेरी वेष्टन (बुर)',
-  'bur': 'चिकटणारी बुर',
+  'digitate': 'हाताच्या बोटांसारखे',
+  'glume': 'बियाचे बाहेरील टरफल',
+  'glumes': 'बियाची बाहेरील टरफले',
+  'lemma': 'बियाचे आतील टरफल',
+  'palea': 'बियावरील पातळ पापुद्रा',
+  'callus': 'बियाचा टोकदार तळ',
+  'involucre': 'बियाभोवतीचे काटेरी वेष्टन',
+  'bur': 'चिकटणारा काटेरी गोंडा',
   'bristle': 'कडक केस (शूक)',
   'bristles': 'कडक केस',
   'root': 'मूळ',
@@ -265,11 +290,9 @@ const EN_TO_MR_LEXICON: Record<string, string> = {
   'chartaceous': 'कागदासारखे पातळ',
   'truncate': 'सपाट कापलेले',
   'hygroscopic': 'ओलाव्याने पीळ घेणारे',
-  'lanceolate': 'भालाकृती',
-  'oblong': 'लंबवट',
-  'ellipsoid': 'लंबगोलाकार',
-  'ovate': 'अंडाकृती',
-  'globose': 'गोलाकार',
+  'oblong': 'लांबट आकाराचे',
+  'ellipsoid': 'अंडाकृती लांबट गोल',
+  'globose': 'पूर्ण गोलाकार',
   'compressed': 'दाबलेले',
   'sweet': 'गोडसर',
   'aromatic': 'सुगंधी',
@@ -326,8 +349,7 @@ const EN_TO_MR_LEXICON: Record<string, string> = {
   'flowers': 'फुले',
   'pod': 'शेंग',
   'pods': 'शेंगा',
-  'trifoliate': 'तीन दलांचे पान',
-  'stipules': 'उपपर्णे',
+  'stipules': 'पानाच्या बुडाकडील छोटी पाने',
   'good': 'चांगले',
   'fair': 'मध्यम चांगले',
   'poor': 'कमी दर्जाचे',
@@ -643,7 +665,13 @@ const MR_TO_EN_LEXICON: Record<string, string> = {
   'माती': 'Soil',
   'मुरमाड': 'Gravelly / Murum soil',
   'काळी जमीन': 'Black cotton soil',
+  'काळी कसदार जमीन': 'Black cotton soil',
+  'शुष्क पानझडी जंगल': 'Dry deciduous forest',
+  'आर्द्र पानझडी जंगल': 'Moist deciduous forest',
+  'पानझडी जंगल': 'Deciduous forest',
   'कुरण': 'Meadow / Grassland',
+  'गवताळ कुरण': 'Grassland / Meadow',
+  'मोकळे गवती कुरण': 'Open grassland',
   'जंगल': 'Forest',
   'वन विभाग': 'Forest Department',
   'वनरक्षक': 'Forest Guard',
@@ -709,20 +737,31 @@ Object.entries(EN_TO_MR_LEXICON).forEach(([en, mr]) => {
   }
 });
 
+// Longest-first multi-word Marathi -> English phrase matcher
+const MR_TO_EN_PHRASES = Object.entries(MR_TO_EN_LEXICON)
+  .filter(([k]) => k.includes(' '))
+  .sort((a, b) => b[0].length - a[0].length);
+
 const EN_TO_HI_LEXICON: Record<string, string> = {
+  'dry deciduous forest': 'शुष्क पर्णपाती वन',
+  'moist deciduous forest': 'आर्द्र पर्णपाती वन',
+  'black cotton soil': 'काली उपजाऊ मिट्टी',
+  'pench tiger reserve': 'पेंच बाघ अभयारण्य',
+  'excellent fodder': 'उत्तम चारा',
+  'moderate fodder': 'मध्यम चारा',
+  'seed collection': 'बीज संग्रहण',
+  'seed harvest': 'बीज कटाई का समय',
+  'scientific name': 'वैज्ञानिक नाम',
+  'local name': 'स्थानीय नाम',
   'grass': 'घास',
   'grasses': 'घास प्रजातियाँ',
   'legume': 'दलहनी पौधा',
   'legumes': 'दलहनी पौधे',
   'fodder': 'चारा',
   'forage': 'चारा / वैरण',
-  'excellent fodder': 'उत्तम चारा',
-  'moderate fodder': 'मध्यम चारा',
   'palatable': 'स्वादिष्ट एवं खाने योग्य',
   'seed': 'बीज',
   'seeds': 'बीज',
-  'seed collection': 'बीज संग्रहण',
-  'seed harvest': 'बीज कटाई का समय',
   'flowering': 'फूल आना',
   'tufted': 'गुच्छेदार',
   'perennial': 'बहुवर्षीय',
@@ -733,27 +772,108 @@ const EN_TO_HI_LEXICON: Record<string, string> = {
   'soil': 'मिट्टी / मृदा',
   'forest': 'वन / जंगल',
   'meadow': 'चरागाह',
+  'grassland': 'घास का मैदान',
   'water': 'पानी',
   'district': 'जिला',
   'state': 'राज्य',
   'species': 'प्रजाति',
-  'scientific name': 'वैज्ञानिक नाम',
-  'local name': 'स्थानीय नाम',
   'family': 'कुल',
   'offline': 'ऑफ़लाइन',
   'online': 'ऑनलाइन'
 };
 
-// Bump cache key to v5 for Clean Whole-Sentence Google Translate Engine
-const WORD_CACHE_KEY = 'apk_word_translate_cache_v5';
+const EN_TO_HI_PHRASES = Object.entries(EN_TO_HI_LEXICON)
+  .filter(([k]) => k.includes(' ') || k.includes('-'))
+  .sort((a, b) => b[0].length - a[0].length);
 
+// Shared persistent localStorage sentence cache (used by both Layer 2 DOM translator & Layer 3 offline lookup)
+export const SHARED_SENTENCE_CACHE_KEY = 'pench_sentence_translate_cache_v10';
+const WORD_CACHE_KEY = 'apk_word_translate_cache_v7';
+
+type SentenceCacheStore = {
+  mr: Record<string, string>;
+  en: Record<string, string>;
+  hi: Record<string, string>;
+};
+
+// Purge older legacy cache buckets once on load (including v9 before plain-language simplification)
 try {
   if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem('apk_word_translate_cache_v2');
-    localStorage.removeItem('apk_word_translate_cache_v3');
-    localStorage.removeItem('apk_word_translate_cache_v4');
+    ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'].forEach((v) => {
+      localStorage.removeItem(`apk_dom_translate_cache_${v}`);
+    });
+    localStorage.removeItem('pench_sentence_translate_cache_v9');
+    ['v2', 'v3', 'v4', 'v5', 'v6'].forEach((v) => {
+      localStorage.removeItem(`apk_word_translate_cache_${v}`);
+    });
   }
 } catch {}
+
+let sentenceCache: SentenceCacheStore = (() => {
+  try {
+    if (typeof localStorage === 'undefined') return { mr: {}, en: {}, hi: {} };
+    const raw = localStorage.getItem(SHARED_SENTENCE_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        mr: parsed?.mr || {},
+        en: parsed?.en || {},
+        hi: parsed?.hi || {}
+      };
+    }
+  } catch {}
+  return { mr: {}, en: {}, hi: {} };
+})();
+
+function persistSentenceCache() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    (['mr', 'en', 'hi'] as const).forEach((k) => {
+      const entries = Object.entries(sentenceCache[k]);
+      if (entries.length > 3500) {
+        sentenceCache[k] = Object.fromEntries(entries.slice(-2800));
+      }
+    });
+    localStorage.setItem(SHARED_SENTENCE_CACHE_KEY, JSON.stringify(sentenceCache));
+  } catch {}
+}
+
+export function getCachedSentence(targetLang: TranslateLangCode, orig: string): string | undefined {
+  const clean = orig.trim();
+  if (!clean) return undefined;
+  const bucket = sentenceCache[targetLang];
+  if (!bucket) return undefined;
+  return bucket[clean] ?? bucket[clean.toLowerCase()];
+}
+
+export function deleteCachedSentence(targetLang: TranslateLangCode, orig: string) {
+  const clean = orig.trim();
+  const bucket = sentenceCache[targetLang];
+  if (!bucket) return;
+  delete bucket[clean];
+  delete bucket[clean.toLowerCase()];
+}
+
+export function setCachedSentence(targetLang: TranslateLangCode, orig: string, translated: string) {
+  const clean = orig.trim();
+  const tr = translated.trim();
+  if (!clean || !tr) return;
+  sentenceCache[targetLang][clean] = tr;
+  persistSentenceCache();
+}
+
+export function setCachedSentencesBulk(targetLang: TranslateLangCode, entries: Record<string, string>) {
+  let count = 0;
+  for (const [k, v] of Object.entries(entries)) {
+    const clean = k.trim();
+    const tr = v.trim();
+    if (clean && tr) {
+      sentenceCache[targetLang][clean] = tr;
+      count++;
+    }
+  }
+  if (count > 0) persistSentenceCache();
+}
 
 function getCachedOnlineTranslation(key: string): TranslationOutput | null {
   try {
@@ -772,55 +892,63 @@ function saveCachedOnlineTranslation(key: string, val: TranslationOutput) {
     const map = raw ? JSON.parse(raw) : {};
     map[key] = val;
     const entries = Object.entries(map);
-    const trimmed = entries.length > 800 ? Object.fromEntries(entries.slice(-650)) : map;
+    const trimmed = entries.length > 900 ? Object.fromEntries(entries.slice(-700)) : map;
     localStorage.setItem(WORD_CACHE_KEY, JSON.stringify(trimmed));
   } catch {}
 }
 
 export function clearWordTranslationCache() {
+  sentenceCache = { mr: {}, en: {}, hi: {} };
   try {
+    localStorage.removeItem(SHARED_SENTENCE_CACHE_KEY);
     localStorage.removeItem(WORD_CACHE_KEY);
-    localStorage.removeItem('apk_word_translate_cache_v4');
-    localStorage.removeItem('apk_word_translate_cache_v3');
-    localStorage.removeItem('apk_word_translate_cache_v2');
   } catch {}
 }
 
 export function detectLanguageScript(text: string): TranslateLangCode {
-  const hasDevanagari = /[\u0900-\u097F]/.test(text);
-  return hasDevanagari ? 'mr' : 'en';
+  return /[\u0900-\u097F]/.test(text) ? 'mr' : 'en';
 }
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function lookupEnglishToMarathiWord(word: string): string | undefined {
+function lookupWithPluralStem(lexicon: Record<string, string>, word: string): string | undefined {
   const key = word.toLowerCase();
-  if (EN_TO_MR_LEXICON[key]) return EN_TO_MR_LEXICON[key];
+  if (lexicon[key]) return lexicon[key];
   if (key.endsWith('ies') && key.length > 4) {
     const sing = `${key.slice(0, -3)}y`;
-    if (EN_TO_MR_LEXICON[sing]) return EN_TO_MR_LEXICON[sing];
+    if (lexicon[sing]) return lexicon[sing];
   }
   if (key.endsWith('es') && key.length > 4) {
     const sing = key.slice(0, -2);
-    if (EN_TO_MR_LEXICON[sing]) return EN_TO_MR_LEXICON[sing];
+    if (lexicon[sing]) return lexicon[sing];
   }
   if (key.endsWith('s') && key.length > 3) {
     const sing = key.slice(0, -1);
-    if (EN_TO_MR_LEXICON[sing]) return EN_TO_MR_LEXICON[sing];
+    if (lexicon[sing]) return lexicon[sing];
   }
   return undefined;
 }
 
 /**
- * Translates multi-word botanical phrases & single words cleanly offline.
+ * Layer 3 Offline Engine:
+ * 1. Checks persistent localStorage sentence cache first (zero latency).
+ * 2. Falls back to longest-first greedy phrase matcher + single-word stem lookup.
  */
 export function translateOfflineTextQuick(
   text: string,
   targetLang: TranslateLangCode
-): { translated: string; hits: number } {
+): { translated: string; hits: number; fromCache?: boolean } {
   const trimmed = text.trim();
+  if (!trimmed) return { translated: '', hits: 0 };
+
+  // Step 1: Persistent localStorage sentence cache first
+  const cachedSentence = getCachedSentence(targetLang, trimmed);
+  if (cachedSentence) {
+    return { translated: cachedSentence, hits: 1, fromCache: true };
+  }
+
   const lower = trimmed.toLowerCase();
 
   if (targetLang === 'mr') {
@@ -831,7 +959,7 @@ export function translateOfflineTextQuick(
     let working = trimmed;
     let hits = 0;
 
-    // 1. Greedy multi-word phrase replacement (only matches ASCII boundaries)
+    // Longest-first greedy phrase replacement
     for (const [phrase, marathi] of EN_TO_MR_PHRASES) {
       const re = new RegExp(`(?<![A-Za-z])${escapeRegExp(phrase)}(?![A-Za-z])`, 'gi');
       if (re.test(working)) {
@@ -842,9 +970,9 @@ export function translateOfflineTextQuick(
       }
     }
 
-    // 2. Single English token replacement on remaining Latin words (supports common plural stems)
+    // Single-word lookup with plural stem stripping (-ies -> -y, -es, -s)
     working = working.replace(/[A-Za-z][A-Za-z'-]*/g, (word) => {
-      const hit = lookupEnglishToMarathiWord(word);
+      const hit = lookupWithPluralStem(EN_TO_MR_LEXICON, word);
       if (hit) {
         hits++;
         return hit;
@@ -852,11 +980,13 @@ export function translateOfflineTextQuick(
       return word;
     });
 
-    // Replace common units cleanly
-    working = working
-      .replace(/\bmm\b/gi, 'मिमी')
-      .replace(/\bcm\b/gi, 'सेमी')
-      .replace(/\bkg\b/gi, 'किलो');
+    working = simplifyDevanagariBotanicalJargon(
+      working
+        .replace(/\bmm\b/gi, 'मिमी')
+        .replace(/\bcm\b/gi, 'सेमी')
+        .replace(/\bkg\b/gi, 'किलो'),
+      'mr'
+    );
 
     return { translated: working, hits };
   }
@@ -865,28 +995,63 @@ export function translateOfflineTextQuick(
     if (EN_TO_HI_LEXICON[lower]) {
       return { translated: EN_TO_HI_LEXICON[lower], hits: 1 };
     }
+
+    let working = trimmed;
     let hits = 0;
-    const working = trimmed.replace(/[A-Za-z][A-Za-z'-]*/g, (word) => {
-      const key = word.toLowerCase();
-      if (EN_TO_HI_LEXICON[key]) {
+
+    for (const [phrase, hindi] of EN_TO_HI_PHRASES) {
+      const re = new RegExp(`(?<![A-Za-z])${escapeRegExp(phrase)}(?![A-Za-z])`, 'gi');
+      if (re.test(working)) {
+        working = working.replace(re, () => {
+          hits++;
+          return hindi;
+        });
+      }
+    }
+
+    working = working.replace(/[A-Za-z][A-Za-z'-]*/g, (word) => {
+      const hit = lookupWithPluralStem(EN_TO_HI_LEXICON, word);
+      if (hit) {
         hits++;
-        return EN_TO_HI_LEXICON[key];
+        return hit;
       }
       return word;
     });
+
+    working = simplifyDevanagariBotanicalJargon(
+      working
+        .replace(/\bmm\b/gi, 'मिमी')
+        .replace(/\bcm\b/gi, 'सेमी')
+        .replace(/\bkg\b/gi, 'किलो'),
+      'hi'
+    );
+
     return { translated: working, hits };
   }
 
-  // Marathi -> English
+  // Marathi -> English: exact hit, then longest-first greedy phrase match, then single-word token lookup
   if (MR_TO_EN_LEXICON[trimmed]) {
     return { translated: MR_TO_EN_LEXICON[trimmed], hits: 1 };
   }
+
+  let working = trimmed;
   let hits = 0;
-  const working = trimmed
+
+  for (const [mrPhrase, enText] of MR_TO_EN_PHRASES) {
+    if (working.includes(mrPhrase)) {
+      const re = new RegExp(escapeRegExp(mrPhrase), 'g');
+      working = working.replace(re, () => {
+        hits++;
+        return enText;
+      });
+    }
+  }
+
+  working = working
     .split(/(\s+|[,.;:!?()/]+)/)
     .map((tok) => {
       const k = tok.trim();
-      if (MR_TO_EN_LEXICON[k]) {
+      if (k && MR_TO_EN_LEXICON[k]) {
         hits++;
         return MR_TO_EN_LEXICON[k];
       }
@@ -906,16 +1071,27 @@ function translateOfflineWithLexicon(
   const detected = sourceLang === 'auto' ? detectLanguageScript(trimmed) : sourceLang;
   const lower = trimmed.toLowerCase();
 
-  // Check if previously translated online & cached
-  const cached = getCachedOnlineTranslation(`${targetLang}::${lower}`);
-  if (cached) {
+  // 1. Check persistent localStorage caches first (zero-latency offline recall)
+  const cachedSentence = getCachedSentence(targetLang, trimmed);
+  if (cachedSentence) {
     return {
-      ...cached,
-      engine: `${cached.engine} (Offline Cache)`,
+      translatedText: cachedSentence,
+      detectedSourceLang: detected,
+      engine: 'Offline Sentence Cache (Zero-Latency)',
       isOnline: false
     };
   }
 
+  const cachedWord = getCachedOnlineTranslation(`${targetLang}::${lower}`);
+  if (cachedWord) {
+    return {
+      ...cachedWord,
+      engine: `${cachedWord.engine} (Offline Cache)`,
+      isOnline: false
+    };
+  }
+
+  // 2. Longest-first bidirectional phrase matcher + stem dictionary
   const { translated, hits } = translateOfflineTextQuick(trimmed, targetLang);
 
   if (targetLang === 'mr') {
@@ -927,7 +1103,7 @@ function translateOfflineWithLexicon(
       detectedSourceLang: detected,
       botanicalNote:
         hits > 0
-          ? `ऑफलाईन वनस्पतिशास्त्र शब्दकोशातून ${hits} शब्दांचा अचूक मराठी अर्थ दिला आहे.`
+          ? `ऑफलाईन वनस्पतिशास्त्र शब्दकोशातून ${hits} शब्द/वाक्प्रचारांचे मराठी भाषांतर दिले आहे.`
           : 'संपूर्ण वाक्य व नवीन शब्दांसाठी इंटरनेट जोडणी आवश्यक आहे.',
       engine: 'Offline Botanical Dictionary (Marathi)',
       isOnline: false
@@ -946,7 +1122,7 @@ function translateOfflineWithLexicon(
 
   return {
     translatedText:
-      hits > 0 ? translated : `${trimmed} (Connect to internet for full AI sentence translation)`,
+      hits > 0 ? translated : `${trimmed} (Connect to internet for full sentence translation)`,
     detectedSourceLang: detected,
     botanicalNote: hits > 0 ? `Translated ${hits} Marathi terms offline` : 'Offline dictionary lookup',
     engine: 'Offline Botanical Dictionary',
@@ -958,16 +1134,20 @@ function isCleanTranslationResult(orig: string, translated: string, targetLang: 
   const trClean = translated.trim();
   if (!trClean) return false;
   if (targetLang === 'en' && /[\u0900-\u097F]/.test(trClean)) return false;
-  if ((targetLang === 'mr' || targetLang === 'hi') && /^[A-Za-z0-9\s.,:;!?'"()/-]+$/.test(orig) && !/[\u0900-\u097F]/.test(trClean)) {
+  if (
+    (targetLang === 'mr' || targetLang === 'hi') &&
+    /^[A-Za-z0-9\s.,:;!?'"()/-]+$/.test(orig) &&
+    !/[\u0900-\u097F]/.test(trClean)
+  ) {
     return false;
   }
   return true;
 }
 
 /**
- * Translates any English word/text -> Marathi OR Marathi word/text -> English (or Hindi).
- * Primary online engine: /api/gemini/translate (Gemini 4 Hydrogen + segment-aware GTX fallback).
- * Offline fallback: Persistent cache + comprehensive botanical/forestry dictionary.
+ * Bidirectional Translator (EN <-> MR <-> HI)
+ * Online: Layer 1 Whole-Sentence Backend Proxy (/api/translate)
+ * Offline: Layer 3 Persistent Sentence Cache + Longest-First Phrase Matcher
  */
 export async function translateTextBidirectional(
   text: string,
@@ -986,9 +1166,9 @@ export async function translateTextBidirectional(
 
   const offlineOnly = typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
 
-  if (typeof navigator !== 'undefined' && navigator.onLine && !offlineOnly) {
+  if (!isStandaloneApkMode() && typeof navigator !== 'undefined' && navigator.onLine && !offlineOnly) {
     try {
-      const res = await fetch('/api/gemini/translate', {
+      const res = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: clean, sourceLang, targetLang }),
@@ -999,20 +1179,21 @@ export async function translateTextBidirectional(
         if (data?.translatedText) {
           const out: TranslationOutput = {
             translatedText: String(data.translatedText).trim(),
-            detectedSourceLang: data.detectedSourceLang || sourceLang,
+            detectedSourceLang: data.detectedSourceLang || detectLanguageScript(clean),
             botanicalNote: data.botanicalNote || '',
             pronunciation: data.pronunciation || '',
-            engine: data.engine || 'Dedicated Translator (EN ⇄ MR)',
+            engine: data.engine || 'Whole-Sentence Translator (EN ⇄ MR)',
             isOnline: true
           };
           if (isCleanTranslationResult(clean, out.translatedText, targetLang)) {
             saveCachedOnlineTranslation(`${targetLang}::${clean.toLowerCase()}`, out);
+            setCachedSentence(targetLang, clean, out.translatedText);
           }
           return out;
         }
       }
     } catch (err) {
-      console.warn('Online translate unavailable, using offline dictionary:', err);
+      console.warn('Online translate unavailable, falling back to offline Layer 3:', err);
     }
   }
 

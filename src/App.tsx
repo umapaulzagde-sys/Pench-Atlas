@@ -9,8 +9,7 @@ import {
   Home,
   Compass,
   Settings,
-  MessageSquare,
-  ArrowLeft
+  PlusCircle
 } from 'lucide-react';
 import {
   GrassSpecies,
@@ -34,36 +33,48 @@ import {
 import { Navbar } from './components/Navbar';
 import { HomeHubView } from './components/HomeHubView';
 import { SpeciesList, PlantTypeFilterType, TasteFilterType } from './components/SpeciesList';
+import { MedicinalSubCategory } from './utils/medicinalSubGroup';
 import { SpeciesDetail } from './components/SpeciesDetail';
 import { SpeciesCompareModal } from './components/SpeciesCompareModal';
 import { IdentifyView } from './components/IdentifyView';
 import { SettingsView } from './components/SettingsView';
 import { AddSpeciesView } from './components/AddSpeciesView';
-import { CommunityChatView } from './components/CommunityChatView';
+import { AppSplashScreen } from './components/AppSplashScreen';
+import { AboutDialogModal } from './components/AboutDialogModal';
 import { HealthMonitorModal } from './components/HealthMonitorModal';
 import { OfflineDownloadModal } from './components/OfflineDownloadModal';
-import { ReportSpeciesImageModal } from './components/ReportSpeciesImageModal';
-import { ImageSlotType } from './services/imageReportService';
 import { TranslatorModal } from './components/TranslatorModal';
 import { purgeSvgPhotosFromCache } from './services/wikimedia';
-import { subscribeToCommunitySpecies } from './services/communitySpecies';
+import {
+  subscribeToCommunitySpecies,
+  fetchServerCustomSpecies,
+  flushPendingCommunitySpecies
+} from './services/communitySpecies';
+import { aiVoicePlayer } from './services/aiVoicePlayer';
+import { offlineImageQueue } from './services/offlineImageQueue';
 import { subscribeToCommunityObservations, CommunityObservation } from './services/communityObservations';
-import { resolveSpeciesByName, mapObservationsToSpeciesPhotos } from './utils/speciesResolver';
+import { mapObservationsToSpeciesPhotos } from './utils/speciesResolver';
 import { triggerGoogleTranslate, rescanGoogleTranslate } from './utils/googleTranslateHelper';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
   isFirestoreOfflineMode
 } from './services/firebase';
-import { applyBotanicalCorrections, runTwiceDailyAutonomousInspection } from './services/aiInspector';
+import { applyBotanicalCorrections } from './services/aiInspector';
 import {
   subscribeToGlobalRectifications,
   flushPendingRectificationsToFirestore
 } from './services/rectificationSync';
 import { ForestAmbienceBackdrop } from './components/ForestAmbienceBackdrop';
 import { forestSoundscape } from './services/forestSoundscape';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { initializeAppWorkspace, triggerHaptic } from './services/mobileAppCapabilities';
+import { initializeNativeFolders } from './services/nativeStorage';
+import { isStandaloneApkMode } from './config/offlineMediaConfig';
+import { initFontScaleListener } from './utils/fontScale';
+import { initSunlightMode } from './utils/sunlightMode';
 
-type TabType = 'species' | 'identify' | 'add_species' | 'chat' | 'settings';
+type TabType = 'species' | 'identify' | 'add_species' | 'settings';
 
 export default function App() {
   // Navigation
@@ -71,11 +82,6 @@ export default function App() {
   const [inspectedSpecies, setInspectedSpecies] = useState<GrassSpecies | null>(null);
   const [comparingPair, setComparingPair] = useState<{ first: GrassSpecies; second?: GrassSpecies } | null>(null);
   const [lastViewedSpeciesId, setLastViewedSpeciesId] = useState<string | null>(null);
-  const [reportingSpecies, setReportingSpecies] = useState<{
-    species: GrassSpecies;
-    imageUrl: string;
-    imageType?: ImageSlotType;
-  } | null>(null);
   const savedScrollPos = React.useRef<number>(0);
 
   // Lifted SpeciesList filter & search state (preserved across Back navigation from any tree/weed/species detail)
@@ -86,6 +92,7 @@ export default function App() {
   const [plantTypeFilter, setPlantTypeFilter] = useState<PlantTypeFilterType>('grass');
   const [treeSubFilter, setTreeSubFilter] = useState<TreeCategory | 'all'>('all');
   const [weedSubFilter, setWeedSubFilter] = useState<WeedCategory | 'all'>('all');
+  const [medicinalSubFilter, setMedicinalSubFilter] = useState<MedicinalSubCategory | 'all'>('all');
   const [tasteFilter, setTasteFilter] = useState<TasteFilterType>('all');
   const [showTastePills, setShowTastePills] = useState<boolean>(false);
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
@@ -110,7 +117,7 @@ export default function App() {
     sttApiKey: '',
     enableAutonomousMonitor: true,
     autoSyncOnline: true,
-    defaultObserverName: 'गोविंद मेंढे, वनरक्षक, पेंच व्याघ्र प्रकल्प (Govind Mendhe, Forest Guard, Pench Tiger Reserve)',
+    defaultObserverName: 'गोविंद मेंढे (Govind Mendhe)',
     rangePresets: [],
     roundPresets: [],
     beatPresets: []
@@ -118,6 +125,8 @@ export default function App() {
 
   // Autonomous Health Monitor & Offline Package State
   const [monitorState, setMonitorState] = useState<MonitorHealthState>(healthMonitor.getHealthState());
+  const [showSplash, setShowSplash] = useState(true);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [showMonitorModal, setShowMonitorModal] = useState(false);
   const [showOfflineDownloadModal, setShowOfflineDownloadModal] = useState(false);
   const [isFirstTimeOfflinePrompt, setIsFirstTimeOfflinePrompt] = useState(false);
@@ -130,6 +139,26 @@ export default function App() {
   const [identifyInitialSubTab, setIdentifyInitialSubTab] = useState<'toughKey' | 'regional' | 'parts' | 'glossary'>('toughKey');
   const [forestSoundEnabled, setForestSoundEnabled] = useState<boolean>(false);
   const [forestVolume, setForestVolume] = useState<number>(() => forestSoundscape.getVolume());
+
+  // Unlock shared AudioContext on first pointer tap so SpeciesDetail AI Voice Guide auto-plays instantaneously
+  useEffect(() => {
+    const unlock = () => {
+      aiVoicePlayer.unlockAudio();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true);
+    };
+  }, []);
+
+  // Polite background Pre-fetch Offline Image Queue: caches tiny thumbnails for all species for offline/low-bandwidth use
+  useEffect(() => {
+    if (allSpecies.length === 0 || isStandaloneApkMode()) return;
+    const timer = window.setTimeout(() => {
+      void offlineImageQueue.startBackgroundThumbnailQueue(allSpecies, cachedPhotos);
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, [allSpecies.length, cachedPhotos.length]);
 
   const handleToggleForestSound = () => {
     if (forestSoundEnabled) {
@@ -146,40 +175,145 @@ export default function App() {
     setForestVolume(applied);
   };
 
+  const pendingDeepLinkSpeciesIdRef = React.useRef<string | null>(null);
+
   useEffect(() => {
+    const cleanupFontScale = initFontScaleListener();
+    initSunlightMode();
     return () => {
+      cleanupFontScale();
       forestSoundscape.stop();
     };
   }, []);
 
-  // Initialize and load local data from IndexedDB
+  // Handle Android Home-Screen App Shortcut & QR Plant-Tag Deep Links (/?species=<id>, /?category=..., /?tab=...)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const shortcutSpeciesId = params.get('species');
+      const shortcutCategory = params.get('category');
+      const shortcutTab = params.get('tab');
+
+      if (shortcutSpeciesId) {
+        const matched = allSpeciesRef.current.find((s) => s.id === shortcutSpeciesId);
+        if (matched) {
+          setActiveTab('species');
+          setLastViewedSpeciesId(matched.id);
+          setInspectedSpecies(matched);
+        } else {
+          pendingDeepLinkSpeciesIdRef.current = shortcutSpeciesId;
+        }
+      } else if (
+        shortcutCategory === 'grass' ||
+        shortcutCategory === 'tree' ||
+        shortcutCategory === 'weed' ||
+        shortcutCategory === 'climber_parasite' ||
+        shortcutCategory === 'fungi_algae_lichen' ||
+        shortcutCategory === 'herb_medicinal'
+      ) {
+        setActiveTab('species');
+        setPlantTypeFilter(shortcutCategory as PlantTypeFilterType);
+        setSpeciesViewMode('category');
+      } else if (shortcutTab === 'identify' || shortcutTab === 'settings' || shortcutTab === 'add_species') {
+        setActiveTab(shortcutTab);
+      }
+
+      if (shortcutSpeciesId || shortcutCategory || shortcutTab) {
+        const cleanUrl = window.location.pathname + window.location.hash;
+        window.history.replaceState({ penchAtlasRoot: true }, '', cleanUrl);
+      }
+    } catch {}
+  }, []);
+
+  // Resolve deferred ?species=<id> deep link if the species arrives from IndexedDB / community store
+  useEffect(() => {
+    const pendingId = pendingDeepLinkSpeciesIdRef.current;
+    if (!pendingId) return;
+    const matched = allSpecies.find((s) => s.id === pendingId);
+    if (matched) {
+      pendingDeepLinkSpeciesIdRef.current = null;
+      setActiveTab('species');
+      setLastViewedSpeciesId(matched.id);
+      setInspectedSpecies(matched);
+    }
+  }, [allSpecies]);
+
+  // Android Hardware Back Button Support (navigates back inside app instead of abruptly exiting)
+  const navStateRef = React.useRef({
+    inspectedSpecies: null as GrassSpecies | null,
+    speciesViewMode: 'home' as 'home' | 'category',
+    activeTab: 'species' as TabType
+  });
+  const isHandlingPopStateRef = React.useRef(false);
+
+  useEffect(() => {
+    navStateRef.current = { inspectedSpecies, speciesViewMode, activeTab };
+    if (isHandlingPopStateRef.current) {
+      isHandlingPopStateRef.current = false;
+      return;
+    }
+    const isSubView = Boolean(inspectedSpecies) || speciesViewMode === 'category' || activeTab !== 'species';
+    if (isSubView) {
+      try {
+        window.history.pushState({ penchAtlasNav: true }, '');
+      } catch {}
+    }
+  }, [inspectedSpecies, speciesViewMode, activeTab]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const current = navStateRef.current;
+      if (current.inspectedSpecies) {
+        isHandlingPopStateRef.current = true;
+        setInspectedSpecies(null);
+        triggerHaptic(8);
+        return;
+      }
+      if (current.activeTab === 'species' && current.speciesViewMode === 'category') {
+        isHandlingPopStateRef.current = true;
+        setOpenCalendarOnCategory(false);
+        setSpeciesViewMode('home');
+        triggerHaptic(8);
+        return;
+      }
+      if (current.activeTab !== 'species') {
+        isHandlingPopStateRef.current = true;
+        setActiveTab('species');
+        setSpeciesViewMode('home');
+        triggerHaptic(8);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Silently initialize native Android folders, workspace storage, IndexedDB catalog & offline photo index on launch
   useEffect(() => {
     async function initAppData() {
       try {
-        // Hydrate Browser Cache + IndexedDB offline image index & check first-time setup prompt
-        const cacheStats = await offlineCacheService.hydrateOfflineCache();
-        if (cacheStats.lastUpdatedAt && cacheStats.lastUpdatedAt > 0) {
-          setDataUpdatedAt(cacheStats.lastUpdatedAt);
-        }
+        const standaloneApk = isStandaloneApkMode();
 
-        const loadedSettings = await dbService.getSettings();
+        // Step 1: Silently initialize native Android GrassFieldNotebook/ folders & persistent workspace storage
+        await Promise.all([
+          initializeNativeFolders().catch(() => {}),
+          initializeAppWorkspace(coreGrassSpecies.length).catch(() => {})
+        ]);
+
+        // Step 2: Load Settings & Species Catalog from IndexedDB (skip /api server fetch in standalone APK)
+        const [loadedSettings, dynamicSpecies, serverCustomSpecies] = await Promise.all([
+          dbService.getSettings(),
+          dbService.getAllDynamicSpecies(),
+          standaloneApk ? Promise.resolve([] as GrassSpecies[]) : fetchServerCustomSpecies()
+        ]);
         setSettings(loadedSettings);
-        if (loadedSettings.language) {
-          triggerGoogleTranslate(loadedSettings.language);
-        }
 
-        // Purge any accidental placeholder SVG drawings from cache so authentic photos load
-        await purgeSvgPhotosFromCache();
-
-        const photos = await dbService.getAllPhotos();
-        setCachedPhotos(photos);
-
-        const dynamicSpecies = await dbService.getAllDynamicSpecies();
         const uniqueSpeciesMap = new Map<string, GrassSpecies>();
         coreGrassSpecies.forEach((s) => uniqueSpeciesMap.set(s.id, s));
 
-        if (dynamicSpecies.length > 0) {
-          dynamicSpecies.forEach((ds) => {
+        const combinedCustom = [...serverCustomSpecies, ...dynamicSpecies];
+        if (combinedCustom.length > 0) {
+          combinedCustom.forEach((ds) => {
             const existing = uniqueSpeciesMap.get(ds.id);
             if (existing) {
               const merged = { ...existing, ...ds };
@@ -195,7 +329,16 @@ export default function App() {
         }
         setAllSpecies(Array.from(uniqueSpeciesMap.values()));
 
-        // Sync offline stats silently (all download & offline actions are initiated strictly from Settings)
+        // Step 3: Hydrate offline image index & purge invalid placeholders silently in background
+        const [cacheStats, photos] = await Promise.all([
+          offlineCacheService.hydrateOfflineCache(),
+          purgeSvgPhotosFromCache().then(() => dbService.getAllPhotos())
+        ]);
+        if (cacheStats.lastUpdatedAt && cacheStats.lastUpdatedAt > 0) {
+          setDataUpdatedAt(cacheStats.lastUpdatedAt);
+        }
+        setCachedPhotos(photos);
+
         if (cacheStats.isReady && cacheStats.count > 0) {
           healthMonitor.markOfflinePackageReady(
             cacheStats.count,
@@ -204,10 +347,10 @@ export default function App() {
           );
         }
 
+        // Step 4: Start background autonomous health monitor (and web-only delta sync)
         healthMonitor.startAutonomousLoop();
 
-        // Incremental startup check: fetch version manifest, diff species hashes, download only changed species into browser cache
-        if (navigator.onLine && localStorage.getItem('offline_only_mode') !== 'true') {
+        if (!standaloneApk && navigator.onLine && localStorage.getItem('offline_only_mode') !== 'true') {
           setIsSyncingIncremental(true);
           offlineCacheService
             .syncIncrementalUpdates((note) => setIncrementalSyncNote(note))
@@ -275,6 +418,10 @@ export default function App() {
           });
           return Array.from(map.values());
         });
+        // Persist incoming community species to local IndexedDB so all users keep viewing them offline
+        cloudSpecies.forEach((cs) => {
+          dbService.saveDynamicSpecies(cs).catch(() => {});
+        });
       }
     });
 
@@ -282,9 +429,24 @@ export default function App() {
       setCommunityObservations(obs);
     });
 
+    // Flush any species added offline up to Cloud Firestore when online or upon reconnecting
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      flushPendingCommunitySpecies().catch(() => {});
+    }
+    const handleOnlineFlush = () => {
+      flushPendingCommunitySpecies().catch(() => {});
+      if (auth.currentUser && !isFirestoreOfflineMode()) {
+        flushPendingRectificationsToFirestore().catch(() => {});
+      }
+    };
+    window.addEventListener('online', handleOnlineFlush);
+
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       if (user && !isFirestoreOfflineMode()) {
         flushPendingRectificationsToFirestore().catch(() => {});
+      }
+      if (!isFirestoreOfflineMode()) {
+        flushPendingCommunitySpecies().catch(() => {});
       }
     });
 
@@ -293,6 +455,7 @@ export default function App() {
     });
 
     return () => {
+      window.removeEventListener('online', handleOnlineFlush);
       unsubSpecies();
       unsubObservations();
       unsubRectifications();
@@ -323,23 +486,8 @@ export default function App() {
     setCachedPhotos(photos);
   };
 
-  // Twice-Daily Autonomous AI Botanical Audit Scheduler (every 12h when online) + live image rectification listener
+  // Live species/photo refresh listener
   useEffect(() => {
-    const runAutonomousCycleIfDue = async () => {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      if (localStorage.getItem('offline_only_mode') === 'true') return;
-      const latestPhotos = await dbService.getAllPhotos().catch(() => cachedPhotos);
-      const res = await runTwiceDailyAutonomousInspection(allSpeciesRef.current, latestPhotos, false).catch(() => null);
-      if (res?.ran && res.updatedSpecies) {
-        setAllSpecies(res.updatedSpecies);
-        reloadPhotos().catch(() => {});
-      }
-    };
-
-    const bootTimer = setTimeout(runAutonomousCycleIfDue, 8000);
-    const intervalId = setInterval(runAutonomousCycleIfDue, 30 * 60 * 1000);
-    window.addEventListener('online', runAutonomousCycleIfDue);
-
     const handleSpeciesRectified = async () => {
       const dynamicSpecies = await dbService.getAllDynamicSpecies().catch(() => []);
       if (dynamicSpecies.length > 0) {
@@ -357,9 +505,6 @@ export default function App() {
 
     window.addEventListener('botanical-species-rectified', handleSpeciesRectified);
     return () => {
-      clearTimeout(bootTimer);
-      clearInterval(intervalId);
-      window.removeEventListener('online', runAutonomousCycleIfDue);
       window.removeEventListener('botanical-species-rectified', handleSpeciesRectified);
     };
   }, []);
@@ -395,55 +540,49 @@ export default function App() {
     dbService.saveSettings(updated);
     localStorage.setItem('lang', lang);
     document.documentElement.lang = lang;
-    triggerGoogleTranslate(lang);
   };
 
+  // Run full-page Layer 2 DOM translation strictly AFTER React commits language changes
+  useEffect(() => {
+    document.documentElement.lang = settings.language;
+    triggerGoogleTranslate(settings.language);
+  }, [settings.language]);
+
+  // Rescan newly mounted views/modals cleanly
   useEffect(() => {
     rescanGoogleTranslate(settings.language);
   }, [
     activeTab,
+    speciesViewMode,
     inspectedSpecies?.id,
     comparingPair?.first.id,
     comparingPair?.second?.id,
     showMonitorModal,
-    showOfflineDownloadModal,
-    Boolean(reportingSpecies),
-    settings.language
+    showOfflineDownloadModal
   ]);
 
   return (
     <div className="relative isolate min-h-screen forest-mist-canvas flex flex-col font-sans text-[#14261C] selection:bg-emerald-200">
+      {/* Startup Splash Screen (App Icon centered + Go.Men at bottom ONLY) */}
+      {showSplash && <AppSplashScreen onFinished={() => setShowSplash(false)} />}
+
+      {/* Offline Connectivity Banner for Deep Forest Field Use */}
+      <OfflineIndicator currentLang={settings.language} />
+
       {/* Calm Sunlit Morning Botanical Mist Backdrop */}
       <ForestAmbienceBackdrop />
 
-      {/* Top Header Navbar */}
+      {/* Minimal Top Title Bar: App Name + About Button + Language Switcher ONLY */}
       <Navbar
         currentLang={settings.language}
         onLanguageChange={handleLanguageChange}
-        monitorState={monitorState}
-        onOpenMonitor={() => setShowMonitorModal(true)}
-        onOpenOfflineDownload={() => setShowOfflineDownloadModal(true)}
+        onOpenAbout={() => setShowAboutModal(true)}
         onGoHome={() => {
           setInspectedSpecies(null);
           setActiveTab('species');
           setSpeciesViewMode('home');
           window.scrollTo({ top: 0, behavior: 'instant' });
         }}
-        onOpenCommunityChat={() => {
-          setInspectedSpecies(null);
-          setActiveTab('chat');
-        }}
-        onOpenTranslator={() => setShowTranslatorModal(true)}
-        isDownloading={isDownloadingOffline}
-        downloadProgress={offlineProgress}
-        isOfflineReady={monitorState.scientificAudit?.offlinePackageDownloaded}
-        dataUpdatedAt={dataUpdatedAt}
-        isSyncingIncremental={isSyncingIncremental}
-        incrementalSyncNote={incrementalSyncNote}
-        forestSoundEnabled={forestSoundEnabled}
-        forestVolume={forestVolume}
-        onToggleForestSound={handleToggleForestSound}
-        onChangeForestVolume={handleChangeForestVolume}
       />
 
       {/* Main Content Viewport (Compact Mobile-First Padding) */}
@@ -459,6 +598,11 @@ export default function App() {
               communityPhotos={mergedSpeciesPhotos.filter((p) => p.speciesId === liveSpecies.id && p.isManualUpload)}
               onBack={() => setInspectedSpecies(null)}
               onCompareWith={(sp, lookAlike) => setComparingPair({ first: sp, second: lookAlike })}
+              onSelectSpecies={(nextSp) => {
+                setLastViewedSpeciesId(nextSp.id);
+                setInspectedSpecies(nextSp);
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
               onPhotosUpdated={reloadPhotos}
             />
           );
@@ -477,6 +621,7 @@ export default function App() {
                     setForageFilter('all');
                     setTreeSubFilter('all');
                     setWeedSubFilter('all');
+                    setMedicinalSubFilter(options?.medicinalSub ?? 'all');
                     setTasteFilter('all');
                     setShowTastePills(false);
                     setOnlyFavorites(Boolean(options?.onlyFavs));
@@ -533,6 +678,8 @@ export default function App() {
                   onTreeSubFilterChange={setTreeSubFilter}
                   weedSubFilter={weedSubFilter}
                   onWeedSubFilterChange={setWeedSubFilter}
+                  medicinalSubFilter={medicinalSubFilter}
+                  onMedicinalSubFilterChange={setMedicinalSubFilter}
                   tasteFilter={tasteFilter}
                   onTasteFilterChange={setTasteFilter}
                   showTastePills={showTastePills}
@@ -548,7 +695,6 @@ export default function App() {
                     window.scrollTo({ top: 0, behavior: 'instant' });
                   }}
                   onCompareSpecies={(sp) => setComparingPair({ first: sp })}
-                  onReportSpeciesImage={(sp, imgUrl) => setReportingSpecies({ species: sp, imageUrl: imgUrl, imageType: 'hero' })}
                 />
               )
             )}
@@ -570,61 +716,51 @@ export default function App() {
               />
             )}
 
-            {/* 3. Add New Species View (Opened from Home Hub or Species List + Back to Home) */}
+            {/* 3. Add New Species Tab (Bottom Navigation Tab — Zero Login Required) */}
             {activeTab === 'add_species' && (
-              <div className="space-y-3">
-                <div className="max-w-4xl mx-auto">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('species');
-                      setSpeciesViewMode('home');
-                      window.scrollTo({ top: 0, behavior: 'instant' });
-                    }}
-                    className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl glass-card glass-card-hover text-[#14452F] text-xs sm:text-sm font-bold cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4 shrink-0" />
-                    <span>{settings.language === 'mr' ? 'मुख्यपान' : settings.language === 'hi' ? 'मुख्य पृष्ठ' : 'Back to Home'}</span>
-                  </button>
-                </div>
-                <AddSpeciesView
-                  species={allSpecies}
-                  cachedPhotos={mergedSpeciesPhotos}
-                  currentLang={settings.language}
-                  onSelectSpecies={(sp) => {
-                    savedScrollPos.current = window.scrollY;
-                    setLastViewedSpeciesId(sp.id);
-                    setInspectedSpecies(sp);
-                    window.scrollTo({ top: 0, behavior: 'instant' });
-                  }}
-                  onNewSpeciesAdded={(newSp) => {
-                    setAllSpecies((prev) => [newSp, ...prev.filter((s) => s.id !== newSp.id)]);
-                    reloadPhotos();
-                  }}
-                />
-              </div>
-            )}
-
-
-
-            {/* 5. Community Social Chat & Questions (Real-time Firestore chat with compulsory login) */}
-            {activeTab === 'chat' && (
-              <CommunityChatView
+              <AddSpeciesView
+                species={allSpecies}
+                cachedPhotos={mergedSpeciesPhotos}
                 currentLang={settings.language}
-                allSpecies={allSpecies}
-                onSelectSpeciesByName={(name) => {
-                  const match = resolveSpeciesByName(name, allSpecies);
-                  if (match) {
-                    savedScrollPos.current = window.scrollY;
-                    setLastViewedSpeciesId(match.id);
-                    setInspectedSpecies(match);
-                    window.scrollTo({ top: 0, behavior: 'instant' });
-                  }
+                observerName={settings.defaultObserverName}
+                onSelectSpecies={(sp) => {
+                  savedScrollPos.current = window.scrollY;
+                  setLastViewedSpeciesId(sp.id);
+                  setInspectedSpecies(sp);
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                }}
+                onOpenInCategoryList={(sp) => {
+                  const targetCat: PlantTypeFilterType =
+                    sp.plantType === 'tree' ||
+                    sp.plantType === 'medicinal' ||
+                    sp.plantType === 'weed' ||
+                    sp.plantType === 'climber_parasite' ||
+                    sp.plantType === 'fungi_algae_lichen' ||
+                    sp.plantType === 'legume'
+                      ? sp.plantType
+                      : 'grass';
+                  setPlantTypeFilter(targetCat);
+                  setForageFilter('all');
+                  setTreeSubFilter('all');
+                  setWeedSubFilter('all');
+                  setTasteFilter('all');
+                  setOnlyFavorites(false);
+                  setSelectedMonthId(null);
+                  setSpeciesSearchTerm('');
+                  setLastViewedSpeciesId(sp.id);
+                  setInspectedSpecies(null);
+                  setActiveTab('species');
+                  setSpeciesViewMode('category');
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                }}
+                onNewSpeciesAdded={(newSp) => {
+                  setAllSpecies((prev) => [newSp, ...prev.filter((s) => s.id !== newSp.id)]);
+                  reloadPhotos();
                 }}
               />
             )}
 
-            {/* 6. Settings & Offline Data Management Tab */}
+            {/* 4. Settings & Offline Data Management Tab */}
             {activeTab === 'settings' && (
               <SettingsView
                 settings={settings}
@@ -633,11 +769,27 @@ export default function App() {
                 currentLang={settings.language}
                 monitorState={monitorState}
                 globalCorrections={globalCorrections}
-                onOpenDownloadModal={() => setShowOfflineDownloadModal(true)}
-                onUpdateSettings={(newSettings: AppSettings) => setSettings(newSettings)}
+                onOfflineDownloadProgress={(pct) => {
+                  setOfflineProgress(pct);
+                  setIsDownloadingOffline(pct > 0 && pct < 100);
+                }}
+                onOfflineDownloadComplete={() => {
+                  reloadPhotos();
+                  setIsDownloadingOffline(false);
+                  setOfflineProgress(100);
+                  setDataUpdatedAt(offlineCacheService.getLastUpdatedAtSync() || Date.now());
+                }}
+                onUpdateSettings={(newSettings: AppSettings) => {
+                  if (newSettings.language !== settings.language) {
+                    handleLanguageChange(newSettings.language);
+                  } else {
+                    setSettings(newSettings);
+                  }
+                }}
                 onSpeciesUpdated={(updatedList) => setAllSpecies(updatedList)}
                 onPhotosUpdated={reloadPhotos}
                 onOpenTranslator={() => setShowTranslatorModal(true)}
+                onOpenAbout={() => setShowAboutModal(true)}
                 onOpenGlossary={() => {
                   setIdentifyInitialSubTab('glossary');
                   setInspectedSpecies(null);
@@ -648,6 +800,10 @@ export default function App() {
                 dataUpdatedAt={dataUpdatedAt}
                 isSyncingIncremental={isSyncingIncremental}
                 onCheckIncrementalUpdates={handleManualIncrementalSync}
+                forestSoundEnabled={forestSoundEnabled}
+                forestVolume={forestVolume}
+                onToggleForestSound={handleToggleForestSound}
+                onChangeForestVolume={handleChangeForestVolume}
               />
             )}
           </>
@@ -666,6 +822,17 @@ export default function App() {
         />
       )}
 
+      {/* About Dialog Modal (includes hidden password-gated Admin Studio) */}
+      {showAboutModal && (
+        <AboutDialogModal
+          allSpecies={allSpecies}
+          currentLang={settings.language}
+          onClose={() => setShowAboutModal(false)}
+          onOpenMonitor={() => setShowMonitorModal(true)}
+          onPhotosUpdated={reloadPhotos}
+        />
+      )}
+
       {/* Autonomous AI Health Monitor Modal */}
       {showMonitorModal && (
         <HealthMonitorModal
@@ -674,7 +841,9 @@ export default function App() {
           onClose={() => setShowMonitorModal(false)}
           onOpenOfflineDownload={() => {
             setShowMonitorModal(false);
-            setShowOfflineDownloadModal(true);
+            setInspectedSpecies(null);
+            setActiveTab('settings');
+            window.scrollTo({ top: 0, behavior: 'instant' });
           }}
         />
       )}
@@ -709,20 +878,6 @@ export default function App() {
         />
       )}
 
-      {/* Report Wrong Image & AI Inspector Instant Rectification Modal */}
-      {reportingSpecies && (
-        <ReportSpeciesImageModal
-          species={reportingSpecies.species}
-          currentImageUrl={reportingSpecies.imageUrl}
-          imageType={reportingSpecies.imageType}
-          currentLang={settings.language}
-          onClose={() => setReportingSpecies(null)}
-          onImageRectified={() => {
-            reloadPhotos();
-          }}
-        />
-      )}
-
       {/* Bidirectional Google Translate Modal (English <-> Marathi APK Ready) */}
       {showTranslatorModal && (
         <TranslatorModal
@@ -732,98 +887,113 @@ export default function App() {
         />
       )}
 
-      {/* Sleek Mobile-First 4-Tab Bottom Navigation Bar (Vibrant Emerald-Mint Active Indicator) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 pb-[calc(0.35rem+env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)]">
-        {/* Tab 1: Home Hub */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('species');
-            setSpeciesViewMode('home');
-            setInspectedSpecies(null);
-            window.scrollTo({ top: 0, behavior: 'instant' });
-          }}
-          className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-            (activeTab === 'species' || activeTab === 'add_species') && !inspectedSpecies
-              ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-              : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-          }`}
+      {/* Main Page 4-Tab Bottom Navigation Bar with Minimal Subtle Branding */}
+      {!inspectedSpecies && (
+        <nav
+          aria-label="Main navigation"
+          className="fixed bottom-0 left-0 right-0 z-40 print:hidden bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 pb-[calc(0.2rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.35)]"
         >
-          {(activeTab === 'species' || activeTab === 'add_species') && !inspectedSpecies && (
-            <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-          )}
-          <Home className={`w-[18px] h-[18px] ${(activeTab === 'species' || activeTab === 'add_species') && !inspectedSpecies ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-          <span className="text-[10px] mt-0.5 whitespace-nowrap">
-            {settings.language === 'mr' ? 'मुख्यपान' : settings.language === 'hi' ? 'मुख्य' : 'Home'}
-          </span>
-        </button>
+          <div className="grid grid-cols-4 gap-1">
+            {/* Tab 1: Home Hub */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('species');
+                setSpeciesViewMode('home');
+                setInspectedSpecies(null);
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                activeTab === 'species'
+                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
+                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
+              }`}
+            >
+              {activeTab === 'species' && (
+                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+              )}
+              <Home className={`w-[18px] h-[18px] ${activeTab === 'species' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
+              <span className="text-xs mt-0.5 whitespace-nowrap">
+                {settings.language === 'mr' ? 'मुख्यपान' : settings.language === 'hi' ? 'मुख्य' : 'Home'}
+              </span>
+            </button>
 
-        {/* Tab 2: Identify */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('identify');
-            setInspectedSpecies(null);
-          }}
-          className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-            activeTab === 'identify'
-              ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-              : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-          }`}
-        >
-          {activeTab === 'identify' && (
-            <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-          )}
-          <Compass className={`w-[18px] h-[18px] ${activeTab === 'identify' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-          <span className="text-[10px] mt-0.5 whitespace-nowrap">
-            {settings.language === 'mr' ? 'ओळखा' : settings.language === 'hi' ? 'पहचानें' : 'Identify'}
-          </span>
-        </button>
+            {/* Tab 2: Identify */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('identify');
+                setInspectedSpecies(null);
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                activeTab === 'identify'
+                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
+                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
+              }`}
+            >
+              {activeTab === 'identify' && (
+                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+              )}
+              <Compass className={`w-[18px] h-[18px] ${activeTab === 'identify' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
+              <span className="text-xs mt-0.5 whitespace-nowrap">
+                {settings.language === 'mr' ? 'ओळखा' : settings.language === 'hi' ? 'पहचानें' : 'Identify'}
+              </span>
+            </button>
 
-        {/* Tab 3: Community Chat */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('chat');
-            setInspectedSpecies(null);
-          }}
-          className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-            activeTab === 'chat'
-              ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-              : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-          }`}
-        >
-          {activeTab === 'chat' && (
-            <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-          )}
-          <MessageSquare className={`w-[18px] h-[18px] ${activeTab === 'chat' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-          <span className="text-[10px] mt-0.5 whitespace-nowrap">
-            {settings.language === 'mr' ? 'चर्चा' : settings.language === 'hi' ? 'चर्चा' : 'Chat'}
-          </span>
-        </button>
+            {/* Tab 3: Add Species (Zero Login Required) */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('add_species');
+                setInspectedSpecies(null);
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                activeTab === 'add_species'
+                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
+                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
+              }`}
+            >
+              {activeTab === 'add_species' && (
+                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+              )}
+              <PlusCircle className={`w-[18px] h-[18px] ${activeTab === 'add_species' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
+              <span className="text-xs mt-0.5 whitespace-nowrap">
+                {settings.language === 'mr' ? 'प्रजाती जोडा' : settings.language === 'hi' ? 'प्रजाति जोड़ें' : 'Add Species'}
+              </span>
+            </button>
 
-        {/* Tab 4: Settings */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('settings');
-            setInspectedSpecies(null);
-          }}
-          className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-            activeTab === 'settings'
-              ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-              : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-          }`}
-        >
-          {activeTab === 'settings' && (
-            <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-          )}
-          <Settings className={`w-[18px] h-[18px] ${activeTab === 'settings' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-          <span className="text-[10px] mt-0.5 whitespace-nowrap">
-            {settings.language === 'mr' ? 'सेटिंग' : settings.language === 'hi' ? 'सेटिंग' : 'Settings'}
-          </span>
-        </button>
-      </nav>
+            {/* Tab 4: Settings */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('settings');
+                setInspectedSpecies(null);
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                activeTab === 'settings'
+                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
+                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
+              }`}
+            >
+              {activeTab === 'settings' && (
+                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+              )}
+              <Settings className={`w-[18px] h-[18px] ${activeTab === 'settings' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
+              <span className="text-xs mt-0.5 whitespace-nowrap">
+                {settings.language === 'mr' ? 'सेटिंग' : settings.language === 'hi' ? 'सेटिंग' : 'Settings'}
+              </span>
+            </button>
+          </div>
+          <div className="text-center pt-1 pb-0.5 px-1 leading-tight select-none" data-no-dom-translate="true">
+            <span className="text-[10px] sm:text-[11px] font-medium tracking-wide text-emerald-100/70">
+              Compiled and designed by <strong className="font-semibold text-emerald-300/90">Govind Mendhe</strong>, Forest Guard, Pench Tiger Reserve
+            </span>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

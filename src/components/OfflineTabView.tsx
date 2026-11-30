@@ -146,17 +146,17 @@ export const OfflineTabView: React.FC<OfflineTabViewProps> = ({
         </div>
       </div>
 
-      {/* Forest Field Officer Information */}
+      {/* Independent Educational Study Attribution */}
       <div className="bg-white rounded-2xl p-4 border border-[#E0E8DD] text-center text-xs text-[#616161]">
         <p className="font-bold text-[#212121]">
           {currentLang === 'mr'
-            ? 'गवत क्षेत्रीय नोंदवही • ऑफलाईन वनरक्षक प्रणाली'
-            : 'Grass Field Notebook • Offline Forest Field System'}
+            ? 'पेंच वनस्पती अभ्यास ॲटलस • स्वतंत्र शैक्षणिक ऑफलाईन मार्गदर्शक'
+            : 'Pench Flora Field Atlas • Independent Educational Offline Study Guide'}
         </p>
         <p className="text-emerald-800 font-medium mt-0.5">
           {currentLang === 'mr'
-            ? 'संकलन: गोविंद मेंढे, वनरक्षक, पेंच व्याघ्र प्रकल्प (Pench Tiger Reserve) • संपर्क: govind.mendhe@gmail.com'
-            : 'Compiled by: Govind Mendhe, Forest Guard, Pench Tiger Reserve • Contact: govind.mendhe@gmail.com'}
+            ? 'संकलन: गोविंद मेंढे (स्वतंत्र शैक्षणिक उपक्रम — शासकीय अधिकृत ॲप नाही) • govind.mendhe@gmail.com'
+            : 'Compiled by: Govind Mendhe (Independent Educational Study App — Not a government app) • govind.mendhe@gmail.com'}
         </p>
       </div>
     </div>

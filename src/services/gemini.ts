@@ -1,11 +1,10 @@
 /**
- * Gemini AI Chatbot Service for Maharashtra Forest Officers
- * REST Endpoint: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=<API_KEY>
- * Request Body: { "contents": [{ "parts": [{ "text": "<system instruction + user message>" }] }] }
- * System Instruction: "You are a grass identification assistant for a Maharashtra Forest Officer. Answer in the user's language (English or मराठी). Keep answers short and field-usable."
+ * Offline Botanical Field Advisor Service
+ *
+ * Strictly uses ZERO Gemini API keys and makes ZERO external calls to
+ * generativelanguage.googleapis.com so the standalone Android APK and web bundle
+ * never leak API keys or consume AI Studio quota.
  */
-
-const SYSTEM_INSTRUCTION = `You are a grass identification assistant for a Maharashtra Forest Officer. Answer in the user's language (English or मराठी). Keep answers short and field-usable. Focus on Poaceae family characteristics, diagnostic differences between similar species (like Dichanthium vs Bothriochloa vs Heteropogon), palatability, ecological role, and seed structure.`;
 
 export interface ChatMessage {
   id: string;
@@ -16,78 +15,23 @@ export interface ChatMessage {
 
 export async function askGeminiGrassAssistant(
   userQuery: string,
-  apiKey?: string,
-  history: ChatMessage[] = []
+  _apiKey?: string,
+  _history: ChatMessage[] = []
 ): Promise<string> {
-  // Check offline state
-  if (!navigator.onLine) {
-    return generateOfflineBotanicalAnswer(userQuery);
-  }
-
-  // Key validation
-  const effectiveKey = apiKey || (typeof process !== 'undefined' && process.env?.GEMINI_API_KEY) || '';
-
-  if (!effectiveKey || effectiveKey === 'MY_GEMINI_API_KEY') {
-    // If no key configured, provide high-quality localized botanical fallback with a helpful note
-    return generateLocalFieldAdvisorAnswer(userQuery);
-  }
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(effectiveKey)}`;
-
-  // Construct conversation context
-  const fullPrompt = `${SYSTEM_INSTRUCTION}\n\nUser Question: ${userQuery}`;
-
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: fullPrompt
-              }
-            ]
-          }
-        ]
-      })
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      const errorMsg = errorData?.error?.message || response.statusText;
-      console.warn('Gemini REST API error:', errorMsg);
-      return `[API सूचना] ${errorMsg}\n\n(पर्यायी उत्तर): ${generateOfflineBotanicalAnswer(userQuery)}`;
-    }
-
-    const data = await response.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!reply) {
-      throw new Error('No response text returned from Gemini API.');
-    }
-
-    return reply.trim();
-  } catch (error: any) {
-    console.error('Error invoking Gemini 2.0 Flash endpoint:', error);
-    return `तांत्रिक अडचण: ${error.message || 'Error connecting to Gemini'}.\n\n(ऑफलाईन सल्ला): ${generateOfflineBotanicalAnswer(userQuery)}`;
-  }
+  return generateOfflineBotanicalAnswer(userQuery);
 }
 
 /**
- * High-quality field advisor fallback for Maharashtra forest grass queries
+ * 100% offline field advisor for Pench & Maharashtra forest flora queries.
  */
-function generateOfflineBotanicalAnswer(query: string): string {
-  const q = query.toLowerCase();
+export function generateOfflineBotanicalAnswer(query: string): string {
+  const q = (query || '').toLowerCase();
 
   if (q.includes('marvel') || q.includes('मारवेल') || q.includes('dichanthium')) {
     return `मारवेल (Dichanthium annulatum):
 १. मुख्य खूण: खोडाच्या पेरावर (Node) पांढऱ्या चकचकीत केसांची दाढी (Bearded nodes) असते.
 २. फुलोरा: २ ते ५ बोटासारख्या जांभळट लोंब्या (Digitate racemes).
-३. चारा गुणवत्ता: अत्यंत उत्तम (High palatability), दुधाळ जनावरांसाठी व वन्यजीवांसाठी पौष्टिक.
+३. चारा गुणवत्ता: अत्यंत उत्तम (High palatability), वन्यजीव व दुधाळ जनावरांसाठी पौष्टिक.
 ४. बी: लंबगोलाकार, लालसर-तपकिरी, बारीक पीळ पडलेले कुसळ.`;
   }
 
@@ -98,11 +42,11 @@ function generateOfflineBotanicalAnswer(query: string): string {
 ३. चारा: कोवळे असताना मध्यम खाद्य; वाळल्यानंतर तोंडाला इजा करते.`;
   }
 
-  if (q.includes('themeda') || q.includes('भारंगी') || q.includes('gonda')) {
-    return `भारंगी / गोंडवेल (Themeda triandra):
+  if (q.includes('themeda') || q.includes('भारंगी') || q.includes('gonda') || q.includes('बोंगडा')) {
+    return `बोंगडा / गोंडवेल (Themeda triandra):
 १. मुख्य खूण: तांबूस-तपकिरी पंख्यासारखे स्पॅथचे गुच्छ आणि जाड पीळ पडलेले कुसळ.
-२. अधिवास: सह्याद्रीची पठारे (उदा. कास, महाबळेश्वर) व डोंगरउतारे.
-३. चारा: अत्यंत उत्तम, गवे व हरणे आवडीने खातात.`;
+२. अधिवास: पेंच कुरणे, सह्याद्री पठारे व डोंगरउतारे.
+३. चारा: अत्यंत उत्तम, गवे, सांबर व चिताळ आवडीने खातात.`;
   }
 
   if (q.includes('हरळी') || q.includes('cynodon') || q.includes('durva')) {
@@ -112,12 +56,13 @@ function generateOfflineBotanicalAnswer(query: string): string {
 ३. भूमिका: सर्वोत्तम माती संधारक (Soil binder) व अतिशय पौष्टिक चारा.`;
   }
 
-  return `महाराष्ट्र वन विभाग गवत मार्गदर्शक:
-प्रजाती ओळखताना प्रथम लॅग्युल (Ligule), कॉलर (Collar), आणि पेरावरील केस (Node hairs) १०x भिंगाने तपासा.
-तसेच फुलोऱ्याचा प्रकार (लोंबी, बोटासारखा, किंवा मोकळा तुरा) आणि बियाचे रूप (कुसळ आहे का) नोंदवा.
-(टीप: अधिक तपशीलवार AI विश्लेषणासाठी सेटिंग्जमध्ये Gemini API Key जोडा).`;
-}
+  if (q.includes('भुईनिंब') || q.includes('कालमेघ') || q.includes('bhuineem') || q.includes('andrographis')) {
+    return `भुईनिंब / कालमेघ (Andrographis paniculata):
+१. मुख्य खूण: चौकोनी हिरवे खोड, भाल्यासारखी समोरासमोर गडद हिरवी पाने व पांढऱ्या-जांभळ्या ठिपक्यांची लहान फुले.
+२. चव व उपयोग: तीव्र कडू चव; आयुर्वेदात यकृत विकार, ताप व रोगप्रतिकारशक्तीसाठी प्रसिद्ध औषधी रोपटे.`;
+  }
 
-function generateLocalFieldAdvisorAnswer(query: string): string {
-  return `${generateOfflineBotanicalAnswer(query)}\n\n💡 टीप: थेट Google Gemini 2.0 Flash चा वापर करण्यासाठी व नवीन प्रजाती ओळखण्यासाठी 'सेटिंग्ज' मध्ये आपली Gemini API Key नोंदवू शकता.`;
+  return `पेंच वनस्पती क्षेत्रीय मार्गदर्शक (ऑफलाईन मोड):
+प्रजाती ओळखताना प्रथम लॅग्युल (Ligule), कॉलर (Collar), आणि पेरावरील केस (Node hairs) तपासा.
+तसेच फुलोऱ्याचा प्रकार (लोंबी, बोटासारखा, किंवा मोकळा तुरा) आणि बियाचे रूप (कुसळ आहे का) नोंदवा.`;
 }

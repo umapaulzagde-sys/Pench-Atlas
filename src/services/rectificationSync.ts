@@ -21,6 +21,7 @@ import {
 } from './firebase';
 import { subscribeWithRecovery } from './firestoreSync';
 import { BotanicalCorrection } from '../types';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 const COLLECTION_NAME = 'species_rectifications';
 const PENDING_QUEUE_KEY = 'pending_global_rectifications_v1';
@@ -153,6 +154,7 @@ export async function flushPendingRectificationsToFirestore(): Promise<number> {
 }
 
 export async function fetchServerSharedRectifications(): Promise<BotanicalCorrection[]> {
+  if (isStandaloneApkMode()) return [];
   try {
     const offlineOnly = typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
     if (!navigator.onLine || offlineOnly) return [];

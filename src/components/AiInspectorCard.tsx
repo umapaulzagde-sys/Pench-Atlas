@@ -108,7 +108,7 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
               <h3 className="text-base sm:text-lg font-black text-stone-900">
                 {currentLang === 'mr' ? 'AI वनस्पती व बियाणे निरीक्षक (Botanical Expert)' : 'AI Botanical Inspector & Rectifier'}
               </h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300">
+              <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300">
                 Gemini 4 Hydrogen
               </span>
             </div>
@@ -140,7 +140,7 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* State Dropdown */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-stone-700 block">
+            <label className="text-xs font-bold text-stone-700 block">
               {currentLang === 'mr' ? '१. राज्य (State):' : '1. State:'}
             </label>
             <select
@@ -165,7 +165,7 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
 
           {/* District Dropdown */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-stone-700 block">
+            <label className="text-xs font-bold text-stone-700 block">
               {currentLang === 'mr' ? '२. जिल्हा / वनक्षेत्र (District / Forest Circle):' : '2. District / Circle:'}
             </label>
             <select
@@ -182,7 +182,7 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
           </div>
         </div>
 
-        <p className="text-[11px] text-stone-500 italic">
+        <p className="text-xs text-stone-500 italic">
           {currentLang === 'mr'
             ? `📍 निवडलेला प्रदेश: ${selectedDistrict}, ${selectedState}. AI इन्स्पेक्टर या जिल्ह्यातील वनवासी व स्थानिक बोलीतील गवत नावे शोधून थेट ॲपमध्ये समाविष्ट करेल.`
             : `📍 Selected Location: ${selectedDistrict}, ${selectedState}. AI will incorporate native dialect names from this region.`}
@@ -272,13 +272,13 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
                       <span className="text-emerald-700">✓</span>
                       <span>{corr.speciesName}</span>
                     </span>
-                    <span className="text-[10px] font-bold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full shrink-0">
+                    <span className="text-xs font-bold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full shrink-0">
                       {corr.action}
                     </span>
                   </div>
 
                   <div className="text-stone-800 space-y-0.5">
-                    <p className="text-stone-500 text-[11px]">
+                    <p className="text-stone-500 text-xs">
                       <span className="font-semibold text-stone-600">जुने मूल्य:</span> {corr.oldValue}
                     </p>
                     <p className="font-bold text-emerald-900">
@@ -286,7 +286,7 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
                     </p>
                   </div>
 
-                  <p className="text-[11px] text-stone-500 italic pt-0.5 border-t border-stone-200/60">
+                  <p className="text-xs text-stone-500 italic pt-0.5 border-t border-stone-200/60">
                     💡 संदर्भ: {corr.sourceOrReason} (विश्वासार्हता: {corr.confidence}%)
                   </p>
                 </div>
@@ -296,7 +296,7 @@ export const AiInspectorCard: React.FC<AiInspectorCardProps> = ({
 
           {/* Grounding Sources */}
           {report.groundingSources && report.groundingSources.length > 0 && (
-            <div className="pt-2 border-t border-stone-200 text-[11px] text-stone-500">
+            <div className="pt-2 border-t border-stone-200 text-xs text-stone-500">
               <span className="font-bold text-stone-700 block mb-1">
                 {currentLang === 'mr' ? '📚 संदर्भ व आधार स्त्रोत:' : '📚 Authoritative References:'}
               </span>

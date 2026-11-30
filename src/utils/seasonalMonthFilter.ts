@@ -6,6 +6,16 @@
 
 import { GrassSpecies, Language } from '../types';
 import { calculateBotanicalImportance, isPenchLocalSpecies } from '../data/grasses';
+import { getFloweringMonthNumbers, getSeedHarvestMonthNumbers } from './seedHarvestHelper';
+
+export type MonthSymbolType =
+  | 'seed_harvest'
+  | 'early_bloom'
+  | 'peak_bloom'
+  | 'wild_fruit'
+  | 'monsoon_sow'
+  | 'fresh_sprout'
+  | 'bloom_and_seed';
 
 export interface MonthInfo {
   id: number; // 1 = Jan .. 12 = Dec
@@ -18,6 +28,10 @@ export interface MonthInfo {
   seasonContextMr: string;
   seasonContextHi: string;
   seasonContextEn: string;
+  specialTagMr: string;
+  specialTagHi: string;
+  specialTagEn: string;
+  symbolType: MonthSymbolType;
   status: 'flower_and_seed' | 'flower' | 'seed' | 'dormant';
   filterKeywords: string[];
 }
@@ -34,6 +48,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'उशिराचे बियाणे संकलन, फळधारणा व सुकवणे',
     seasonContextHi: 'देरी से बीज संग्रहण, फलन व सुखाना',
     seasonContextEn: 'Late seed collection, winter fruiting & sun-drying',
+    specialTagMr: 'बीज संकलन',
+    specialTagHi: 'बीज संग्रह',
+    specialTagEn: 'Seed Drying',
+    symbolType: 'seed_harvest',
     status: 'seed',
     filterKeywords: ['jan', 'जानेवारी']
   },
@@ -48,6 +66,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'बियाणे साठवणूक, पळस-सावर बहर प्रारंभ',
     seasonContextHi: 'बीज भंडारण व पलाश-सेमल पुष्पन प्रारंभ',
     seasonContextEn: 'Seed storage & early Palash/Semal flowering',
+    specialTagMr: 'बहर प्रारंभ',
+    specialTagHi: 'बहार प्रारंभ',
+    specialTagEn: 'Early Bloom',
+    symbolType: 'early_bloom',
     status: 'seed',
     filterKeywords: ['feb', 'फेब्रुवारी']
   },
@@ -62,6 +84,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'पळस, सावर, महुआ बहर व उन्हाळी फळे',
     seasonContextHi: 'पलाश, सेमल, महुआ बहार व ग्रीष्मकालीन फल',
     seasonContextEn: 'Flame of Forest, Semal & Mahua peak flowering',
+    specialTagMr: 'वृक्ष फुलोरा',
+    specialTagHi: 'वृक्ष पुष्पन',
+    specialTagEn: 'Tree Blooms',
+    symbolType: 'peak_bloom',
     status: 'flower',
     filterKeywords: ['mar', 'मार्च']
   },
@@ -76,6 +102,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'महुआ, चारोळी, तेंदू व बेल फळ हंगाम',
     seasonContextHi: 'महुआ, चारोली, तेंदू व बेल फल मौसम',
     seasonContextEn: 'Mahua, Charoli, Tendu & Bel peak fruiting',
+    specialTagMr: 'रानमेवा फळे',
+    specialTagHi: 'वन फल पर्व',
+    specialTagEn: 'Wild Fruits',
+    symbolType: 'wild_fruit',
     status: 'flower_and_seed',
     filterKeywords: ['apr', 'एप्रिल']
   },
@@ -90,6 +120,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'अमलतास बहर, जांभूळ-तेंदू फळे व मान्सूनपूर्व तयारी',
     seasonContextHi: 'अमलतास पुष्पन, जामुन-तेंदू फल व मानसून तैयारी',
     seasonContextEn: 'Amaltas bloom, Jamun/Tendu fruiting & pre-monsoon prep',
+    specialTagMr: 'उन्हाळी फळे',
+    specialTagHi: 'ग्रीष्म फल',
+    specialTagEn: 'Summer Fruit',
+    symbolType: 'wild_fruit',
     status: 'flower_and_seed',
     filterKeywords: ['may', 'मे']
   },
@@ -104,6 +138,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'मान्सून आगमन — बियाणे पेरणी व जांभूळ फळ काळ',
     seasonContextHi: 'मानसून आगमन — बीज बुवाई व जामुन फल काल',
     seasonContextEn: 'Monsoon onset — seed sowing & Jamun fruiting',
+    specialTagMr: 'मान्सून पेरणी',
+    specialTagHi: 'मानसून बुवाई',
+    specialTagEn: 'Monsoon Sow',
+    symbolType: 'monsoon_sow',
     status: 'dormant',
     filterKeywords: ['jun', 'जून']
   },
@@ -118,6 +156,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'पावसाळी शाकीय वाढ, फुटवे व तण निर्मूलन मोहीम',
     seasonContextHi: 'मानसूनी वृद्धि, नए कल्ले व खरपतवार उन्मूलन',
     seasonContextEn: 'Monsoon tillering, early flowers & pre-flowering weed drive',
+    specialTagMr: 'नवी पालवी',
+    specialTagHi: 'नए अंकुर',
+    specialTagEn: 'Fresh Shoots',
+    symbolType: 'fresh_sprout',
     status: 'flower',
     filterKeywords: ['jul', 'जुलै']
   },
@@ -132,6 +174,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'सुरुवातीचा फुलोरा (मारवेल, भुईगवत, रानमूग)',
     seasonContextHi: 'प्रारंभिक पुष्पन (मारवेल, लवग्रास, वनमूंग)',
     seasonContextEn: 'Early flowering (Marvel, Lovegrass, Wild Moong)',
+    specialTagMr: 'गवत फुलोरा',
+    specialTagHi: 'घास पुष्पन',
+    specialTagEn: 'Grass Bloom',
+    symbolType: 'peak_bloom',
     status: 'flower',
     filterKeywords: ['aug', 'ऑगस्ट']
   },
@@ -146,6 +192,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'मुख्य फुलोरा व सुरुवातीची बियाणे पक्वता',
     seasonContextHi: 'मुख्य पुष्पन व प्रारंभिक बीज परिपक्वता',
     seasonContextEn: 'Peak grassland flowering & early seed set',
+    specialTagMr: 'फूल + बीज',
+    specialTagHi: 'फूल + बीज',
+    specialTagEn: 'Bloom & Seed',
+    symbolType: 'bloom_and_seed',
     status: 'flower_and_seed',
     filterKeywords: ['sept', 'sep', 'सप्टेंबर']
   },
@@ -160,6 +210,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'कुसळी व पवना बियाणे संकलन आणि आवळा फळ पर्व',
     seasonContextHi: 'कुसली व पवना बीज संग्रहण एवं आंवला फल पर्व',
     seasonContextEn: 'Kusal & Pawana seed peak + Amla fruiting onset',
+    specialTagMr: 'बीज + आवळा',
+    specialTagHi: 'बीज + आंवला',
+    specialTagEn: 'Seed & Amla',
+    symbolType: 'bloom_and_seed',
     status: 'flower_and_seed',
     filterKeywords: ['oct', 'ऑक्टोबर']
   },
@@ -174,6 +228,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'मारवेल, अंजन, डोंगरी बियाणे संकलन व आवळा-बोर फळे',
     seasonContextHi: 'मारवेल, अंजन, डोंगरी बीज संग्रहण व आंवला-बेर फल',
     seasonContextEn: 'Prime Marvel, Anjan & Dongri seed harvest + Amla/Ber fruiting',
+    specialTagMr: 'मुख्य बीज कापणी',
+    specialTagHi: 'मुख्य बीज संग्रह',
+    specialTagEn: 'Peak Harvest',
+    symbolType: 'seed_harvest',
     status: 'seed',
     filterKeywords: ['nov', 'नोव्हेंबर']
   },
@@ -188,6 +246,10 @@ export const MONTHS_DATA: MonthInfo[] = [
     seasonContextMr: 'उशिराचे गवत बियाणे संकलन व हिवाळी फळवृक्ष हंगाम',
     seasonContextHi: 'देरी से घास बीज संग्रहण व शीतकालीन फल मौसम',
     seasonContextEn: 'Late seed harvest (Gondwel, Baru) & winter fruiting trees',
+    specialTagMr: 'हिवाळी बीज',
+    specialTagHi: 'शीत बीज संग्रह',
+    specialTagEn: 'Winter Seed',
+    symbolType: 'seed_harvest',
     status: 'seed',
     filterKeywords: ['dec', 'डिसेंबर']
   }
@@ -231,21 +293,12 @@ function isMonthInsideRanges(text: string, targetMonth: number): boolean {
 
 /**
  * Exact shared month-matching predicate used by BOTH SpeciesList and HomeHubView.
- * Checks direct month keywords plus continuous month ranges in floweringSeason & seedCharacteristics.
+ * Synchronized with getFloweringMonthNumbers & getSeedHarvestMonthNumbers across all 364 species.
  */
 export function matchesSpeciesMonth(sp: GrassSpecies, monthId: number): boolean {
-  const monthObj = MONTHS_DATA.find((m) => m.id === monthId);
-  if (!monthObj) return false;
-
-  const flow = (sp.floweringSeason || '').toLowerCase();
-  const seedChar = (sp.seedCharacteristics || '').toLowerCase();
-
-  const directKeywordMatch = monthObj.filterKeywords.some(
-    (kw) => flow.includes(kw) || seedChar.includes(kw)
-  );
-  if (directKeywordMatch) return true;
-
-  return isMonthInsideRanges(flow, monthId) || isMonthInsideRanges(seedChar, monthId);
+  const flowMonths = getFloweringMonthNumbers(sp);
+  const seedMonths = getSeedHarvestMonthNumbers(sp);
+  return flowMonths.includes(monthId) || seedMonths.includes(monthId);
 }
 
 export type SeasonalPhaseTag = 'flowering' | 'fruiting' | 'both';
@@ -267,31 +320,15 @@ function detectCategory(sp: GrassSpecies): 'grass' | 'tree' | 'medicinal' | 'leg
   return 'grass';
 }
 
-function classifySeasonalPhase(sp: GrassSpecies, monthId: number): SeasonalPhaseTag {
-  const monthObj = MONTHS_DATA.find((m) => m.id === monthId);
-  const flow = (sp.floweringSeason || '').toLowerCase();
-  const seed = (sp.seedCharacteristics || '').toLowerCase();
+export function classifySeasonalPhase(sp: GrassSpecies, monthId: number): SeasonalPhaseTag {
+  const flowMonths = getFloweringMonthNumbers(sp);
+  const seedMonths = getSeedHarvestMonthNumbers(sp);
 
-  const inFlow =
-    !!monthObj &&
-    (monthObj.filterKeywords.some((kw) => flow.includes(kw)) || isMonthInsideRanges(flow, monthId));
-  const inSeed =
-    !!monthObj &&
-    (monthObj.filterKeywords.some((kw) => seed.includes(kw)) || isMonthInsideRanges(seed, monthId));
+  const inFlow = flowMonths.includes(monthId);
+  const inSeed = seedMonths.includes(monthId);
 
-  const mentionsFruit =
-    flow.includes('fruit') ||
-    flow.includes('फळ') ||
-    seed.includes('fruit') ||
-    seed.includes('pod') ||
-    seed.includes('berry') ||
-    seed.includes('drupe') ||
-    seed.includes('फळ') ||
-    seed.includes('शेंग');
-
-  if (inFlow && (inSeed || mentionsFruit)) return 'both';
-  if (inSeed || (sp.plantType === 'tree' && mentionsFruit && !inFlow)) return 'fruiting';
-  if (monthObj?.status === 'seed' && sp.plantType !== 'tree') return 'fruiting';
+  if (inFlow && inSeed) return 'both';
+  if (inSeed) return 'fruiting';
   return 'flowering';
 }
 

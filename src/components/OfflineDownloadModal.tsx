@@ -183,7 +183,7 @@ export const OfflineDownloadModal: React.FC<OfflineDownloadModalProps> = ({
                   : `Offline Browser Storage (${totalCount} species)`}
               </span>
             </span>
-            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950">
+            <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950">
               {hasCachedPhotos ? `${localStats?.count} Photos • ${savedMb} MB` : 'Cache + IDB'}
             </span>
           </div>
@@ -210,7 +210,7 @@ export const OfflineDownloadModal: React.FC<OfflineDownloadModalProps> = ({
           </ul>
 
           {hasCachedPhotos && !isDownloading && (
-            <div className="mt-2 pt-2 border-t border-emerald-200 text-[11px] font-bold text-emerald-900 flex items-center justify-between">
+            <div className="mt-2 pt-2 border-t border-emerald-200 text-xs font-bold text-emerald-900 flex items-center justify-between">
               <span>
                 {currentLang === 'mr'
                   ? `सध्या ब्राउझरमध्ये जतन: ${localStats?.count} फोटो (${savedMb} MB)`
@@ -237,7 +237,7 @@ export const OfflineDownloadModal: React.FC<OfflineDownloadModalProps> = ({
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <p className="text-[11px] text-stone-500">
+            <p className="text-xs text-stone-500">
               {currentLang === 'mr'
                 ? 'कृपया डाऊनलोड पूर्ण होईपर्यंत पेज बंद करू नका. बंद पडल्यास पुन्हा क्लिक करताच उरलेले फोटो तिथून पुढे सेव्ह होतील.'
                 : 'Please keep this screen open until caching finishes. Interrupted downloads resume automatically from cached photos.'}
@@ -348,7 +348,7 @@ export const OfflineDownloadModal: React.FC<OfflineDownloadModalProps> = ({
 
         {/* Optional Cache Clear Footer */}
         {hasCachedPhotos && !isDownloading && (
-          <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-[11px] text-stone-500">
+          <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-xs text-stone-500">
             <span>
               {confirmClear
                 ? currentLang === 'mr'

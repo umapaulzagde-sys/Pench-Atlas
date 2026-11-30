@@ -48,7 +48,7 @@ export function generateGeoJSON(observations: ObservationRecord[]): string {
     type: 'FeatureCollection',
     features,
     properties: {
-      generatedBy: 'Maharashtra Forest Department - Grass Field Notebook PWA',
+      generatedBy: 'Pench Flora & Grassland Field Atlas (Independent Educational Study Guide)',
       exportDate: new Date().toISOString(),
       totalRecords: observations.length
     }
@@ -259,7 +259,7 @@ export async function shareFile(blob: Blob, filename: string, title: string): Pr
     try {
       await navigator.share({
         title,
-        text: `${title} - Maharashtra Forest Department`,
+        text: `${title} - Pench Flora & Grassland Field Atlas`,
         files: [file]
       });
       return true;
