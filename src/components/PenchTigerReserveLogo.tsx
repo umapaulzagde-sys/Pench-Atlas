@@ -22,7 +22,7 @@ export const PenchTigerReserveLogo: React.FC<PenchLogoProps> = ({
           style={{ width: size, height: size }}
         >
           <img
-            src="/assets/aistudio/Gallery_1795653336761_4f76919b.png"
+            src="./assets/aistudio/Gallery_1795653336761_4f76919b.png"
             alt="Pench Flora Field Atlas Logo"
             width={typeof size === 'number' ? size : undefined}
             height={typeof size === 'number' ? size : undefined}

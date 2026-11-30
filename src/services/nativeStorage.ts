@@ -289,6 +289,85 @@ async function fetchZipWithProgress(
   zipUrl: string,
   onDownloadPercent: (pct: number) => void
 ): Promise<ArrayBuffer> {
+  // On Native Android/iOS APK: download natively via @capacitor/filesystem to bypass
+  // Android WebView CORS restrictions on GitHub Releases 302 redirects (objects.githubusercontent.com).
+  if (isNativeFs()) {
+    const tempPath = `temp_pack_${Date.now()}.zip`;
+    let progressHandle: { remove: () => Promise<void> } | null = null;
+
+    try {
+      try {
+        progressHandle = await Filesystem.addListener('progress', (ev) => {
+          if (ev.url && ev.url !== zipUrl) return;
+          if (ev.contentLength && ev.contentLength > 0) {
+            const pct = Math.min(48, Math.max(4, Math.round((ev.bytes / ev.contentLength) * 48)));
+            onDownloadPercent(pct);
+          } else {
+            onDownloadPercent(24);
+          }
+        });
+      } catch {
+        // Progress listener optional
+      }
+
+      onDownloadPercent(6);
+      const dlResult = await Filesystem.downloadFile({
+        url: zipUrl,
+        path: tempPath,
+        directory: Directory.Cache,
+        progress: true,
+        recursive: true
+      });
+
+      onDownloadPercent(49);
+
+      // Read downloaded ZIP directly as binary ArrayBuffer via Capacitor's same-origin local file server
+      // (avoids large base64 JS string allocations on mid-range Android phones)
+      let fileUri = dlResult.path || '';
+      if (!fileUri) {
+        const uriRes = await Filesystem.getUri({
+          path: tempPath,
+          directory: Directory.Cache
+        });
+        fileUri = uriRes.uri;
+      }
+
+      try {
+        const localSrc = Capacitor.convertFileSrc(fileUri);
+        const localRes = await fetch(localSrc);
+        if (localRes.ok) {
+          const buf = await localRes.arrayBuffer();
+          if (buf.byteLength > 64) {
+            onDownloadPercent(50);
+            return buf;
+          }
+        }
+      } catch {
+        // Fallback to Filesystem.readFile below
+      }
+
+      const readRes = await Filesystem.readFile({
+        path: tempPath,
+        directory: Directory.Cache
+      });
+      if (typeof readRes.data === 'string' && readRes.data.length > 64) {
+        onDownloadPercent(50);
+        return base64ToUint8Array(readRes.data).slice().buffer;
+      }
+
+      throw new Error('Downloaded ZIP file was empty or unreadable.');
+    } finally {
+      if (progressHandle) {
+        await progressHandle.remove().catch(() => {});
+      }
+      await Filesystem.deleteFile({
+        path: tempPath,
+        directory: Directory.Cache
+      }).catch(() => {});
+    }
+  }
+
+  // Web / Desktop browser streaming download
   const response = await fetch(zipUrl, { cache: 'no-store' });
   if (!response.ok) {
     throw new Error(`Download failed (HTTP ${response.status})`);

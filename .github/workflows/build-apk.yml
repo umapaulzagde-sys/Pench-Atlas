@@ -57,6 +57,78 @@ jobs:
       - name: Sync Capacitor Android plugins (@capacitor/filesystem & @capacitor-community/text-to-speech)
         run: npx cap sync android
 
+      - name: Apply Pench Tiger Reserve custom Android launcher & adaptive icons
+        run: |
+          python3 - <<'PYEOF'
+          import os, sys, subprocess
+          try:
+              from PIL import Image, ImageDraw
+          except ImportError:
+              subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "Pillow"])
+              from PIL import Image, ImageDraw
+
+          candidates = [
+              "public/assets/aistudio/Gallery_1795653336761_4f76919b.png",
+              "public/pwa-512x512.png"
+          ]
+          src_path = next((p for p in candidates if os.path.exists(p)), None)
+          if not src_path:
+              print("No icon source found, skipping custom icon generation.")
+              sys.exit(0)
+
+          base = Image.open(src_path).convert("RGBA")
+          # Center-crop to square
+          w, h = base.size
+          side = min(w, h)
+          left, top = (w - side) // 2, (h - side) // 2
+          sq = base.crop((left, top, left + side, top + side))
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          res_root = "android/app/src/main/res"
+          bg_color = (5, 22, 14, 255)  # #05160E Pench deep forest
+
+          for folder, (icon_px, fg_px) in densities.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+
+              # Square launcher icon
+              sq_resized = sq.resize((icon_px, icon_px), Image.LANCZOS)
+              sq_resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+
+              # Circular round launcher icon
+              mask = Image.new("L", (icon_px, icon_px), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, icon_px - 1, icon_px - 1), fill=255)
+              round_img = Image.new("RGBA", (icon_px, icon_px), (0, 0, 0, 0))
+              round_img.paste(sq_resized, (0, 0), mask)
+              round_img.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+              # Adaptive icon foreground (safe-zone padded 66% inside 108dp canvas)
+              fg_canvas = Image.new("RGBA", (fg_px, fg_px), (0, 0, 0, 0))
+              inner = int(fg_px * 0.66)
+              fg_inner = sq.resize((inner, inner), Image.LANCZOS)
+              # Soft circular mask on foreground so emblem sits cleanly inside adaptive frames
+              fg_mask = Image.new("L", (inner, inner), 0)
+              ImageDraw.Draw(fg_mask).ellipse((0, 0, inner - 1, inner - 1), fill=255)
+              offset = (fg_px - inner) // 2
+              fg_canvas.paste(fg_inner, (offset, offset), fg_mask)
+              fg_canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+
+          # Set adaptive icon background color to Pench deep forest (#05160E)
+          bg_xml = os.path.join(res_root, "values", "ic_launcher_background.xml")
+          os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
+          with open(bg_xml, "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#05160E</color>\n</resources>\n')
+
+          print(f"Generated custom Android launcher & adaptive icons from {src_path}")
+          PYEOF
+
       - name: Configure AndroidManifest.xml (largeHeap for smooth ZIP extraction)
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"

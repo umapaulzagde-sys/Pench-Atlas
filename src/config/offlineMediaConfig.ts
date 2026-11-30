@@ -1,11 +1,12 @@
 import { Capacitor } from '@capacitor/core';
 
 export const DEFAULT_AUDIO_PACK_ZIP_URL =
-  'https://github.com/govindmendhe/grass-field-notebook/releases/download/audio-v1/grass-ai-audio-pack.zip';
+  'https://github.com/umapaulzagade-sys/Pench-Atlas/releases/download/audio-v1/grass-ai-audio-pack.zip';
 
 export const DEFAULT_PHOTO_PACK_ZIP_URL =
-  'https://github.com/govindmendhe/grass-field-notebook/releases/download/photos-v1/grass-hd-photos-pack.zip';
+  'https://github.com/umapaulzagade-sys/Pench-Atlas/releases/download/photos-v1/grass-hd-photos-pack.zip';
 
+const LEGACY_PLACEHOLDER_REPO = 'github.com/govindmendhe/grass-field-notebook';
 const AUDIO_PACK_URL_STORAGE_KEY = 'pench_offline_audio_pack_zip_url_v1';
 const PHOTO_PACK_URL_STORAGE_KEY = 'pench_offline_photo_pack_zip_url_v1';
 
@@ -41,7 +42,9 @@ export function isAdminWebPreviewMode(): boolean {
 export function getAudioPackZipUrl(): string {
   try {
     const saved = localStorage.getItem(AUDIO_PACK_URL_STORAGE_KEY)?.trim();
-    if (saved && /^https?:\/\//i.test(saved)) return saved;
+    if (saved && /^https?:\/\//i.test(saved) && !saved.includes(LEGACY_PLACEHOLDER_REPO)) {
+      return saved;
+    }
   } catch {}
   return DEFAULT_AUDIO_PACK_ZIP_URL;
 }
@@ -61,7 +64,9 @@ export function setAudioPackZipUrl(url: string): string {
 export function getPhotoPackZipUrl(): string {
   try {
     const saved = localStorage.getItem(PHOTO_PACK_URL_STORAGE_KEY)?.trim();
-    if (saved && /^https?:\/\//i.test(saved)) return saved;
+    if (saved && /^https?:\/\//i.test(saved) && !saved.includes(LEGACY_PLACEHOLDER_REPO)) {
+      return saved;
+    }
   } catch {}
   return DEFAULT_PHOTO_PACK_ZIP_URL;
 }
