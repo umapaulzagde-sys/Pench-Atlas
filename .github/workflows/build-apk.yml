@@ -309,8 +309,9 @@ jobs:
       - name: Prepare Play Store AAB artifact
         run: |
           mkdir -p release-artifacts
+          cp android/app/build/outputs/bundle/release/app-release.aab release-artifacts/PenchFloraAtlas-PlayStore.aab
           cp android/app/build/outputs/apk/debug/app-debug.apk release-artifacts/PenchFloraAtlas-Standalone.apk
-          ls -lh release-artifacts/PenchFloraAtlas-PlayStore.aab
+          ls -lh release-artifacts/
 
       - name: Upload Play Store Android AAB artifact
         uses: actions/upload-artifact@v4
