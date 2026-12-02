@@ -180,7 +180,7 @@ jobs:
           path = sys.argv[1]
           with open(path, "r", encoding="utf-8") as f:
               txt = f.read()
-          txt = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 35', txt)
+          txt = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', txt)
           txt = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 35', txt)
           with open(path, "w", encoding="utf-8") as f:
               f.write(txt)
