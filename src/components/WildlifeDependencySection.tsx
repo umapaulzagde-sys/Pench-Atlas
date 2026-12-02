@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Binoculars,
   Feather,
@@ -6,7 +6,10 @@ import {
   Leaf,
   AlertTriangle,
   PawPrint,
-  ShieldAlert
+  ShieldAlert,
+  Volume2,
+  Square,
+  Loader2
 } from 'lucide-react';
 import { GrassSpecies, Language } from '../types';
 import {
@@ -14,6 +17,9 @@ import {
   getLocalizedWildlifeLists
 } from '../utils/wildlifeDependencyHelper';
 import { ReadableBulletList } from './ReadableBulletList';
+import { SpeakSectionButton } from './SpeakSectionButton';
+import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import { buildSnippetId } from '../utils/botanicalSpeechHelper';
 
 /** Clean inline SVG Reptile / Lizard glyph matching Lucide 2px stroke language */
 const ReptileIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -48,8 +54,100 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
   currentLang,
   compact = false
 }) => {
+  const [voiceSnap, setVoiceSnap] = useState<AiVoiceSnapshot>(() => aiVoicePlayer.getSnapshot());
+
+  useEffect(() => {
+    return aiVoicePlayer.subscribe(setVoiceSnap);
+  }, []);
+
   const profile = getSpeciesWildlifeProfile(species);
   const data = getLocalizedWildlifeLists(profile, currentLang);
+
+  const animalsLabel =
+    currentLang === 'mr'
+      ? 'वन्यप्राणी व सस्तन'
+      : currentLang === 'hi'
+      ? 'वन्यजीव व स्तनधारी'
+      : 'Animals & Mammals';
+  const birdsLabel =
+    currentLang === 'mr'
+      ? 'पक्षी'
+      : currentLang === 'hi'
+      ? 'पक्षी'
+      : 'Birds & Avifauna';
+  const reptilesLabel =
+    currentLang === 'mr'
+      ? 'सरपटणारे व उभयचर'
+      : currentLang === 'hi'
+      ? 'सरीसृप व उभयचर'
+      : 'Reptiles & Amphibians';
+  const insectsLabel =
+    currentLang === 'mr'
+      ? 'कीटक व फुलपाखरे'
+      : currentLang === 'hi'
+      ? 'कीट व परागणक'
+      : 'Insects & Pollinators';
+
+  const fullWildlifeSpeech = [
+    `${animalsLabel}: ${data.animals.slice(0, 5).join(', ')}.`,
+    `${birdsLabel}: ${data.birds.slice(0, 5).join(', ')}.`,
+    `${reptilesLabel}: ${data.reptiles.slice(0, 5).join(', ')}.`,
+    `${insectsLabel}: ${data.insects.slice(0, 5).join(', ')}.`,
+    data.howUseful
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const renderSpeakableList = (items: string[], scopeKey: string, dotColor: string) => (
+    <ul className="space-y-1 text-sm sm:text-[0.95rem] text-emerald-50 leading-relaxed">
+      {items.slice(0, compact ? 4 : 6).map((item, idx) => {
+        const snippetId = buildSnippetId(`${species.id}_wl_${scopeKey}_${idx}`, item);
+        const isThisActive = voiceSnap.activeSnippetId === snippetId;
+        const isPlaying = isThisActive && voiceSnap.status === 'playing';
+        const isConnecting = isThisActive && voiceSnap.status === 'connecting';
+        return (
+          <li key={idx}>
+            <button
+              type="button"
+              onClick={() => {
+                aiVoicePlayer.unlockAudio();
+                void aiVoicePlayer.speakSnippet({
+                  snippetId,
+                  text: item,
+                  lang: currentLang
+                });
+              }}
+              aria-pressed={isPlaying}
+              className={`group/wl w-full text-left flex items-start gap-2 rounded-lg px-1.5 py-1 -mx-1.5 transition-colors cursor-pointer ${
+                isPlaying || isConnecting
+                  ? 'bg-emerald-400/20 ring-1 ring-emerald-300/45'
+                  : 'hover:bg-white/[0.08]'
+              }`}
+            >
+              <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 mt-2.5 ${dotColor}`} />
+              <span className="flex-1">{item}</span>
+              <span
+                aria-hidden="true"
+                className={`shrink-0 mt-1 transition-colors ${
+                  isPlaying || isConnecting
+                    ? 'text-amber-300'
+                    : 'text-emerald-200/35 group-hover/wl:text-emerald-200'
+                }`}
+              >
+                {isConnecting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : isPlaying ? (
+                  <Square className="w-3 h-3 fill-current" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <section
@@ -61,7 +159,7 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
       }`}
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
           <span
             className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
@@ -89,96 +187,107 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
             </p>
           </div>
         </div>
+
+        <SpeakSectionButton
+          snippetId={`${species.id}::wildlife_all`}
+          text={fullWildlifeSpeech}
+          currentLang={currentLang}
+          tone={data.isCautionNote ? 'amber' : 'teal'}
+        />
       </div>
 
       {/* 4 Modular Dark Glass Cards: Mammals | Birds | Reptiles & Amphibians | Insects & Pollinators */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* 1. Animals / Mammals */}
         <div className="bg-teal-950/45 rounded-xl p-3.5 sm:p-4 border border-teal-400/25 space-y-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-teal-200">
-            <PawPrint className="w-4 h-4 text-teal-300 shrink-0" />
-            <span>
-              {currentLang === 'mr'
-                ? 'वन्यप्राणी व सस्तन (Animals)'
-                : currentLang === 'hi'
-                ? 'वन्यजीव व स्तनधारी (Animals)'
-                : 'Animals & Mammals'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-teal-200">
+              <PawPrint className="w-4 h-4 text-teal-300 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? 'वन्यप्राणी व सस्तन (Animals)'
+                  : currentLang === 'hi'
+                  ? 'वन्यजीव व स्तनधारी (Animals)'
+                  : 'Animals & Mammals'}
+              </span>
+            </div>
+            <SpeakSectionButton
+              snippetId={`${species.id}::wl_animals`}
+              text={`${animalsLabel}: ${data.animals.slice(0, 6).join(', ')}`}
+              currentLang={currentLang}
+              tone="teal"
+            />
           </div>
-          <ul className="space-y-1.5 text-sm sm:text-[0.95rem] text-emerald-50 leading-relaxed">
-            {data.animals.slice(0, compact ? 4 : 6).map((item, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-teal-300 shrink-0 mt-2.5" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+          {renderSpeakableList(data.animals, 'animals', 'bg-teal-300')}
         </div>
 
         {/* 2. Birds */}
         <div className="bg-emerald-950/45 rounded-xl p-3.5 sm:p-4 border border-emerald-400/25 space-y-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-emerald-200">
-            <Feather className="w-4 h-4 text-emerald-300 shrink-0" />
-            <span>
-              {currentLang === 'mr'
-                ? 'पक्षी (Birds)'
-                : currentLang === 'hi'
-                ? 'पक्षी (Birds)'
-                : 'Birds & Avifauna'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-emerald-200">
+              <Feather className="w-4 h-4 text-emerald-300 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? 'पक्षी (Birds)'
+                  : currentLang === 'hi'
+                  ? 'पक्षी (Birds)'
+                  : 'Birds & Avifauna'}
+              </span>
+            </div>
+            <SpeakSectionButton
+              snippetId={`${species.id}::wl_birds`}
+              text={`${birdsLabel}: ${data.birds.slice(0, 6).join(', ')}`}
+              currentLang={currentLang}
+              tone="emerald"
+            />
           </div>
-          <ul className="space-y-1.5 text-sm sm:text-[0.95rem] text-emerald-50 leading-relaxed">
-            {data.birds.slice(0, compact ? 4 : 6).map((item, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-300 shrink-0 mt-2.5" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+          {renderSpeakableList(data.birds, 'birds', 'bg-emerald-300')}
         </div>
 
         {/* 3. Reptiles & Amphibians */}
         <div className="bg-lime-950/40 rounded-xl p-3.5 sm:p-4 border border-lime-400/25 space-y-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-lime-200">
-            <ReptileIcon className="w-4 h-4 text-lime-300 shrink-0" />
-            <span>
-              {currentLang === 'mr'
-                ? 'सरपटणारे व उभयचर (Reptiles & Amphibians)'
-                : currentLang === 'hi'
-                ? 'सरीसृप व उभयचर (Reptiles & Amphibians)'
-                : 'Reptiles & Amphibians'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-lime-200">
+              <ReptileIcon className="w-4 h-4 text-lime-300 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? 'सरपटणारे व उभयचर (Reptiles & Amphibians)'
+                  : currentLang === 'hi'
+                  ? 'सरीसृप व उभयचर (Reptiles & Amphibians)'
+                  : 'Reptiles & Amphibians'}
+              </span>
+            </div>
+            <SpeakSectionButton
+              snippetId={`${species.id}::wl_reptiles`}
+              text={`${reptilesLabel}: ${data.reptiles.slice(0, 6).join(', ')}`}
+              currentLang={currentLang}
+              tone="emerald"
+            />
           </div>
-          <ul className="space-y-1.5 text-sm sm:text-[0.95rem] text-emerald-50 leading-relaxed">
-            {data.reptiles.slice(0, compact ? 4 : 6).map((item, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-lime-300 shrink-0 mt-2.5" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+          {renderSpeakableList(data.reptiles, 'reptiles', 'bg-lime-300')}
         </div>
 
         {/* 4. Insects & Pollinators */}
         <div className="bg-amber-950/35 rounded-xl p-3.5 sm:p-4 border border-amber-400/25 space-y-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-amber-200">
-            <Bug className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>
-              {currentLang === 'mr'
-                ? 'कीटक व फुलपाखरे (Insects & Pollinators)'
-                : currentLang === 'hi'
-                ? 'कीट व परागणक (Insects & Pollinators)'
-                : 'Insects & Pollinators'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-amber-200">
+              <Bug className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? 'कीटक व फुलपाखरे (Insects & Pollinators)'
+                  : currentLang === 'hi'
+                  ? 'कीट व परागणक (Insects & Pollinators)'
+                  : 'Insects & Pollinators'}
+              </span>
+            </div>
+            <SpeakSectionButton
+              snippetId={`${species.id}::wl_insects`}
+              text={`${insectsLabel}: ${data.insects.slice(0, 6).join(', ')}`}
+              currentLang={currentLang}
+              tone="amber"
+            />
           </div>
-          <ul className="space-y-1.5 text-sm sm:text-[0.95rem] text-emerald-50 leading-relaxed">
-            {data.insects.slice(0, compact ? 4 : 6).map((item, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0 mt-2.5" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+          {renderSpeakableList(data.insects, 'insects', 'bg-amber-300')}
         </div>
       </div>
 
@@ -190,29 +299,38 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
             : 'bg-emerald-950/65 border-emerald-400/25'
         }`}
       >
-        <span
-          className={`font-bold text-sm flex items-center gap-2 ${
-            data.isCautionNote ? 'text-rose-200' : 'text-amber-300'
-          }`}
-        >
-          {data.isCautionNote ? (
-            <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
-          ) : (
-            <Leaf className="w-4 h-4 text-emerald-300 shrink-0" />
-          )}
-          <span>
-            {currentLang === 'mr'
-              ? 'परिसंस्था संबंध व उपयोगिता'
-              : currentLang === 'hi'
-              ? 'पारिस्थितिक संबंध व उपयोगिता'
-              : 'How Wildlife Depend on This Species'}
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`font-bold text-sm flex items-center gap-2 ${
+              data.isCautionNote ? 'text-rose-200' : 'text-amber-300'
+            }`}
+          >
+            {data.isCautionNote ? (
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+            ) : (
+              <Leaf className="w-4 h-4 text-emerald-300 shrink-0" />
+            )}
+            <span>
+              {currentLang === 'mr'
+                ? 'परिसंस्था संबंध व उपयोगिता'
+                : currentLang === 'hi'
+                ? 'पारिस्थितिक संबंध व उपयोगिता'
+                : 'How Wildlife Depend on This Species'}
+            </span>
           </span>
-        </span>
+          <SpeakSectionButton
+            snippetId={`${species.id}::wl_how`}
+            text={data.howUseful}
+            currentLang={currentLang}
+            tone={data.isCautionNote ? 'rose' : 'amber'}
+          />
+        </div>
         <ReadableBulletList
           text={data.howUseful}
           currentLang={currentLang}
           tone="dark"
           maxVisible={3}
+          speakScope={`${species.id}_wl_how`}
         />
       </div>
     </section>

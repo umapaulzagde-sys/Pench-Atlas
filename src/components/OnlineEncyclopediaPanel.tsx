@@ -274,49 +274,8 @@ export const OnlineEncyclopediaPanel: React.FC<OnlineEncyclopediaPanelProps> = (
         });
     }
 
-    // 2. Auto-fetch online Forest Wonders & Amazing Facts when online (if not already cached for this language)
-    if (!cachedWon || cachedWon.isOfflineFallback) {
-      setLoadingWonders(true);
-      fetch('/api/encyclopedia/wonders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          speciesId: species.id,
-          scientificName: species.scientificName,
-          marathiName: species.marathiName,
-          englishName: species.englishName,
-          plantType: species.plantType || 'grass',
-          lang: currentLang
-        })
-      })
-        .then(async (r) => {
-          const d = await r.json().catch(() => null);
-          if (!r.ok) throw new Error(d?.error || 'Could not load online wonders');
-          return d as OnlineWondersPayload;
-        })
-        .then((data) => {
-          if (!active || !data?.headlineFact) return;
-          const mergedWonders: OnlineWondersPayload = {
-            ...data,
-            wonderFacts: data.wonderFacts?.length ? data.wonderFacts : offlineWondersSeed.wonderFacts,
-            wildlifeStories: data.wildlifeStories?.length ? data.wildlifeStories : offlineWondersSeed.wildlifeStories,
-            villageWisdom: data.villageWisdom?.length ? data.villageWisdom : offlineWondersSeed.villageWisdom,
-            birdSoundSpotlight: data.birdSoundSpotlight?.birdName
-              ? data.birdSoundSpotlight
-              : offlineWondersSeed.birdSoundSpotlight,
-            isOfflineFallback: false
-          };
-          setWonders(mergedWonders);
-          saveCachedEncyclopediaWonders(species.id, currentLang, mergedWonders);
-        })
-        .catch((err) => {
-          if (!active) return;
-          setWondersError(err?.message || null);
-        })
-        .finally(() => {
-          if (active) setLoadingWonders(false);
-        });
-    }
+    // 2. ZERO-QUOTA PROTECTION: Use verified local/cached encyclopedia wonders directly (never burn Gemini quota per species view)
+    setLoadingWonders(false);
 
     return () => {
       active = false;

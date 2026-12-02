@@ -33,8 +33,10 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
       id: 'welcome_1',
       sender: 'assistant',
       text: currentLang === 'mr'
-        ? 'नमस्कार! मी **Pench Flora & Grassland Field Atlas शैक्षणिक वनस्पतिशास्त्र अभ्यास सहाय्यक** आहे.\n\nआपण मला गवत प्रजाती (Poaceae), रानटी द्विदल शिंबी (Fabaceae), वनवृक्ष व वनौषधींबद्दल कोणताही प्रश्न विचारू शकता.'
-        : 'Welcome! I am the **Pench Flora & Grassland Field Atlas Botanical Study Assistant**.\n\nAsk me anything regarding regional grasses, forest trees, medicinal herbs, or field diagnostics.',
+        ? 'नमस्कार! मी **Flora and Grassland (Pench) शैक्षणिक वनस्पतिशास्त्र अभ्यास सहाय्यक** आहे.\n\nआपण मला गवत प्रजाती (Poaceae), रानटी द्विदल शिंबी (Fabaceae), वनवृक्ष व वनौषधींबद्दल कोणताही प्रश्न विचारू शकता.'
+        : currentLang === 'hi'
+        ? 'नमस्कार! मैं **Flora and Grassland (Pench) शैक्षणिक वनस्पतिशास्त्र अध्ययन सहायक** हूँ।\n\nआप मुझसे घास प्रजातियों (Poaceae), वन्य दलहनी पौधों (Fabaceae), वन वृक्षों और औषधीय पौधों के बारे में कोई भी प्रश्न पूछ सकते हैं।'
+        : 'Welcome! I am the **Flora and Grassland (Pench) Botanical Study Assistant**.\n\nAsk me anything regarding regional grasses, forest trees, medicinal herbs, or field diagnostics.',
       timestamp: Date.now(),
       model: standaloneApk ? 'offline-atlas' : 'local-guide',
       isOnline: !standaloneApk
@@ -74,58 +76,18 @@ export const GeminiBotanicalChatbot: React.FC<GeminiBotanicalChatbotProps> = ({ 
     setIsSending(true);
 
     try {
-      if (isStandaloneApkMode() || !navigator.onLine) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `assistant_${Date.now()}`,
-            sender: 'assistant',
-            text: generateOfflineBotanicalAnswer(textToSend),
-            timestamp: Date.now(),
-            model: 'offline-atlas',
-            isOnline: false
-          }
-        ]);
-        return;
-      }
-
-      const response = await fetch('/api/gemini/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: textToSend,
-          history: messages.slice(-6).map((m) => ({
-            role: m.sender === 'user' ? 'user' : 'model',
-            text: m.text
-          }))
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`Server returned ${response.status}`);
-      }
-
-      const data = await response.json();
-      const assistantMsg: Message = {
-        id: `assistant_${Date.now()}`,
-        sender: 'assistant',
-        text: data.reply || generateOfflineBotanicalAnswer(textToSend),
-        timestamp: Date.now(),
-        model: data.model || 'offline-atlas',
-        isOnline: data.isOnline ?? true
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
-    } catch {
-      const errorMsg: Message = {
-        id: `err_${Date.now()}`,
-        sender: 'assistant',
-        text: generateOfflineBotanicalAnswer(textToSend),
-        timestamp: Date.now(),
-        model: 'offline-atlas',
-        isOnline: false
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      // ZERO-QUOTA PROTECTION: Always answer immediately using the built-in offline botanical engine
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant_${Date.now()}`,
+          sender: 'assistant',
+          text: generateOfflineBotanicalAnswer(textToSend),
+          timestamp: Date.now(),
+          model: 'offline-atlas',
+          isOnline: false
+        }
+      ]);
     } finally {
       setIsSending(false);
     }

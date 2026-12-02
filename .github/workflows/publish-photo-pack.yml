@@ -1,0 +1,76 @@
+name: Build & Publish HD Photo Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Target GitHub Release tag
+        required: true
+        default: photos-v1
+        type: choice
+        options:
+          - photos-v1
+          - photos-update-v1
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-photo-pack-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish-photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build HD Photos ZIP
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'photos-v1' }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_TAG" in
+            photos-v1)
+              ASSET_NAME="grass-hd-photos-pack.zip"
+              ;;
+            photos-update-v1)
+              ASSET_NAME="grass-hd-photos-update.zip"
+              ;;
+            *)
+              echo "Unsupported release tag: $RELEASE_TAG"
+              exit 1
+              ;;
+          esac
+          echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
+          echo "TARGET_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          npx tsx scripts/build-photo-pack-zip.ts --out "$ASSET_NAME" --concurrency 4
+          test -s "dist-packs/$ASSET_NAME"
+          ls -lh "dist-packs/$ASSET_NAME"
+
+      - name: Publish ZIP to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ZIP_PATH="dist-packs/$ASSET_NAME"
+          if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TARGET_TAG with $ASSET_NAME..."
+            gh release upload "$TARGET_TAG" "$ZIP_PATH" --clobber
+          else
+            echo "Creating release $TARGET_TAG with $ASSET_NAME..."
+            gh release create "$TARGET_TAG" "$ZIP_PATH" \
+              --title "Flora and Grassland (Pench) — $TARGET_TAG" \
+              --notes "Automatically built HD offline species photo pack ($ASSET_NAME)."
+          fi

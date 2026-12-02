@@ -9,6 +9,7 @@ import {
   Minus,
   Moon,
   Plus,
+  Smartphone,
   Sun,
   Trees,
   Type,
@@ -25,7 +26,9 @@ import { triggerHaptic } from '../services/mobileAppCapabilities';
 import { applyFontScale, getSavedFontScale } from '../utils/fontScale';
 import { applySunlightMode, getSavedSunlightMode, SUNLIGHT_MODE_EVENT } from '../utils/sunlightMode';
 import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import { detectMobileDevice } from '../utils/mobileTtsGuide';
 import { OfflineMediaPackManager } from './OfflineMediaPackManager';
+import { TtsSetupGuideModal } from './TtsSetupGuideModal';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
@@ -81,8 +84,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [fontScale, setFontScale] = useState<number>(() => getSavedFontScale());
   const [voiceSnap, setVoiceSnap] = useState<AiVoiceSnapshot>(() => aiVoicePlayer.getSnapshot());
   const [showLangDialog, setShowLangDialog] = useState(false);
+  const [showTtsGuide, setShowTtsGuide] = useState(false);
+  const [detectedPhoneLabel, setDetectedPhoneLabel] = useState<string>('');
 
   useEffect(() => aiVoicePlayer.subscribe(setVoiceSnap), []);
+
+  useEffect(() => {
+    let active = true;
+    void detectMobileDevice().then((info) => {
+      if (active) setDetectedPhoneLabel(info.brandLabel);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onSunChange = (e: Event) => {
@@ -364,6 +379,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="glass-crystal-dark rounded-[24px] overflow-hidden text-white divide-y divide-white/10">
         <button
           type="button"
+          onClick={() => setShowTtsGuide(true)}
+          className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.06] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-amber-400/18 border border-amber-300/30 text-amber-300 flex items-center justify-center shrink-0">
+              <Smartphone className="w-4 h-4" />
+            </span>
+            <span className="text-sm font-semibold text-white truncate">
+              {currentLang === 'mr'
+                ? 'मोबाईल TTS सेटिंग्ज'
+                : currentLang === 'hi'
+                ? 'मोबाइल TTS सेटिंग्स'
+                : 'Mobile TTS Setup'}
+            </span>
+          </span>
+          <span className="flex items-center gap-1.5 shrink-0">
+            {detectedPhoneLabel && (
+              <span className="text-[11px] text-emerald-200/70 max-w-[110px] truncate">
+                {detectedPhoneLabel}
+              </span>
+            )}
+            <ChevronRight className="w-4 h-4 text-emerald-200/55 shrink-0" />
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenGlossary}
           className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
@@ -507,6 +549,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Brand-Aware Mobile TTS Setup Guide Dialog */}
+      {showTtsGuide && (
+        <TtsSetupGuideModal
+          currentLang={currentLang}
+          onClose={() => setShowTtsGuide(false)}
+        />
       )}
     </div>
   );

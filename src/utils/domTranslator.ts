@@ -13,7 +13,9 @@ import {
   clearWordTranslationCache,
   getCachedSentence,
   setCachedSentencesBulk,
-  deleteCachedSentence
+  deleteCachedSentence,
+  hasMarathiMarkers,
+  convertMarathiToPureHindi
 } from '../services/translatorService';
 import {
   simplifyEnglishBotanicalJargon,
@@ -61,7 +63,8 @@ const BINOMIAL_RE = new RegExp(
 );
 
 const PRESERVED_EXACT_TOKENS = new Set([
-  'Pench Flora & Grassland Field Atlas',
+  'Flora and Grassland (Pench)',
+  'Flora & Grassland (Pench)',
   'Compiled by Govind Mendhe',
   'Compiled by Govind Mendhe · govind.mendhe@gmail.com',
   'Govind Mendhe',
@@ -162,7 +165,7 @@ const ALLOWED_LATIN_TOKENS = new Set([
 ]);
 
 const PRESERVED_STRIP_RE = new RegExp(
-  `(?:Pench\\s+Flora\\s*&\\s*Grassland\\s+Field\\s+Atlas|Compiled\\s+by\\s+Govind\\s+Mendhe|Govind\\s+Mendhe|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9-.]+|\\b(?:iNaturalist|GBIF|Wikimedia|Wikipedia|Kew\\s+POWO|BSI(?:\\s+Verified)?|Poaceae|Fabaceae|Cyperaceae|Asteraceae|Acanthaceae|Menispermaceae|Nyctaginaceae|Amaranthaceae|Zygophyllaceae|Phyllanthaceae|Apocynaceae|Solanaceae|Asphodelaceae|Papaveraceae|Apiaceae|Asparagaceae|Malvaceae|Lamiaceae|Euphorbiaceae|Verbenaceae|Colchicaceae|Convolvulaceae|Portulacaceae|Commelinaceae|Gentianaceae|Zingiberaceae|Acoraceae|Plumbaginaceae|Celastraceae|Saxifragaceae|Panicoideae|Andropogoneae|Chloridoideae|Leguminosae|SOP|CCT|CPT|GPS|PDF|CSV|IBP|APK|RFO|PTR|OPFS|ZIP|PWA|URL|USB|TDN|NPK|NaCl|WhatsApp|Google|Firebase|API|Vitamin|Omega|Maharashtra|Pench|Tadoba|Melghat|Nagpur|Vidarbha|Marathwada|Konkan|Deccan|Western|Ghats|India|subsp|var|spp|etc|approx|(?:${KNOWN_BOTANICAL_GENERA})(?:\\s+(?:spp?\\.|[a-z][a-z-]+(?:\\s+(?:var\\.|subsp\\.)\\s+[a-z-]+)?))?)\\b)`,
+  `(?:Flora\\s*&\\s*Grassland\\s*\\(Pench\\)|Pench\\s+Flora\\s*&\\s*Grassland\\s+Field\\s+Atlas|Compiled\\s+by\\s+Govind\\s+Mendhe|Govind\\s+Mendhe|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9-.]+|\\b(?:iNaturalist|GBIF|Wikimedia|Wikipedia|Kew\\s+POWO|BSI(?:\\s+Verified)?|Poaceae|Fabaceae|Cyperaceae|Asteraceae|Acanthaceae|Menispermaceae|Nyctaginaceae|Amaranthaceae|Zygophyllaceae|Phyllanthaceae|Apocynaceae|Solanaceae|Asphodelaceae|Papaveraceae|Apiaceae|Asparagaceae|Malvaceae|Lamiaceae|Euphorbiaceae|Verbenaceae|Colchicaceae|Convolvulaceae|Portulacaceae|Commelinaceae|Gentianaceae|Zingiberaceae|Acoraceae|Plumbaginaceae|Celastraceae|Saxifragaceae|Panicoideae|Andropogoneae|Chloridoideae|Leguminosae|SOP|CCT|CPT|GPS|PDF|CSV|IBP|APK|RFO|PTR|OPFS|ZIP|PWA|URL|USB|TDN|NPK|NaCl|WhatsApp|Google|Firebase|API|Vitamin|Omega|Maharashtra|Pench|Tadoba|Melghat|Nagpur|Vidarbha|Marathwada|Konkan|Deccan|Western|Ghats|India|subsp|var|spp|etc|approx|(?:${KNOWN_BOTANICAL_GENERA})(?:\\s+(?:spp?\\.|[a-z][a-z-]+(?:\\s+(?:var\\.|subsp\\.)\\s+[a-z-]+)?))?)\\b)`,
   'g'
 );
 
@@ -199,7 +202,17 @@ function shouldSkipText(text: string, targetLang: Language): boolean {
   }
 
   if (targetLang === 'hi') {
-    return !hasDev && !hasLat;
+    if (!hasDev && !hasLat) return true;
+    // If already pure Devanagari Hindi (no translatable Latin words AND no Marathi grammar/vocabulary), skip!
+    if (hasDev) {
+      PRESERVED_STRIP_RE.lastIndex = 0;
+      const withoutPreserved = trimmed.replace(PRESERVED_STRIP_RE, ' ');
+      const hasTranslatableLatin = LATIN_WORD_RE.test(withoutPreserved);
+      if (!hasTranslatableLatin && !hasMarathiMarkers(trimmed)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   return true;
@@ -217,11 +230,14 @@ function cleanTranslatedForTarget(translated: string, targetLang: Language): str
         return '';
       });
     }
-    if (targetLang === 'mr') {
+    if (targetLang === 'mr' || targetLang === 'hi') {
       out = out
         .replace(/\bmm\b/gi, 'मिमी')
         .replace(/\bcm\b/gi, 'सेमी')
         .replace(/\bkg\b/gi, 'किलो');
+    }
+    if (targetLang === 'hi' && hasMarathiMarkers(out)) {
+      out = convertMarathiToPureHindi(out).translated;
     }
     out = simplifyDevanagariBotanicalJargon(out, targetLang);
   } else if (targetLang === 'en') {
@@ -244,6 +260,10 @@ function isAcceptableTranslation(orig: string, translated: string, targetLang: L
 
   if (targetLang === 'mr' || targetLang === 'hi') {
     if (!DEVANAGARI_RE.test(cleanOrig) && !DEVANAGARI_RE.test(cleanTr)) {
+      return false;
+    }
+    // Reject mixed Marathi-Hindi output when target is pure Hindi
+    if (targetLang === 'hi' && hasMarathiMarkers(cleanTr)) {
       return false;
     }
     PRESERVED_STRIP_RE.lastIndex = 0;
@@ -419,6 +439,8 @@ async function runDomTranslationPass(targetLang: Language) {
       typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
     const isOnline = typeof navigator !== 'undefined' && navigator.onLine && !offlineOnly;
 
+    const useOfflineImmediately = !isOnline || isStandaloneApkMode();
+
     // 1. Check persistent localStorage sentence cache first (instant zero-latency apply)
     for (const { node, orig } of textNodes) {
       const cached = getCachedSentence(targetLang, orig);
@@ -427,7 +449,7 @@ async function runDomTranslationPass(targetLang: Language) {
       } else {
         if (cached) deleteCachedSentence(targetLang, orig);
         missingSet.add(orig);
-        if (!isOnline) {
+        if (useOfflineImmediately) {
           const quick = translateOfflineTextQuick(orig, targetLang);
           if (quick.hits > 0 && quick.translated && quick.translated !== orig) {
             applyTranslationToNode(node, cleanTranslatedForTarget(quick.translated, targetLang));
@@ -443,7 +465,7 @@ async function runDomTranslationPass(targetLang: Language) {
       } else {
         if (cached) deleteCachedSentence(targetLang, orig);
         missingSet.add(orig);
-        if (!isOnline) {
+        if (useOfflineImmediately) {
           const quick = translateOfflineTextQuick(orig, targetLang);
           if (quick.hits > 0 && quick.translated && quick.translated !== orig) {
             applyTranslationToAttr(el, attr, cleanTranslatedForTarget(quick.translated, targetLang));

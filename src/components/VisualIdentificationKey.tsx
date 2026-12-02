@@ -711,6 +711,7 @@ export const VisualIdentificationKey: React.FC<VisualIdentificationKeyProps> = (
                     <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[#0A2618] border border-white/15 shrink-0">
                       <CachedImg
                         src={photo || fallbackUrl}
+                        speciesId={sp.id}
                         fallbackSrcs={[fallbackUrl]}
                         alt={sp.marathiName}
                         referrerPolicy="no-referrer"

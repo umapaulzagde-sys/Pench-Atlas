@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.gomen.grassfieldnotebook',
-  appName: 'Pench Flora & Grassland Field Atlas',
+  appName: 'Flora and Grassland (Pench)',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

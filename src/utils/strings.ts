@@ -9,9 +9,9 @@ import { Language } from '../types';
 export const strings = {
   // App Header & Brand (Unified name across all languages)
   appTitle: {
-    mr: 'Pench Flora & Grassland Field Atlas',
-    en: 'Pench Flora & Grassland Field Atlas',
-    hi: 'Pench Flora & Grassland Field Atlas'
+    mr: 'Flora and Grassland (Pench)',
+    en: 'Flora and Grassland (Pench)',
+    hi: 'Flora and Grassland (Pench)'
   },
   appSubtitle: {
     mr: 'नागपूर पेंच व्याघ्र प्रकल्प — गवत, वनवृक्ष, वनौषधी व द्विदल शिंबी क्षेत्रीय कोश',

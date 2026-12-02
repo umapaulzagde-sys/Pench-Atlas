@@ -23,6 +23,7 @@ import { t } from '../utils/strings';
 interface HealthMonitorModalProps {
   monitorState: MonitorHealthState;
   currentLang: Language;
+  totalSpeciesCount?: number;
   onClose: () => void;
   onOpenOfflineDownload?: () => void;
 }
@@ -30,6 +31,7 @@ interface HealthMonitorModalProps {
 export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
   monitorState,
   currentLang,
+  totalSpeciesCount,
   onClose,
   onOpenOfflineDownload
 }) => {
@@ -53,7 +55,8 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
     lastAuditTimestamp: Date.now(),
     offlinePackageDownloaded: false
   };
-  const displaySpeciesCount = monitorState.totalSpeciesLoaded || audit.speciesAuditedCount || coreGrassSpecies.length;
+  const displaySpeciesCount =
+    totalSpeciesCount || monitorState.totalSpeciesLoaded || audit.speciesAuditedCount || coreGrassSpecies.length;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">

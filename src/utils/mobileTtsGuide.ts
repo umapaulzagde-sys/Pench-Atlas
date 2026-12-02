@@ -1,0 +1,370 @@
+/**
+ * Mobile Device Detector & Brand-Specific Text-to-Speech (TTS) Setup Guide
+ *
+ * Detects the user's smartphone brand & model via User-Agent Client Hints (Android 12–15)
+ * and User-Agent parsing, checks live Marathi (mr-IN), Hindi (hi-IN), and English (en-IN)
+ * offline TTS readiness, and provides exact step-by-step settings paths for every major brand.
+ */
+
+import { Capacitor } from '@capacitor/core';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { Language } from '../types';
+
+export type PhoneBrandId =
+  | 'samsung'
+  | 'xiaomi'
+  | 'vivo'
+  | 'oppo_realme_oneplus'
+  | 'stock_android'
+  | 'ios'
+  | 'desktop';
+
+export interface DetectedDeviceInfo {
+  brand: PhoneBrandId;
+  brandLabel: string;
+  modelName: string;
+  osLabel: string;
+  isNativeAndroid: boolean;
+  isDetectedConfident: boolean;
+}
+
+export interface DeviceTtsCheckResult {
+  marathiReady: boolean;
+  hindiReady: boolean;
+  englishReady: boolean;
+  checked: boolean;
+}
+
+export interface BrandTtsGuide {
+  id: PhoneBrandId;
+  shortLabel: string;
+  fullLabel: string;
+  pathEn: string;
+  pathMr: string;
+  pathHi: string;
+  stepsEn: string[];
+  stepsMr: string[];
+  stepsHi: string[];
+}
+
+export const BRAND_TTS_GUIDES: Record<PhoneBrandId, BrandTtsGuide> = {
+  samsung: {
+    id: 'samsung',
+    shortLabel: 'Samsung',
+    fullLabel: 'Samsung Galaxy (One UI)',
+    pathEn: 'Settings → General management → Text-to-speech',
+    pathMr: 'Settings → General management → Text-to-speech',
+    pathHi: 'Settings → General management → Text-to-speech',
+    stepsEn: [
+      'Open phone Settings → General management → Text-to-speech.',
+      'Tap Preferred engine and switch from Samsung TTS to "Speech Recognition & Synthesis from Google".',
+      'Tap the gear icon beside Google engine → Install voice data → Download Marathi (India) & Hindi (India).',
+      'Return to the app and tap Test Voice.'
+    ],
+    stepsMr: [
+      'फोनमधील Settings → General management → Text-to-speech उघडा.',
+      'Preferred engine वर टॅप करा आणि Samsung ऐवजी "Speech Recognition & Synthesis from Google" निवडा.',
+      'Google शेजारील ⚙️ (Gear) चिन्हावर टॅप करा → Install voice data → Marathi (India) व Hindi (India) डाउनलोड करा.',
+      'परत अ‍ॅपमध्ये येऊन "चाचणी" (Test Voice) वर क्लिक करा.'
+    ],
+    stepsHi: [
+      'फ़ोन में Settings → General management → Text-to-speech खोलें।',
+      'Preferred engine पर टैप करें और Samsung के बजाय "Speech Recognition & Synthesis from Google" चुनें।',
+      'Google के पास ⚙️ (Gear) आइकन दबाएँ → Install voice data → Marathi (India) और Hindi (India) डाउनलोड करें।',
+      'ऐप में वापस आकर "Test Voice" दबाएँ।'
+    ]
+  },
+  xiaomi: {
+    id: 'xiaomi',
+    shortLabel: 'Xiaomi / Redmi',
+    fullLabel: 'Xiaomi / Redmi / POCO (MIUI / HyperOS)',
+    pathEn: 'Settings → Additional settings → Languages & input → Text-to-speech output',
+    pathMr: 'Settings → Additional settings → Languages & input → Text-to-speech output',
+    pathHi: 'Settings → Additional settings → Languages & input → Text-to-speech output',
+    stepsEn: [
+      'Open phone Settings → Additional settings → Languages & input → Text-to-speech output.',
+      'Select Preferred engine → "Speech Recognition & Synthesis from Google".',
+      'Tap the gear icon next to Preferred engine → Install voice data → Download Marathi (India) & Hindi (India).',
+      'Keep Speech rate at Normal (middle) and tap Test Voice in this app.'
+    ],
+    stepsMr: [
+      'फोनमधील Settings → Additional settings → Languages & input → Text-to-speech output उघडा.',
+      'Preferred engine मध्ये "Speech Recognition & Synthesis from Google" निवडा.',
+      'शेजारील ⚙️ (Gear) चिन्हावर टॅप करा → Install voice data → Marathi (India) व Hindi (India) डाउनलोड करा.',
+      'Speech rate मध्यम (Normal) ठेवा आणि अ‍ॅपमध्ये "चाचणी" (Test Voice) तपासा.'
+    ],
+    stepsHi: [
+      'फ़ोन में Settings → Additional settings → Languages & input → Text-to-speech output खोलें।',
+      'Preferred engine में "Speech Recognition & Synthesis from Google" चुनें।',
+      'पास के ⚙️ (Gear) आइकन पर टैप करें → Install voice data → Marathi (India) और Hindi (India) डाउनलोड करें।',
+      'Speech rate सामान्य (Normal) रखें और ऐप में "Test Voice" जांचें।'
+    ]
+  },
+  vivo: {
+    id: 'vivo',
+    shortLabel: 'Vivo / iQOO',
+    fullLabel: 'Vivo / iQOO (Funtouch OS)',
+    pathEn: 'Settings → System → Languages & input → Text-to-speech output',
+    pathMr: 'Settings → System → Languages & input → Text-to-speech output',
+    pathHi: 'Settings → System → Languages & input → Text-to-speech output',
+    stepsEn: [
+      'Open Settings → System → Languages & input → Text-to-speech output (or Shortcuts & accessibility → Accessibility → Text-to-speech).',
+      'Set Preferred engine to "Speech Recognition & Synthesis from Google".',
+      'Tap the gear icon → Install voice data → Download Marathi (India) & Hindi (India).',
+      'Return to the app and tap Test Voice.'
+    ],
+    stepsMr: [
+      'Settings → System → Languages & input → Text-to-speech output उघडा (किंवा Shortcuts & accessibility → Accessibility → Text-to-speech).',
+      'Preferred engine म्हणून "Speech Recognition & Synthesis from Google" निवडा.',
+      '⚙️ (Gear) चिन्हावर टॅप करा → Install voice data → Marathi (India) व Hindi (India) डाउनलोड करा.',
+      'अ‍ॅपमध्ये परत येऊन "चाचणी" (Test Voice) दाबा.'
+    ],
+    stepsHi: [
+      'Settings → System → Languages & input → Text-to-speech output खोलें (या Shortcuts & accessibility → Accessibility → Text-to-speech)।',
+      'Preferred engine में "Speech Recognition & Synthesis from Google" चुनें।',
+      '⚙️ (Gear) आइकन पर टैप करें → Install voice data → Marathi (India) और Hindi (India) डाउनलोड करें।',
+      'ऐप में वापस आकर "Test Voice" दबाएँ।'
+    ]
+  },
+  oppo_realme_oneplus: {
+    id: 'oppo_realme_oneplus',
+    shortLabel: 'Oppo / Realme / OnePlus',
+    fullLabel: 'Oppo / Realme / OnePlus (ColorOS / OxygenOS)',
+    pathEn: 'Settings → System settings → Accessibility → Vision → Text-to-speech settings',
+    pathMr: 'Settings → System settings → Accessibility → Vision → Text-to-speech settings',
+    pathHi: 'Settings → System settings → Accessibility → Vision → Text-to-speech settings',
+    stepsEn: [
+      'Open Settings → System settings (or Additional settings) → Accessibility → Vision → Text-to-speech settings.',
+      'Select Preferred engine → "Speech Recognition & Synthesis from Google".',
+      'Tap the gear icon → Install voice data → Download Marathi (India) & Hindi (India).',
+      'Return to the app and tap Test Voice.'
+    ],
+    stepsMr: [
+      'Settings → System settings (किंवा Additional settings) → Accessibility → Vision → Text-to-speech settings उघडा.',
+      'Preferred engine मध्ये "Speech Recognition & Synthesis from Google" निवडा.',
+      '⚙️ (Gear) चिन्हावर टॅप करा → Install voice data → Marathi (India) व Hindi (India) डाउनलोड करा.',
+      'अ‍ॅपमध्ये परत येऊन "चाचणी" (Test Voice) तपासा.'
+    ],
+    stepsHi: [
+      'Settings → System settings (या Additional settings) → Accessibility → Vision → Text-to-speech settings खोलें।',
+      'Preferred engine में "Speech Recognition & Synthesis from Google" चुनें।',
+      '⚙️ (Gear) आइकन पर टैप करें → Install voice data → Marathi (India) और Hindi (India) डाउनलोड करें।',
+      'ऐप में वापस आकर "Test Voice" जांचें।'
+    ]
+  },
+  stock_android: {
+    id: 'stock_android',
+    shortLabel: 'Android / Moto / Pixel',
+    fullLabel: 'Motorola / Pixel / Nokia / Stock Android',
+    pathEn: 'Settings → System → Languages → Text-to-speech output',
+    pathMr: 'Settings → System → Languages → Text-to-speech output',
+    pathHi: 'Settings → System → Languages → Text-to-speech output',
+    stepsEn: [
+      'Open Settings → Accessibility → Text-to-speech output (or System → Languages → Text-to-speech).',
+      'Set Preferred engine to "Speech Recognition & Synthesis from Google".',
+      'Tap the gear icon → Install voice data → Download Marathi (India) & Hindi (India).',
+      'Return to the app and tap Test Voice.'
+    ],
+    stepsMr: [
+      'Settings → Accessibility → Text-to-speech output (किंवा System → Languages → Text-to-speech) उघडा.',
+      'Preferred engine म्हणून "Speech Recognition & Synthesis from Google" निवडा.',
+      '⚙️ (Gear) चिन्हावर टॅप करा → Install voice data → Marathi (India) व Hindi (India) डाउनलोड करा.',
+      'अ‍ॅपमध्ये परत येऊन "चाचणी" (Test Voice) तपासा.'
+    ],
+    stepsHi: [
+      'Settings → Accessibility → Text-to-speech output (या System → Languages → Text-to-speech) खोलें।',
+      'Preferred engine में "Speech Recognition & Synthesis from Google" चुनें।',
+      '⚙️ (Gear) आइकन पर टैप करें → Install voice data → Marathi (India) और Hindi (India) डाउनलोड करें।',
+      'ऐप में वापस आकर "Test Voice" जांचें।'
+    ]
+  },
+  ios: {
+    id: 'ios',
+    shortLabel: 'iPhone / iPad',
+    fullLabel: 'Apple iPhone / iPad (iOS)',
+    pathEn: 'Settings → Accessibility → Spoken Content → Voices',
+    pathMr: 'Settings → Accessibility → Spoken Content → Voices',
+    pathHi: 'Settings → Accessibility → Spoken Content → Voices',
+    stepsEn: [
+      'Open iPhone Settings → Accessibility → Spoken Content → Voices.',
+      'Select Marathi and Hindi and download the Enhanced voice pack.',
+      'Turn off Silent switch on the side of your iPhone and return to the app.'
+    ],
+    stepsMr: [
+      'iPhone मध्ये Settings → Accessibility → Spoken Content → Voices उघडा.',
+      'Marathi व Hindi निवडून Enhanced आवाज डाउनलोड करा.',
+      'फोनचा Silent स्विच बंद करा आणि अ‍ॅपमध्ये आवाज तपासा.'
+    ],
+    stepsHi: [
+      'iPhone में Settings → Accessibility → Spoken Content → Voices खोलें।',
+      'Marathi और Hindi चुनकर Enhanced आवाज़ डाउनलोड करें।',
+      'फ़ोन का Silent स्विच बंद करें और ऐप में आवाज़ जांचें।'
+    ]
+  },
+  desktop: {
+    id: 'desktop',
+    shortLabel: 'Desktop',
+    fullLabel: 'Computer / Browser',
+    pathEn: 'OS Speech Settings → Install Indian English / Hindi / Marathi voices',
+    pathMr: 'संगणक Speech Settings → Marathi / Hindi आवाज इंस्टॉल करा',
+    pathHi: 'कंप्यूटर Speech Settings → Marathi / Hindi आवाज़ इंस्टॉल करें',
+    stepsEn: [
+      'Download the Offline Voice Pack ZIP in Settings for instant Kore AI voice without OS TTS.',
+      'For browser fallback voices, install Hindi / Marathi speech languages in Windows or macOS Settings.'
+    ],
+    stepsMr: [
+      'सर्वोत्तम Kore आवाजासाठी सेटिंग्जमधील "आवाज पॅक" (Voice Pack ZIP) डाउनलोड करा — यासाठी फोन/संगणक TTS ची गरज नाही.',
+      'ब्राउझर TTS साठी Windows / macOS Speech Settings मध्ये Marathi व Hindi भाषा जोडा.'
+    ],
+    stepsHi: [
+      'सर्वोत्तम Kore आवाज़ के लिए सेटिंग्स से "ऑडियो पैक" (Voice Pack ZIP) डाउनलोड करें — इसमें OS TTS की ज़रूरत नहीं।',
+      'ब्राउज़र TTS के लिए Windows / macOS Speech Settings में Marathi और Hindi भाषा जोड़ें।'
+    ]
+  }
+};
+
+function classifyAndroidBrand(rawText: string): { brand: PhoneBrandId; brandLabel: string; confident: boolean } {
+  const s = rawText.toUpperCase();
+
+  if (/\bSM-[A-Z0-9]+|SAMSUNG|GALAXY|\bGT-[A-Z0-9]+|\bSC-[0-9]+/.test(s)) {
+    return { brand: 'samsung', brandLabel: 'Samsung Galaxy', confident: true };
+  }
+  if (/REDMI|POCO|XIAOMI|\bMI\s?[0-9A-Z]|\bM2[01][0-9]{2}|\b2[12345][0-9]{2}[0-9A-Z]{4,}/.test(s)) {
+    return { brand: 'xiaomi', brandLabel: 'Xiaomi / Redmi / POCO', confident: true };
+  }
+  if (/VIVO|IQOO|\bV2[0-9]{3}|\bV19[0-9]{2}|\bI2[0-9]{3}|\bPD[0-9]{4}/.test(s)) {
+    return { brand: 'vivo', brandLabel: 'Vivo / iQOO', confident: true };
+  }
+  if (/OPPO|REALME|ONEPLUS|\bCPH[0-9]{4}|\bRMX[0-9]{4}|\bNE22|\bLE21|\bIN20|\bKB20|\bPG[A-Z]{2}[0-9]{2}/.test(s)) {
+    return { brand: 'oppo_realme_oneplus', brandLabel: 'Oppo / Realme / OnePlus', confident: true };
+  }
+  if (/MOTO|MOTOROLA|PIXEL|NOKIA|NOTHING|TECNO|INFINIX|ITEL|LAVA|MICROMAX|HUAWEI|HONOR|ASUS|SONY/.test(s)) {
+    return { brand: 'stock_android', brandLabel: 'Android', confident: true };
+  }
+  return { brand: 'stock_android', brandLabel: 'Android Phone', confident: false };
+}
+
+/**
+ * Detects the user's phone brand, model, and OS (using High-Entropy Client Hints when available).
+ */
+export async function detectMobileDevice(): Promise<DetectedDeviceInfo> {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  let isNativeAndroid = false;
+  try {
+    isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  } catch {}
+
+  let hintModel = '';
+  let hintPlatform = '';
+  let hintVersion = '';
+
+  try {
+    const uaData = (navigator as any)?.userAgentData;
+    if (uaData?.getHighEntropyValues) {
+      const vals = await uaData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
+      if (vals?.model && String(vals.model).trim() && String(vals.model).trim() !== 'K') {
+        hintModel = String(vals.model).trim();
+      }
+      if (vals?.platform) hintPlatform = String(vals.platform).trim();
+      if (vals?.platformVersion) hintVersion = String(vals.platformVersion).trim().split('.')[0] || '';
+    }
+  } catch {}
+
+  // Extract model from classic UA string: `Android 14; SM-A546E Build/...`
+  let uaModel = '';
+  const androidMatch = ua.match(/Android\s+([0-9.]+);\s*([^;)]+)/i);
+  const androidVer = hintVersion || (androidMatch ? androidMatch[1].split('.')[0] : '');
+  if (androidMatch && androidMatch[2]) {
+    const candidate = androidMatch[2].replace(/\s*Build\/.*$/i, '').trim();
+    if (candidate && candidate !== 'K' && candidate.toLowerCase() !== 'wv') {
+      uaModel = candidate;
+    }
+  }
+
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  if (isIos) {
+    const model = /iPad/i.test(ua) ? 'iPad' : 'iPhone';
+    return {
+      brand: 'ios',
+      brandLabel: `Apple ${model}`,
+      modelName: model,
+      osLabel: 'iOS',
+      isNativeAndroid: false,
+      isDetectedConfident: true
+    };
+  }
+
+  const isAndroid = isNativeAndroid || /Android/i.test(ua) || /android/i.test(hintPlatform);
+  if (isAndroid) {
+    const modelName = hintModel || uaModel;
+    const classified = classifyAndroidBrand(`${modelName} ${ua}`);
+    return {
+      brand: classified.brand,
+      brandLabel: classified.brandLabel,
+      modelName: modelName || classified.brandLabel,
+      osLabel: androidVer ? `Android ${androidVer}` : 'Android',
+      isNativeAndroid,
+      isDetectedConfident: classified.confident
+    };
+  }
+
+  return {
+    brand: 'desktop',
+    brandLabel: 'Desktop Browser',
+    modelName: hintPlatform || 'Computer',
+    osLabel: hintPlatform || 'Web',
+    isNativeAndroid: false,
+    isDetectedConfident: true
+  };
+}
+
+/**
+ * Checks whether Marathi (mr-IN), Hindi (hi-IN), and English (en-IN) TTS voices
+ * are installed on the current phone / browser.
+ */
+export async function checkDeviceTtsSupport(): Promise<DeviceTtsCheckResult> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const res = await TextToSpeech.getSupportedLanguages();
+      const langs = (res?.languages || []).map((l) => String(l).toLowerCase().replace('_', '-'));
+      return {
+        marathiReady: langs.some((l) => l === 'mr' || l.startsWith('mr-')),
+        hindiReady: langs.some((l) => l === 'hi' || l.startsWith('hi-')),
+        englishReady: langs.some((l) => l === 'en-in' || l.startsWith('en-')),
+        checked: true
+      };
+    }
+  } catch {}
+
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const langs = voices.map((v) => String(v.lang || '').toLowerCase().replace('_', '-'));
+    return {
+      marathiReady: langs.some((l) => l === 'mr' || l.startsWith('mr-')),
+      hindiReady: langs.some((l) => l === 'hi' || l.startsWith('hi-')),
+      englishReady: langs.some((l) => l.startsWith('en')),
+      checked: voices.length > 0
+    };
+  }
+
+  return { marathiReady: false, hindiReady: false, englishReady: false, checked: false };
+}
+
+/**
+ * On Native Android APK, directly opens Android's system Text-to-Speech voice data installer.
+ */
+export async function openDeviceTtsInstaller(): Promise<boolean> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      await TextToSpeech.openInstall();
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+export function getGuideStepsForLang(guide: BrandTtsGuide, lang: Language): { path: string; steps: string[] } {
+  if (lang === 'mr') return { path: guide.pathMr, steps: guide.stepsMr };
+  if (lang === 'hi') return { path: guide.pathHi, steps: guide.stepsHi };
+  return { path: guide.pathEn, steps: guide.stepsEn };
+}

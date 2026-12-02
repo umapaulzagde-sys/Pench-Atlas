@@ -254,7 +254,7 @@ export const SpeciesQrTagModal: React.FC<SpeciesQrTagModalProps> = ({
           <div className="rounded-2xl bg-[#F7FAF7] text-[#072416] border-2 border-[#0D4A2F] overflow-hidden shadow-lg">
             <div className="bg-[#0A3522] text-white px-4 py-2.5 text-center">
               <p className="text-[10px] font-bold tracking-wider uppercase text-emerald-200">
-                Pench Flora &amp; Grassland Field Atlas
+                Flora and Grassland (Pench)
               </p>
               <p className="text-xs font-semibold text-white/95">
                 {currentLang === 'mr'

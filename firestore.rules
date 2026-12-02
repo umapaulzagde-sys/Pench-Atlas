@@ -251,5 +251,52 @@ service cloud.firestore {
                        isValidId(rectificationId) &&
                        existing().submittedByUid == request.auth.uid;
     }
+
+    function isValidCommunitySpeciesAudio(data) {
+      return data.keys().hasAll([
+               'id', 'speciesId', 'lang', 'voicePersona', 'codec',
+               'sampleRate', 'durationSec', 'audioBase64', 'uploadedByUid', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'speciesId', 'lang', 'voicePersona', 'codec',
+               'sampleRate', 'durationSec', 'audioBase64', 'uploadedByUid', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.speciesId) &&
+             data.lang in ['mr', 'hi', 'en'] &&
+             data.voicePersona == 'Kore' &&
+             data.codec == 'ima_adpcm_4bit' &&
+             data.sampleRate in [12000, 16000, 24000] &&
+             data.durationSec is number && data.durationSec > 0 && data.durationSec <= 180 &&
+             data.audioBase64 is string && data.audioBase64.size() >= 32 && data.audioBase64.size() <= 680000 &&
+             data.uploadedByUid is string && data.uploadedByUid.size() > 0 && data.uploadedByUid.size() <= 128 &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    // Shared Kore AI Voice Audio for newly added community species (zero PII, strict schema validation)
+    match /community_species_audio/{audioId} {
+      allow read: if true;
+
+      allow create: if isValidId(audioId) &&
+                       incoming().id == audioId &&
+                       isValidCommunitySpeciesAudio(incoming()) &&
+                       (
+                         (isSignedIn() && incoming().uploadedByUid == request.auth.uid) ||
+                         (!isSignedIn() && incoming().uploadedByUid == 'community_guest')
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(audioId) &&
+                       incoming().id == existing().id &&
+                       incoming().speciesId == existing().speciesId &&
+                       incoming().lang == existing().lang &&
+                       incoming().uploadedByUid == request.auth.uid &&
+                       existing().uploadedByUid == request.auth.uid &&
+                       isValidCommunitySpeciesAudio(incoming());
+
+      allow delete: if isSignedIn() &&
+                       isValidId(audioId) &&
+                       existing().uploadedByUid == request.auth.uid;
+    }
   }
 }

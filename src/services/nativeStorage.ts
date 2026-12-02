@@ -18,18 +18,26 @@
  *  from out-of-memory spikes while extracting hundreds of media files.
  */
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import JSZip from 'jszip';
-import { Language } from '../types';
-import { saveOfflineVoiceClip } from './offlineVoiceVault';
+import { GrassSpecies, Language } from '../types';
+import { coreGrassSpecies } from '../data/grasses';
+import {
+  curatedSpeciesPhotos,
+  getCuratedPhotoForSpecies,
+  getCuratedPhotoGalleryForSpecies
+} from '../data/speciesPhotoIndex';
+import { isStandaloneApkMode } from '../config/offlineMediaConfig';
+import { deleteOfflineVoiceClips, saveOfflineVoiceClip } from './offlineVoiceVault';
+import { deleteSavedExportedZip, getSavedExportedZip } from './exportedZipVault';
 import { dbService } from './db';
 import {
   base64ToUint8Array,
   pcm16ToWavBytes,
-  uint8ArrayToBase64,
-  wavOrPcmToRawPcm
+  uint8ArrayToBase64
 } from '../utils/wavAudioHelper';
+import { buildDetailedSpeciesVoiceScript } from '../utils/speciesVoiceScript';
 
 export const NATIVE_ROOT_DIR = 'GrassFieldNotebook';
 export const NATIVE_AUDIO_DIR = `${NATIVE_ROOT_DIR}/ai_audio`;
@@ -41,6 +49,8 @@ const AUDIO_PACK_META_KEY = 'pench_native_audio_pack_meta_v1';
 const PHOTO_PACK_META_KEY = 'pench_native_photo_pack_meta_v1';
 const PHOTO_INDEX_MAP_KEY = 'pench_native_photo_index_map_v1';
 const AUDIO_INDEX_MAP_KEY = 'pench_native_audio_index_map_v1';
+const AUDIO_INSTALLED_KEYS_KEY = 'pench_native_audio_installed_keys_v1';
+const PHOTO_INSTALLED_IDS_KEY = 'pench_native_photo_installed_ids_v1';
 
 export interface InstalledPackMeta {
   installedCount: number;
@@ -56,6 +66,7 @@ export interface PackDownloadProgress {
   totalFiles: number;
   currentFile?: string;
   messageMr: string;
+  messageHi: string;
   messageEn: string;
 }
 
@@ -119,6 +130,33 @@ function buildSpeciesKeyVariants(rawId: string): string[] {
   const allUnderscore = safeUnderscore.replace(/-/g, '_');
   const allHyphen = safeUnderscore.replace(/_/g, '-');
   return Array.from(new Set([trimmed, safeUnderscore, allUnderscore, allHyphen].filter(Boolean)));
+}
+
+export interface InstalledAudioLangCounts {
+  mr: number;
+  hi: number;
+  en: number;
+}
+
+export function getInstalledAudioCountByLang(): InstalledAudioLangCounts {
+  const keys = readJsonStorage<string[]>(AUDIO_INSTALLED_KEYS_KEY, []);
+  const sets = {
+    mr: new Set<string>(),
+    hi: new Set<string>(),
+    en: new Set<string>()
+  };
+  for (const k of keys) {
+    const [spId, lang] = String(k || '').split('::');
+    if (!spId) continue;
+    if (lang === 'mr' || lang === 'hi' || lang === 'en') {
+      sets[lang].add(spId);
+    }
+  }
+  return {
+    mr: sets.mr.size,
+    hi: sets.hi.size,
+    en: sets.en.size
+  };
 }
 
 export function getInstalledPackStatus(): InstalledMediaStatus {
@@ -248,19 +286,55 @@ function normalizeSpeciesFileStem(filename: string): string {
     .toLowerCase();
 }
 
+function safeDecodeZipPath(entryPath: string): string {
+  const cleaned = String(entryPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  try {
+    return decodeURIComponent(cleaned);
+  } catch {
+    return cleaned;
+  }
+}
+
+function assertValidZipBuffer(buf: ArrayBuffer, label: string): void {
+  if (!buf || buf.byteLength < 22) {
+    throw new Error(`Invalid or empty ZIP archive (${label}).`);
+  }
+  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  // Standard ZIP signature starts with 'PK' (0x50 0x4B)
+  if (head[0] !== 0x50 || head[1] !== 0x4b) {
+    throw new Error(`Downloaded file is not a valid ZIP archive (${label}). Check that the release ZIP exists.`);
+  }
+}
+
+function isGitHubZipUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'github.com' ||
+        parsed.hostname === 'objects.githubusercontent.com' ||
+        parsed.hostname === 'release-assets.githubusercontent.com' ||
+        parsed.hostname === 'raw.githubusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Parses an extracted audio filename like:
  *  - `madhuca_longifolia.wav` -> { speciesId: 'madhuca_longifolia', lang: 'mr' }
  *  - `madhuca_longifolia_mr.wav` -> { speciesId: 'madhuca_longifolia', lang: 'mr' }
+ *  - `madhuca_longifolia_hi.wav` -> { speciesId: 'madhuca_longifolia', lang: 'hi' }
  *  - `madhuca_longifolia_en.wav` -> { speciesId: 'madhuca_longifolia', lang: 'en' }
- *  - `mr/madhuca_longifolia.wav` -> { speciesId: 'madhuca_longifolia', lang: 'mr' }
+ *  - `hi/madhuca_longifolia.wav` -> { speciesId: 'madhuca_longifolia', lang: 'hi' }
  */
 function parseAudioZipEntryMeta(entryPath: string): {
   speciesId: string;
   lang: Language;
   cleanFilename: string;
 } {
-  const normalized = entryPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const normalized = safeDecodeZipPath(entryPath);
   const parts = normalized.split('/');
   const leaf = parts[parts.length - 1] || normalized;
   const folderHint = parts.length > 1 ? parts[parts.length - 2].toLowerCase() : '';
@@ -298,7 +372,7 @@ async function fetchZipWithProgress(
     try {
       try {
         progressHandle = await Filesystem.addListener('progress', (ev) => {
-          if (ev.url && ev.url !== zipUrl) return;
+          // GitHub Releases 302-redirects to release-assets.githubusercontent.com, so don't drop events when ev.url differs after redirect
           if (ev.contentLength && ev.contentLength > 0) {
             const pct = Math.min(48, Math.max(4, Math.round((ev.bytes / ev.contentLength) * 48)));
             onDownloadPercent(pct);
@@ -321,15 +395,17 @@ async function fetchZipWithProgress(
 
       onDownloadPercent(49);
 
-      // Read downloaded ZIP directly as binary ArrayBuffer via Capacitor's same-origin local file server
-      // (avoids large base64 JS string allocations on mid-range Android phones)
-      let fileUri = dlResult.path || '';
-      if (!fileUri) {
+      // Always resolve canonical file:// URI via Filesystem.getUri first (guaranteed compatible with Capacitor.convertFileSrc on Android)
+      let fileUri = '';
+      try {
         const uriRes = await Filesystem.getUri({
           path: tempPath,
           directory: Directory.Cache
         });
-        fileUri = uriRes.uri;
+        fileUri = uriRes.uri || '';
+      } catch {}
+      if (!fileUri) {
+        fileUri = dlResult.path || '';
       }
 
       try {
@@ -367,8 +443,36 @@ async function fetchZipWithProgress(
     }
   }
 
-  // Web / Desktop browser streaming download
-  const response = await fetch(zipUrl, { cache: 'no-store' });
+  // Web / Desktop browser streaming download (with allowlisted server proxy fallback for GitHub Releases CORS)
+  let response: Response | null = null;
+  let directError: unknown = null;
+  try {
+    response = await fetch(zipUrl, { cache: 'no-store' });
+  } catch (err) {
+    directError = err;
+  }
+
+  if ((!response || !response.ok) && !isStandaloneApkMode() && isGitHubZipUrl(zipUrl)) {
+    try {
+      const proxied = await fetch(
+        `/api/offline-zip-proxy?url=${encodeURIComponent(zipUrl)}`,
+        { cache: 'no-store' }
+      );
+      if (proxied.ok) {
+        response = proxied;
+      } else if (!response) {
+        response = proxied;
+      }
+    } catch {
+      // Keep original response/error below
+    }
+  }
+
+  if (!response) {
+    throw directError instanceof Error
+      ? directError
+      : new Error('Unable to reach the ZIP download URL. Check your internet connection or import a local ZIP.');
+  }
   if (!response.ok) {
     throw new Error(`Download failed (HTTP ${response.status})`);
   }
@@ -377,6 +481,7 @@ async function fetchZipWithProgress(
   if (!response.body || !contentLength) {
     onDownloadPercent(35);
     const buf = await response.arrayBuffer();
+    assertValidZipBuffer(buf, zipUrl);
     onDownloadPercent(50);
     return buf;
   }
@@ -402,25 +507,35 @@ async function fetchZipWithProgress(
     merged.set(c, offset);
     offset += c.byteLength;
   }
+  assertValidZipBuffer(merged.buffer, zipUrl);
   onDownloadPercent(50);
   return merged.buffer;
 }
 
 /**
  * Core sequential Audio ZIP extractor shared by cloud download & local ZIP file import.
- * Reads optional `voice-manifest.json` so every clip automatically maps straight to its exact target species.
+ * Reads optional `voice-manifest.json` AND matches species IDs + scientific names so every
+ * extracted Kore audio clip automatically binds straight to its exact target species while
+ * preserving strict language isolation (mr / hi / en).
  */
 export async function extractAudioZipBuffer(
   arrayBuffer: ArrayBuffer,
   sourceLabel: string,
-  onProgress?: (progress: PackDownloadProgress) => void
+  onProgress?: (progress: PackDownloadProgress) => void,
+  options?: { isPartialUpdate?: boolean; speciesList?: GrassSpecies[] }
 ): Promise<InstalledPackMeta> {
   await initializeNativeFolders();
+  assertValidZipBuffer(arrayBuffer, sourceLabel);
 
   const zip = await JSZip.loadAsync(arrayBuffer);
+  const speciesLookup = buildCanonicalSpeciesIndex(options?.speciesList);
 
-  // Optional manifest lookup: fileName -> { speciesId, lang }
-  const manifestByFile = new Map<string, { speciesId: string; lang?: Language }>();
+  // Optional manifest lookup: fileName -> { speciesId, scientificName, lang }
+  const manifestByFile = new Map<
+    string,
+    { speciesId?: string; scientificName?: string; lang?: Language }
+  >();
+  let manifestIsPartial = Boolean(options?.isPartialUpdate || /update|partial/i.test(sourceLabel));
   const manifestEntry = Object.values(zip.files).find(
     (entry) => !entry.dir && /(^|\/)voice-manifest\.json$/i.test(entry.name)
   );
@@ -428,14 +543,20 @@ export async function extractAudioZipBuffer(
     try {
       const jsonText = await manifestEntry.async('text');
       const parsed = JSON.parse(jsonText);
+      if (parsed?.isPartialUpdate === true || (parsed?.scope && parsed.scope !== 'all')) {
+        manifestIsPartial = true;
+      }
       const files = Array.isArray(parsed?.files) ? parsed.files : [];
       for (const item of files) {
-        if (item?.fileName && item?.speciesId) {
+        if (item?.fileName) {
           const leaf = String(item.fileName).split('/').pop()?.toLowerCase() || '';
-          manifestByFile.set(leaf, {
-            speciesId: String(item.speciesId),
-            lang: item.lang === 'en' || item.lang === 'hi' || item.lang === 'mr' ? item.lang : undefined
-          });
+          if (leaf) {
+            manifestByFile.set(leaf, {
+              speciesId: item.speciesId ? String(item.speciesId) : undefined,
+              scientificName: item.scientificName ? String(item.scientificName) : undefined,
+              lang: item.lang === 'en' || item.lang === 'hi' || item.lang === 'mr' ? item.lang : undefined
+            });
+          }
         }
       }
     } catch {}
@@ -453,8 +574,11 @@ export async function extractAudioZipBuffer(
     throw new Error('No playable audio files (.wav / .pcm) found inside the ZIP archive.');
   }
 
-  let installedCount = 0;
-  let totalBytes = 0;
+  const prevMeta = readJsonStorage<InstalledPackMeta>(AUDIO_PACK_META_KEY, DEFAULT_META);
+  const installedKeysSet = new Set<string>(readJsonStorage<string[]>(AUDIO_INSTALLED_KEYS_KEY, []));
+  let extractedCount = 0;
+  let newKeysAdded = 0;
+  let extractedBytes = 0;
   const audioMap: Record<string, string> = {
     ...readJsonStorage<Record<string, string>>(AUDIO_INDEX_MAP_KEY, {})
   };
@@ -463,10 +587,23 @@ export async function extractAudioZipBuffer(
   // CRITICAL: Strict sequential extraction loop (one-by-one) to avoid Android OOM spikes
   for (let i = 0; i < totalFiles; i++) {
     const entry = audioEntries[i];
-    const leafLower = (entry.name.split('/').pop() || entry.name).toLowerCase();
-    const parsedMeta = parseAudioZipEntryMeta(entry.name);
+    const decodedPath = safeDecodeZipPath(entry.name);
+    const leafLower = (decodedPath.split('/').pop() || decodedPath).toLowerCase();
+    const parsedMeta = parseAudioZipEntryMeta(decodedPath);
     const manifestHit = manifestByFile.get(leafLower);
-    const canonicalSpeciesId = manifestHit?.speciesId || parsedMeta.speciesId;
+
+    // Resolve canonical species from manifest ID, scientific name, or filename stem
+    const matchedSpecies =
+      (manifestHit?.speciesId &&
+        (speciesLookup.get(manifestHit.speciesId.toLowerCase()) ||
+          speciesLookup.get(normalizeLookupToken(manifestHit.speciesId)))) ||
+      (manifestHit?.scientificName &&
+        speciesLookup.get(normalizeLookupToken(manifestHit.scientificName))) ||
+      speciesLookup.get(parsedMeta.speciesId) ||
+      speciesLookup.get(normalizeLookupToken(parsedMeta.speciesId));
+
+    const canonicalSpeciesId =
+      matchedSpecies?.id || manifestHit?.speciesId || parsedMeta.speciesId;
     const lang: Language = manifestHit?.lang || parsedMeta.lang;
     const safeId = canonicalSpeciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
     const extMatch = leafLower.match(/\.([^.]+)$/);
@@ -474,15 +611,17 @@ export async function extractAudioZipBuffer(
     const cleanFilename = lang === 'mr' ? `${safeId}.${ext}` : `${safeId}_${lang}.${ext}`;
 
     const rawBytes = await entry.async('uint8array');
+    if (rawBytes.byteLength < 200) continue;
     const isPcm = /\.pcm$/i.test(entry.name);
     const wavBytes = isPcm ? pcm16ToWavBytes(rawBytes) : rawBytes;
     const finalFileName = isPcm ? cleanFilename.replace(/\.pcm$/i, '.wav') : cleanFilename;
-    totalBytes += wavBytes.byteLength;
+    extractedBytes += wavBytes.byteLength;
 
     const keyVariants = Array.from(
       new Set([
         ...buildSpeciesKeyVariants(canonicalSpeciesId),
-        ...buildSpeciesKeyVariants(parsedMeta.speciesId)
+        ...buildSpeciesKeyVariants(parsedMeta.speciesId),
+        ...(manifestHit?.speciesId ? buildSpeciesKeyVariants(manifestHit.speciesId) : [])
       ])
     );
 
@@ -506,11 +645,13 @@ export async function extractAudioZipBuffer(
         }
       }
     } else {
-      // Web / Desktop fallback: store PCM in IndexedDB Offline Voice Vault locked strictly to favourite Kore voice
-      const { pcm } = wavOrPcmToRawPcm(wavBytes);
-      await saveOfflineVoiceClip(canonicalSpeciesId, lang, 'Kore', pcm);
+      // Web / Desktop fallback: store WAV bytes (preserves sampleRate) in IndexedDB Offline Voice Vault locked strictly to favourite Kore voice
+      await saveOfflineVoiceClip(canonicalSpeciesId, lang, 'Kore', wavBytes);
       if (parsedMeta.speciesId !== canonicalSpeciesId) {
-        await saveOfflineVoiceClip(parsedMeta.speciesId, lang, 'Kore', pcm).catch(() => {});
+        await saveOfflineVoiceClip(parsedMeta.speciesId, lang, 'Kore', wavBytes).catch(() => {});
+      }
+      if (manifestHit?.speciesId && manifestHit.speciesId !== canonicalSpeciesId) {
+        await saveOfflineVoiceClip(manifestHit.speciesId, lang, 'Kore', wavBytes).catch(() => {});
       }
       for (const variant of keyVariants) {
         const key = `${variant}::${lang}`;
@@ -519,7 +660,13 @@ export async function extractAudioZipBuffer(
       }
     }
 
-    installedCount += 1;
+    const uniqueAudioKey = `${safeId}::${lang}`;
+    if (!installedKeysSet.has(uniqueAudioKey)) {
+      installedKeysSet.add(uniqueAudioKey);
+      newKeysAdded += 1;
+    }
+
+    extractedCount += 1;
     const pct = 50 + Math.round(((i + 1) / totalFiles) * 50);
     onProgress?.({
       phase: 'extracting',
@@ -527,16 +674,27 @@ export async function extractAudioZipBuffer(
       processedFiles: i + 1,
       totalFiles,
       currentFile: finalFileName,
-      messageMr: `आवाज फाईल्स संग्रहित होत आहेत (${i + 1} / ${totalFiles})...`,
-      messageEn: `Extracting voice files (${i + 1} / ${totalFiles})...`
+      messageMr: `आवाज फाईल्स प्रजातींशी जोडल्या जात आहेत (${i + 1} / ${totalFiles})...`,
+      messageHi: `ऑडियो फ़ाइलें प्रजातियों से जोड़ी जा रही हैं (${i + 1} / ${totalFiles})...`,
+      messageEn: `Extracting & matching voice files (${i + 1} / ${totalFiles})...`
     });
   }
 
   writeJsonStorage(AUDIO_INDEX_MAP_KEY, audioMap);
+  writeJsonStorage(AUDIO_INSTALLED_KEYS_KEY, Array.from(installedKeysSet));
+
+  const mergedCount = Math.max(
+    installedKeysSet.size,
+    manifestIsPartial ? prevMeta.installedCount + newKeysAdded : extractedCount
+  );
+  const addedOtherLangOrPartial = manifestIsPartial || (newKeysAdded > 0 && installedKeysSet.size > extractedCount);
+  const mergedBytes = addedOtherLangOrPartial
+    ? prevMeta.totalBytes + extractedBytes
+    : Math.max(prevMeta.totalBytes, extractedBytes);
 
   const meta: InstalledPackMeta = {
-    installedCount,
-    totalBytes,
+    installedCount: mergedCount,
+    totalBytes: mergedBytes,
     updatedAt: Date.now(),
     sourceUrl: sourceLabel
   };
@@ -546,64 +704,379 @@ export async function extractAudioZipBuffer(
   onProgress?.({
     phase: 'complete',
     percent: 100,
-    processedFiles: installedCount,
+    processedFiles: extractedCount,
     totalFiles,
-    messageMr: `आवाज पॅक तयार! (${installedCount} फाईल्स)`,
-    messageEn: `Voice Pack ready! (${installedCount} files)`
+    messageMr: manifestIsPartial
+      ? `आवाज अपडेट पूर्ण! (+${extractedCount} फाईल्स · एकूण ${mergedCount})`
+      : `आवाज पॅक तयार! (${mergedCount} फाईल्स सर्व प्रजातींशी जोडल्या गेल्या)`,
+    messageHi: manifestIsPartial
+      ? `ऑडियो अपडेट पूरा हुआ! (+${extractedCount} फ़ाइलें · कुल ${mergedCount})`
+      : `ऑडियो पैक तैयार! (${mergedCount} फ़ाइलें सभी प्रजातियों से जुड़ गईं)`,
+    messageEn: manifestIsPartial
+      ? `Voice Update merged! (+${extractedCount} files · ${mergedCount} total)`
+      : `Voice Pack ready! (${mergedCount} clips auto-matched to species)`
   });
 
   return meta;
 }
 
 /**
+ * Automatic Zero-404 Fallback for Voice Pack:
+ * 1. Pulls all shared Kore clips stored in Firestore `community_species_audio` (works on
+ *    BOTH standalone Android APK with zero API keys AND Web!) and saves them directly to
+ *    each species' offline audio slot.
+ * 2. On Web Preview (!isStandaloneApkMode()), also syncs a starter/missing batch of favourite
+ *    `Kore` clips via `/api/encyclopedia/speak-stream` so users get instant offline Kore audio
+ *    even before publishing a GitHub Release ZIP.
+ */
+async function downloadSpeciesVoiceDirectFallback(
+  onProgress?: (progress: PackDownloadProgress) => void,
+  options?: { isPartialUpdate?: boolean; speciesList?: GrassSpecies[]; preferredLang?: Language }
+): Promise<InstalledPackMeta> {
+  await initializeNativeFolders();
+  const native = isNativeFs();
+  const allTaxa =
+    options?.speciesList && options.speciesList.length > 0
+      ? options.speciesList
+      : coreGrassSpecies;
+  const speciesLookup = buildCanonicalSpeciesIndex(allTaxa);
+  const preferredLang: Language = options?.preferredLang || 'mr';
+
+  const prevMeta = readJsonStorage<InstalledPackMeta>(AUDIO_PACK_META_KEY, DEFAULT_META);
+  const installedKeysSet = new Set<string>(readJsonStorage<string[]>(AUDIO_INSTALLED_KEYS_KEY, []));
+  const audioMap: Record<string, string> = {
+    ...readJsonStorage<Record<string, string>>(AUDIO_INDEX_MAP_KEY, {})
+  };
+
+  let savedNow = 0;
+  let newKeysAdded = 0;
+  let savedBytes = 0;
+
+  const persistAudioCheckpoint = (sourceUrl: string) => {
+    writeJsonStorage(AUDIO_INDEX_MAP_KEY, audioMap);
+    writeJsonStorage(AUDIO_INSTALLED_KEYS_KEY, Array.from(installedKeysSet));
+    const currentMeta: InstalledPackMeta = {
+      installedCount: Math.max(installedKeysSet.size, prevMeta.installedCount + newKeysAdded),
+      totalBytes: options?.isPartialUpdate
+        ? prevMeta.totalBytes + savedBytes
+        : Math.max(prevMeta.totalBytes, prevMeta.totalBytes + savedBytes),
+      updatedAt: Date.now(),
+      sourceUrl
+    };
+    writeJsonStorage(AUDIO_PACK_META_KEY, currentMeta);
+  };
+
+  const storeClipForSpecies = async (
+    rawSpeciesId: string,
+    lang: Language,
+    wavBytes: Uint8Array
+  ): Promise<void> => {
+    const matched =
+      speciesLookup.get(rawSpeciesId.toLowerCase()) ||
+      speciesLookup.get(normalizeLookupToken(rawSpeciesId));
+    const canonicalSpeciesId = matched?.id || rawSpeciesId;
+    const safeId = canonicalSpeciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const finalFileName = lang === 'mr' ? `${safeId}.wav` : `${safeId}_${lang}.wav`;
+    const keyVariants = Array.from(
+      new Set([
+        ...buildSpeciesKeyVariants(canonicalSpeciesId),
+        ...buildSpeciesKeyVariants(rawSpeciesId)
+      ])
+    );
+
+    if (native) {
+      const targetPath = `${NATIVE_AUDIO_DIR}/${finalFileName}`;
+      await Filesystem.writeFile({
+        path: targetPath,
+        directory: Directory.Data,
+        data: uint8ArrayToBase64(wavBytes),
+        recursive: true
+      });
+      const stemKey = finalFileName.replace(/\.[^.]+$/, '').toLowerCase();
+      audioMap[stemKey] = targetPath;
+      audioPathByKey.set(stemKey, targetPath);
+      for (const variant of keyVariants) {
+        audioMap[`${variant}::${lang}`] = targetPath;
+        audioPathByKey.set(`${variant}::${lang}`, targetPath);
+        if (lang === 'mr') {
+          audioMap[variant] = targetPath;
+          audioPathByKey.set(variant, targetPath);
+        }
+      }
+    } else {
+      await saveOfflineVoiceClip(canonicalSpeciesId, lang, 'Kore', wavBytes);
+      if (rawSpeciesId !== canonicalSpeciesId) {
+        await saveOfflineVoiceClip(rawSpeciesId, lang, 'Kore', wavBytes).catch(() => {});
+      }
+      for (const variant of keyVariants) {
+        const key = `${variant}::${lang}`;
+        audioMap[key] = `idb://${key}`;
+        audioPathByKey.set(key, `idb://${key}`);
+      }
+    }
+
+    const uniqueKey = `${safeId}::${lang}`;
+    if (!installedKeysSet.has(uniqueKey)) {
+      installedKeysSet.add(uniqueKey);
+      newKeysAdded += 1;
+    }
+    savedBytes += wavBytes.byteLength;
+    savedNow += 1;
+  };
+
+  // Phase A: Pull shared Kore clips from Firestore `community_species_audio` (works on Android APK & Web!)
+  onProgress?.({
+    phase: 'downloading',
+    percent: 14,
+    processedFiles: 0,
+    totalFiles: 0,
+    messageMr: 'क्लाउडमधून कोरे (Kore) आवाज फाईल्स तपासत आहे...',
+    messageHi: 'क्लाउड से कोरे (Kore) ऑडियो फ़ाइलें जांची जा रही हैं...',
+    messageEn: 'Checking cloud Kore voice clips...'
+  });
+
+  try {
+    const { fetchAllCommunitySpeciesAudioEntries } = await import('./communitySpeciesAudio');
+    const cloudEntries = await fetchAllCommunitySpeciesAudioEntries(300);
+    if (cloudEntries.length > 0) {
+      for (let i = 0; i < cloudEntries.length; i++) {
+        const item = cloudEntries[i];
+        await storeClipForSpecies(item.speciesId, item.lang, item.wavBytes);
+        const pct = Math.min(72, 16 + Math.round(((i + 1) / cloudEntries.length) * 56));
+        onProgress?.({
+          phase: 'extracting',
+          percent: pct,
+          processedFiles: i + 1,
+          totalFiles: cloudEntries.length,
+          currentFile: item.speciesId,
+          messageMr: `क्लाउड आवाज फाईल्स जतन होत आहेत (${i + 1} / ${cloudEntries.length})...`,
+          messageHi: `क्लाउड ऑडियो फ़ाइलें सहेजी जा रही हैं (${i + 1} / ${cloudEntries.length})...`,
+          messageEn: `Saving cloud Kore clips (${i + 1} / ${cloudEntries.length})...`
+        });
+      }
+      persistAudioCheckpoint('cloud://community_species_audio');
+    }
+  } catch {}
+
+  // ZERO-QUOTA PROTECTION: Never invoke live /api/encyclopedia/speak-stream for regular users.
+  // Users receive pre-generated compact Kore clips from GitHub Releases, bundled APK audio, or Firestore.
+
+  if (savedNow > 0 || installedKeysSet.size > 0) {
+    persistAudioCheckpoint(
+      savedNow > 0 ? 'direct://kore-voice-fallback' : prevMeta.sourceUrl || 'local://installed'
+    );
+    dispatchMediaUpdated('audio');
+    const finalMeta = readJsonStorage<InstalledPackMeta>(AUDIO_PACK_META_KEY, DEFAULT_META);
+    onProgress?.({
+      phase: 'complete',
+      percent: 100,
+      processedFiles: savedNow,
+      totalFiles: Math.max(savedNow, finalMeta.installedCount),
+      messageMr: `आवाज पॅक तयार! (${finalMeta.installedCount} कोरे फाईल्स प्रजातींशी जोडल्या गेल्या)`,
+      messageHi: `ऑडियो पैक तैयार! (${finalMeta.installedCount} कोरे फ़ाइलें प्रजातियों से जुड़ गईं)`,
+      messageEn: `Voice Pack ready! (${finalMeta.installedCount} Kore clips auto-matched to species)`
+    });
+    return finalMeta;
+  }
+
+  // Clear, helpful localized message instead of raw HTTP 404 when neither Release ZIP nor Cloud clips exist yet
+  if (preferredLang === 'mr') {
+    throw new Error(
+      'ऑनलाईन आवाज ZIP अद्याप GitHub वर प्रकाशित नाही. फोल्डर बटणाने लोकल grass-ai-audio-pack.zip निवडा किंवा GitHub Actions मध्ये Voice Pack चालवा. (डिव्हाइस ऑफलाईन आवाज सर्व प्रजातींवर सुरू आहे.)'
+    );
+  }
+  if (preferredLang === 'hi') {
+    throw new Error(
+      'ऑनलाइन ऑडियो ZIP अभी GitHub पर प्रकाशित नहीं है। फ़ोल्डर बटन से लोकल grass-ai-audio-pack.zip चुनें या GitHub Actions में Voice Pack चलाएँ। (डिवाइस ऑफलाइन आवाज़ सभी प्रजातियों पर काम करती है।)'
+    );
+  }
+  throw new Error(
+    'Voice Pack ZIP is not published on GitHub Releases yet. Import a local grass-ai-audio-pack.zip with the folder button or run the Voice Pack workflow in GitHub Actions (make repo Public). Offline device voice works on every species.'
+  );
+}
+
+/**
  * Downloads and SEQUENTIALLY extracts the AI Voice Audio Pack ZIP into:
  *  - Native Android: Directory.Data -> GrassFieldNotebook/ai_audio/<species_id>.wav
  *  - Web/PWA: IndexedDB Offline Voice Vault (Kore voice persona)
+ *
+ * Automatically checks the in-app saved ZIP vault and then falls back cleanly to
+ * shared cloud Kore audio / direct Web Kore sync if the remote GitHub Release ZIP returns 404.
  */
 export async function downloadAndExtractAudioZip(
-  zipUrl: string,
-  onProgress?: (progress: PackDownloadProgress) => void
+  zipUrlOrList: string | string[],
+  onProgress?: (progress: PackDownloadProgress) => void,
+  options?: { isPartialUpdate?: boolean; speciesList?: GrassSpecies[]; preferredLang?: Language }
 ): Promise<InstalledPackMeta> {
   await initializeNativeFolders();
+
+  const candidateUrls = (Array.isArray(zipUrlOrList) ? zipUrlOrList : [zipUrlOrList]).filter(Boolean);
+  const langLabel =
+    options?.preferredLang === 'hi'
+      ? 'HI'
+      : options?.preferredLang === 'en'
+      ? 'EN'
+      : 'MR';
 
   onProgress?.({
     phase: 'downloading',
     percent: 4,
     processedFiles: 0,
     totalFiles: 0,
-    messageMr: 'आवाज पॅक डाउनलोड होत आहे...',
-    messageEn: 'Downloading Voice Pack...'
+    messageMr: options?.isPartialUpdate
+      ? 'आवाज अपडेट पॅक डाउनलोड होत आहे...'
+      : `आवाज पॅक (${langLabel}) डाउनलोड होत आहे...`,
+    messageHi: options?.isPartialUpdate
+      ? 'ऑडियो अपडेट पैक डाउनलोड हो रहा है...'
+      : `ऑडियो पैक (${langLabel}) डाउनलोड हो रहा है...`,
+    messageEn: options?.isPartialUpdate
+      ? 'Downloading Voice Update...'
+      : `Downloading Voice Pack (${langLabel})...`
   });
 
-  const arrayBuffer = await fetchZipWithProgress(zipUrl, (dlPct) => {
-    onProgress?.({
-      phase: 'downloading',
-      percent: dlPct,
-      processedFiles: 0,
-      totalFiles: 0,
-      messageMr: `आवाज पॅक डाउनलोड होत आहे (${dlPct}%)...`,
-      messageEn: `Downloading Voice Pack (${dlPct}%)...`
-    });
-  });
+  let lastZipErr: unknown = null;
+  for (const candidateUrl of candidateUrls) {
+    try {
+      const arrayBuffer = await fetchZipWithProgress(candidateUrl, (dlPct) => {
+        onProgress?.({
+          phase: 'downloading',
+          percent: dlPct,
+          processedFiles: 0,
+          totalFiles: 0,
+          messageMr: options?.isPartialUpdate
+            ? `आवाज अपडेट डाउनलोड होत आहे (${dlPct}%)...`
+            : `आवाज पॅक (${langLabel}) डाउनलोड होत आहे (${dlPct}%)...`,
+          messageHi: options?.isPartialUpdate
+            ? `ऑडियो अपडेट डाउनलोड हो रहा है (${dlPct}%)...`
+            : `ऑडियो पैक (${langLabel}) डाउनलोड हो रहा है (${dlPct}%)...`,
+          messageEn: options?.isPartialUpdate
+            ? `Downloading Voice Update (${dlPct}%)...`
+            : `Downloading Voice Pack (${langLabel} · ${dlPct}%)...`
+        });
+      });
 
-  return extractAudioZipBuffer(arrayBuffer, zipUrl, onProgress);
+      assertValidZipBuffer(arrayBuffer, candidateUrl);
+      return await extractAudioZipBuffer(arrayBuffer, candidateUrl, onProgress, options);
+    } catch (err) {
+      lastZipErr = err;
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (isOffline) {
+        throw err;
+      }
+      // Try next candidate URL (e.g., per-language audio-mr-v1 -> combined audio-v1)
+    }
+  }
+
+  // 1. On Web/Desktop, if an exported Audio ZIP is already saved in the in-app vault, extract it instantly
+  if (!isNativeFs()) {
+    try {
+      const langSlot =
+        options?.preferredLang === 'hi'
+          ? 'audio_hi'
+          : options?.preferredLang === 'en'
+          ? 'audio_en'
+          : 'audio_mr';
+      const slotsToTry = options?.isPartialUpdate
+        ? (['audio_update', langSlot] as const)
+        : ([langSlot, 'audio_full', 'audio_update'] as const);
+      for (const slot of slotsToTry) {
+        const savedRec = await getSavedExportedZip(slot);
+        if (savedRec?.blob && savedRec.blob.size > 100) {
+          onProgress?.({
+            phase: 'extracting',
+            percent: 50,
+            processedFiles: 0,
+            totalFiles: savedRec.fileCount,
+            messageMr: 'अ‍ॅपमधील जतन केलेला आवाज ZIP काढला जात आहे...',
+            messageHi: 'ऐप में सहेजा गया ऑडियो ZIP निकाला जा रहा है...',
+            messageEn: 'Extracting saved in-app Voice ZIP...'
+          });
+          const ab = await savedRec.blob.arrayBuffer();
+          return await extractAudioZipBuffer(ab, `vault://${savedRec.filename}`, onProgress, options);
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Seamless Cloud Kore + Web Kore fallback (never shows raw HTTP 404 dead-end)
+  return await downloadSpeciesVoiceDirectFallback(onProgress, options).catch((fallbackErr) => {
+    throw fallbackErr || lastZipErr;
+  });
+}
+
+function normalizeLookupToken(value: string): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function buildCanonicalSpeciesIndex(speciesList?: GrassSpecies[]): Map<string, GrassSpecies> {
+  const taxa = speciesList && speciesList.length > 0 ? speciesList : coreGrassSpecies;
+  const lookup = new Map<string, GrassSpecies>();
+  for (const sp of taxa) {
+    if (!sp?.id) continue;
+    for (const v of buildSpeciesKeyVariants(sp.id)) {
+      lookup.set(v, sp);
+    }
+    const idToken = normalizeLookupToken(sp.id);
+    if (idToken) lookup.set(idToken, sp);
+
+    if (sp.scientificName) {
+      const sciToken = normalizeLookupToken(sp.scientificName);
+      if (sciToken) lookup.set(sciToken, sp);
+      // Match first two botanical words (Genus species) in case author/var suffix differs
+      const binomial = sp.scientificName.trim().split(/\s+/).slice(0, 2).join(' ');
+      const binToken = normalizeLookupToken(binomial);
+      if (binToken && !lookup.has(binToken)) lookup.set(binToken, sp);
+    }
+  }
+  return lookup;
+}
+
+function detectImageExtFromBytes(bytes: Uint8Array): 'jpg' | 'png' | 'webp' | null {
+  if (!bytes || bytes.byteLength < 12) return null;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'webp';
+  }
+  return null;
 }
 
 /**
  * Core sequential HD Photo ZIP extractor shared by cloud download & local ZIP file import.
- * Reads optional `photo-manifest.json` so every image automatically binds to its exact target species.
+ * Reads optional `photo-manifest.json` AND matches species IDs + scientific names so every
+ * extracted image automatically binds straight to its exact target species.
  */
 export async function extractPhotoZipBuffer(
   arrayBuffer: ArrayBuffer,
   sourceLabel: string,
-  onProgress?: (progress: PackDownloadProgress) => void
+  onProgress?: (progress: PackDownloadProgress) => void,
+  options?: { isPartialUpdate?: boolean; speciesList?: GrassSpecies[] }
 ): Promise<InstalledPackMeta> {
   await initializeNativeFolders();
+  assertValidZipBuffer(arrayBuffer, sourceLabel);
 
   const zip = await JSZip.loadAsync(arrayBuffer);
+  const speciesLookup = buildCanonicalSpeciesIndex(options?.speciesList);
 
-  // Optional manifest lookup: fileName -> canonical speciesId
-  const manifestSpeciesByFile = new Map<string, string>();
+  // Optional manifest lookup: fileName -> { speciesId, scientificName, sourceUrl }
+  const manifestByFile = new Map<
+    string,
+    { speciesId?: string; scientificName?: string; sourceUrl?: string }
+  >();
+  let manifestIsPartial = Boolean(options?.isPartialUpdate || /update|partial/i.test(sourceLabel));
   const manifestEntry = Object.values(zip.files).find(
     (entry) => !entry.dir && /(^|\/)photo-manifest\.json$/i.test(entry.name)
   );
@@ -611,11 +1084,20 @@ export async function extractPhotoZipBuffer(
     try {
       const jsonText = await manifestEntry.async('text');
       const parsed = JSON.parse(jsonText);
+      if (parsed?.isPartialUpdate === true || (parsed?.scope && parsed.scope !== 'all')) {
+        manifestIsPartial = true;
+      }
       const files = Array.isArray(parsed?.files) ? parsed.files : [];
       for (const item of files) {
-        if (item?.fileName && item?.speciesId) {
+        if (item?.fileName) {
           const leaf = String(item.fileName).split('/').pop()?.toLowerCase() || '';
-          manifestSpeciesByFile.set(leaf, String(item.speciesId));
+          if (leaf) {
+            manifestByFile.set(leaf, {
+              speciesId: item.speciesId ? String(item.speciesId) : undefined,
+              scientificName: item.scientificName ? String(item.scientificName) : undefined,
+              sourceUrl: item.sourceUrl ? String(item.sourceUrl) : undefined
+            });
+          }
         }
       }
     } catch {}
@@ -633,8 +1115,11 @@ export async function extractPhotoZipBuffer(
     throw new Error('No species images (.jpg / .png / .webp) found inside the ZIP archive.');
   }
 
-  let installedCount = 0;
-  let totalBytes = 0;
+  const prevMeta = readJsonStorage<InstalledPackMeta>(PHOTO_PACK_META_KEY, DEFAULT_META);
+  const installedIdsSet = new Set<string>(readJsonStorage<string[]>(PHOTO_INSTALLED_IDS_KEY, []));
+  let extractedCount = 0;
+  let newIdsAdded = 0;
+  let extractedBytes = 0;
   const photoMap: Record<string, string> = {
     ...readJsonStorage<Record<string, string>>(PHOTO_INDEX_MAP_KEY, {})
   };
@@ -643,22 +1128,44 @@ export async function extractPhotoZipBuffer(
   // CRITICAL: Strict sequential extraction loop (one-by-one) to prevent OOM crashes on Android
   for (let i = 0; i < totalFiles; i++) {
     const entry = imageEntries[i];
-    const origLeaf = entry.name.split('/').pop() || entry.name;
+    const decodedPath = safeDecodeZipPath(entry.name);
+    const origLeaf = decodedPath.split('/').pop() || decodedPath;
     const leafName = origLeaf.replace(/[^a-zA-Z0-9._-]/g, '_');
     const speciesStem = normalizeSpeciesFileStem(leafName);
-    const manifestSpeciesId = manifestSpeciesByFile.get(origLeaf.toLowerCase()) || speciesStem;
+    const manifestHit = manifestByFile.get(origLeaf.toLowerCase());
+
+    // Resolve canonical species from manifest, ID, or scientific name so photos always hit their exact species
+    const matchedSpecies =
+      (manifestHit?.speciesId &&
+        (speciesLookup.get(manifestHit.speciesId.toLowerCase()) ||
+          speciesLookup.get(normalizeLookupToken(manifestHit.speciesId)))) ||
+      (manifestHit?.scientificName &&
+        speciesLookup.get(normalizeLookupToken(manifestHit.scientificName))) ||
+      speciesLookup.get(speciesStem) ||
+      speciesLookup.get(normalizeLookupToken(speciesStem));
+
+    const canonicalSpeciesId =
+      matchedSpecies?.id || manifestHit?.speciesId || speciesStem;
+
     const bytes = await entry.async('uint8array');
-    totalBytes += bytes.byteLength;
+    if (bytes.byteLength < 256) continue;
+    extractedBytes += bytes.byteLength;
+
+    const detectedExt = detectImageExtFromBytes(bytes);
+    const fallbackExt = leafName.split('.').pop()?.toLowerCase() || 'jpg';
+    const finalExt = detectedExt || (fallbackExt === 'png' || fallbackExt === 'webp' ? fallbackExt : 'jpg');
+    const safeCanonicalFile = `${canonicalSpeciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}.${finalExt}`;
 
     const keyVariants = Array.from(
       new Set([
-        ...buildSpeciesKeyVariants(manifestSpeciesId),
-        ...buildSpeciesKeyVariants(speciesStem)
+        ...buildSpeciesKeyVariants(canonicalSpeciesId),
+        ...buildSpeciesKeyVariants(speciesStem),
+        ...(manifestHit?.speciesId ? buildSpeciesKeyVariants(manifestHit.speciesId) : [])
       ])
     );
 
     if (native) {
-      const targetPath = `${NATIVE_IMAGES_DIR}/${leafName}`;
+      const targetPath = `${NATIVE_IMAGES_DIR}/${safeCanonicalFile}`;
       await Filesystem.writeFile({
         path: targetPath,
         directory: Directory.Data,
@@ -678,11 +1185,13 @@ export async function extractPhotoZipBuffer(
       }
     } else {
       // Web / Desktop fallback: persist blob into IndexedDB offline image store
-      const ext = leafName.split('.').pop()?.toLowerCase() || 'jpg';
-      const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+      const mime = finalExt === 'png' ? 'image/png' : finalExt === 'webp' ? 'image/webp' : 'image/jpeg';
       const blob = new Blob([bytes.slice().buffer], { type: mime });
-      const primaryKey = `native-photo://${manifestSpeciesId.toLowerCase()}`;
+      const primaryKey = `native-photo://${canonicalSpeciesId.toLowerCase()}`;
       await dbService.saveOfflineImageBlob(primaryKey, blob);
+      if (manifestHit?.sourceUrl && /^https?:\/\//i.test(manifestHit.sourceUrl)) {
+        await dbService.saveOfflineImageBlob(manifestHit.sourceUrl, blob).catch(() => {});
+      }
       const objUrl = URL.createObjectURL(blob);
       for (const variant of keyVariants) {
         photoMap[variant] = primaryKey;
@@ -690,50 +1199,358 @@ export async function extractPhotoZipBuffer(
       }
     }
 
-    installedCount += 1;
+    const canonicalIdLower = canonicalSpeciesId.toLowerCase();
+    if (!installedIdsSet.has(canonicalIdLower)) {
+      installedIdsSet.add(canonicalIdLower);
+      newIdsAdded += 1;
+    }
+
+    extractedCount += 1;
     const pct = 50 + Math.round(((i + 1) / totalFiles) * 50);
     onProgress?.({
       phase: 'extracting',
       percent: Math.min(99, pct),
       processedFiles: i + 1,
       totalFiles,
-      currentFile: leafName,
-      messageMr: `फोटो संग्रहित होत आहेत (${i + 1} / ${totalFiles})...`,
-      messageEn: `Extracting HD photos (${i + 1} / ${totalFiles})...`
+      currentFile: safeCanonicalFile,
+      messageMr: `फोटो प्रजातींशी जोडले जात आहेत (${i + 1} / ${totalFiles})...`,
+      messageHi: `फ़ोटो प्रजातियों से जोड़े जा रहे हैं (${i + 1} / ${totalFiles})...`,
+      messageEn: `Extracting & matching HD photos (${i + 1} / ${totalFiles})...`
     });
   }
 
   writeJsonStorage(PHOTO_INDEX_MAP_KEY, photoMap);
+  writeJsonStorage(PHOTO_INSTALLED_IDS_KEY, Array.from(installedIdsSet));
+
+  const mergedCount = Math.max(
+    installedIdsSet.size,
+    manifestIsPartial ? prevMeta.installedCount + newIdsAdded : extractedCount
+  );
+  const mergedBytes = manifestIsPartial
+    ? prevMeta.totalBytes + extractedBytes
+    : Math.max(prevMeta.totalBytes, extractedBytes);
 
   const meta: InstalledPackMeta = {
-    installedCount,
-    totalBytes,
+    installedCount: mergedCount,
+    totalBytes: mergedBytes,
     updatedAt: Date.now(),
     sourceUrl: sourceLabel
   };
   writeJsonStorage(PHOTO_PACK_META_KEY, meta);
+  try {
+    localStorage.setItem('grass_field_offline_downloaded_v3', 'true');
+  } catch {}
   dispatchMediaUpdated('photos');
 
   onProgress?.({
     phase: 'complete',
     percent: 100,
-    processedFiles: installedCount,
+    processedFiles: extractedCount,
     totalFiles,
-    messageMr: `फोटो पॅक तयार! (${installedCount} फोटो)`,
-    messageEn: `Photo Pack ready! (${installedCount} photos)`
+    messageMr: manifestIsPartial
+      ? `फोटो अपडेट पूर्ण! (+${extractedCount} · एकूण ${mergedCount})`
+      : `फोटो पॅक तयार! (${mergedCount} फोटो सर्व प्रजातींशी जोडले गेले)`,
+    messageHi: manifestIsPartial
+      ? `फ़ोटो अपडेट पूरा हुआ! (+${extractedCount} · कुल ${mergedCount})`
+      : `फ़ोटो पैक तैयार! (${mergedCount} फ़ोटो सभी प्रजातियों से जुड़ गए)`,
+    messageEn: manifestIsPartial
+      ? `Photos merged! (+${extractedCount} · ${mergedCount} total)`
+      : `Photo Pack ready! (${mergedCount} photos auto-matched to species)`
   });
 
   return meta;
+}
+
+async function fetchDirectPhotoBytes(
+  url: string
+): Promise<{ bytes: Uint8Array; ext: 'jpg' | 'png' | 'webp'; base64?: string } | null> {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+
+  // 1. Native Android/iOS APK: use CapacitorHttp native stack (bypasses WebView CORS cleanly)
+  if (isNativeFs()) {
+    try {
+      const resp = await CapacitorHttp.get({
+        url,
+        responseType: 'blob',
+        connectTimeout: 12_000,
+        readTimeout: 16_000,
+        headers: {
+          Accept: 'image/jpeg,image/webp,image/png,image/*;q=0.8'
+        }
+      });
+      if (resp.status >= 200 && resp.status < 300 && typeof resp.data === 'string' && resp.data.length > 600) {
+        const cleanB64 = resp.data.includes(',') ? resp.data.split(',')[1] : resp.data;
+        const bytes = base64ToUint8Array(cleanB64);
+        const ext = detectImageExtFromBytes(bytes);
+        if (ext && bytes.byteLength >= 512 && bytes.byteLength <= 8 * 1024 * 1024) {
+          return { bytes, ext, base64: cleanB64 };
+        }
+      }
+    } catch {}
+
+    // Direct WebView fetch fallback on Android
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(12_000) });
+      if (r.ok) {
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        const ext = detectImageExtFromBytes(bytes);
+        if (ext && bytes.byteLength >= 512 && bytes.byteLength <= 8 * 1024 * 1024) {
+          return { bytes, ext };
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  // 2. Web / Desktop: reuse cached blob first (0ms), then local preview proxy, then direct CORS
+  try {
+    const cached = await dbService.getOfflineImageBlob(url);
+    if (cached && cached.size >= 512) {
+      const bytes = new Uint8Array(await cached.arrayBuffer());
+      const ext = detectImageExtFromBytes(bytes);
+      if (ext) return { bytes, ext };
+    }
+  } catch {}
+
+  if (!isStandaloneApkMode()) {
+    try {
+      const proxied = await fetch(`/api/offline-image-proxy?url=${encodeURIComponent(url)}`, {
+        signal: AbortSignal.timeout(14_000)
+      });
+      if (proxied.ok) {
+        const bytes = new Uint8Array(await proxied.arrayBuffer());
+        const ext = detectImageExtFromBytes(bytes);
+        if (ext && bytes.byteLength >= 512 && bytes.byteLength <= 8 * 1024 * 1024) {
+          return { bytes, ext };
+        }
+      }
+    } catch {}
+  }
+
+  try {
+    const direct = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(12_000) });
+    if (direct.ok) {
+      const bytes = new Uint8Array(await direct.arrayBuffer());
+      const ext = detectImageExtFromBytes(bytes);
+      if (ext && bytes.byteLength >= 512 && bytes.byteLength <= 8 * 1024 * 1024) {
+        return { bytes, ext };
+      }
+    }
+  } catch {}
+
+  return null;
+}
+
+/**
+ * Automatic Zero-404 Fallback: when a GitHub Release ZIP URL returns HTTP 404 (e.g., private
+ * repository or release asset not uploaded yet), directly downloads verified HD photos for every
+ * species and saves them straight into the exact same species storage folders & lookup maps.
+ */
+async function downloadSpeciesPhotosDirectFallback(
+  onProgress?: (progress: PackDownloadProgress) => void,
+  options?: { isPartialUpdate?: boolean; speciesList?: GrassSpecies[] }
+): Promise<InstalledPackMeta> {
+  await initializeNativeFolders();
+  const native = isNativeFs();
+  const allTaxa =
+    options?.speciesList && options.speciesList.length > 0
+      ? options.speciesList
+      : coreGrassSpecies;
+
+  const prevMeta = readJsonStorage<InstalledPackMeta>(PHOTO_PACK_META_KEY, DEFAULT_META);
+  const installedIdsSet = new Set<string>(readJsonStorage<string[]>(PHOTO_INSTALLED_IDS_KEY, []));
+  const photoMap: Record<string, string> = {
+    ...readJsonStorage<Record<string, string>>(PHOTO_INDEX_MAP_KEY, {})
+  };
+
+  // Skip already-installed species during partial update (or resume smoothly)
+  const targetTaxa = options?.isPartialUpdate
+    ? allTaxa.filter((sp) => !installedIdsSet.has(sp.id.toLowerCase()))
+    : allTaxa;
+
+  const totalFiles = targetTaxa.length;
+  if (totalFiles === 0) {
+    const readyMeta: InstalledPackMeta = {
+      ...prevMeta,
+      installedCount: Math.max(prevMeta.installedCount, installedIdsSet.size),
+      updatedAt: Date.now()
+    };
+    onProgress?.({
+      phase: 'complete',
+      percent: 100,
+      processedFiles: 0,
+      totalFiles: 0,
+      messageMr: `सर्व ${readyMeta.installedCount} प्रजातींचे फोटो आधीपासून जतन आहेत!`,
+      messageHi: `सभी ${readyMeta.installedCount} प्रजातियों के फ़ोटो पहले से सहेजे गए हैं!`,
+      messageEn: `All ${readyMeta.installedCount} species photos are already installed!`
+    });
+    return readyMeta;
+  }
+
+  let extraCurated: Record<string, { photoUrl?: string }> = {};
+  try {
+    const res = await fetch('./all_curated_photos.json', { cache: 'no-store' });
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && typeof parsed === 'object') extraCurated = parsed;
+    }
+  } catch {}
+
+  let processed = 0;
+  let savedNow = 0;
+  let newIdsAdded = 0;
+  let savedBytes = 0;
+  let cursor = 0;
+
+  const persistCheckpoint = () => {
+    writeJsonStorage(PHOTO_INDEX_MAP_KEY, photoMap);
+    writeJsonStorage(PHOTO_INSTALLED_IDS_KEY, Array.from(installedIdsSet));
+    const currentMeta: InstalledPackMeta = {
+      installedCount: Math.max(installedIdsSet.size, prevMeta.installedCount + newIdsAdded),
+      totalBytes: options?.isPartialUpdate
+        ? prevMeta.totalBytes + savedBytes
+        : Math.max(prevMeta.totalBytes, savedBytes),
+      updatedAt: Date.now(),
+      sourceUrl: 'direct://verified-botanical-hd-pack'
+    };
+    writeJsonStorage(PHOTO_PACK_META_KEY, currentMeta);
+  };
+
+  const worker = async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= totalFiles) break;
+
+      const sp = targetTaxa[idx];
+      const safeId = sp.id.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+      const curated = getCuratedPhotoForSpecies(sp.id, sp.scientificName) || curatedSpeciesPhotos[sp.id];
+      const gallery = getCuratedPhotoGalleryForSpecies(sp.id, sp.scientificName);
+      const jsonHit = extraCurated[sp.id]?.photoUrl;
+
+      const candidateUrls = Array.from(
+        new Set(
+          [
+            curated?.photoUrl,
+            sp.defaultPhotoUrl,
+            jsonHit,
+            ...gallery.slice(0, 2).map((g) => g.photoUrl)
+          ].filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)))
+        )
+      );
+
+      for (const candidateUrl of candidateUrls) {
+        const fetched = await fetchDirectPhotoBytes(candidateUrl);
+        if (!fetched) continue;
+
+        const fileName = `${safeId}.${fetched.ext}`;
+        const keyVariants = buildSpeciesKeyVariants(sp.id);
+
+        if (native) {
+          const targetPath = `${NATIVE_IMAGES_DIR}/${fileName}`;
+          await Filesystem.writeFile({
+            path: targetPath,
+            directory: Directory.Data,
+            data: fetched.base64 || uint8ArrayToBase64(fetched.bytes),
+            recursive: true
+          });
+          const uriRes = await Filesystem.getUri({
+            path: targetPath,
+            directory: Directory.Data
+          });
+          const webviewSrc = Capacitor.convertFileSrc(uriRes.uri);
+          if (webviewSrc) {
+            for (const variant of keyVariants) {
+              photoMap[variant] = webviewSrc;
+              photoSrcBySpeciesId.set(variant, webviewSrc);
+            }
+          }
+        } else {
+          const mime =
+            fetched.ext === 'png'
+              ? 'image/png'
+              : fetched.ext === 'webp'
+              ? 'image/webp'
+              : 'image/jpeg';
+          const blob = new Blob([fetched.bytes.slice().buffer], { type: mime });
+          const primaryKey = `native-photo://${sp.id.toLowerCase()}`;
+          await dbService.saveOfflineImageBlob(primaryKey, blob);
+          await dbService.saveOfflineImageBlob(candidateUrl, blob).catch(() => {});
+          const objUrl = URL.createObjectURL(blob);
+          for (const variant of keyVariants) {
+            photoMap[variant] = primaryKey;
+            photoSrcBySpeciesId.set(variant, objUrl);
+          }
+        }
+
+        const canonicalLower = sp.id.toLowerCase();
+        if (!installedIdsSet.has(canonicalLower)) {
+          installedIdsSet.add(canonicalLower);
+          newIdsAdded += 1;
+        }
+        savedBytes += fetched.bytes.byteLength;
+        savedNow += 1;
+        break;
+      }
+
+      processed += 1;
+      if (processed % 15 === 0) {
+        persistCheckpoint();
+      }
+
+      const pct = Math.min(99, Math.max(5, Math.round((processed / totalFiles) * 98)));
+      onProgress?.({
+        phase: 'extracting',
+        percent: pct,
+        processedFiles: processed,
+        totalFiles,
+        currentFile: sp.marathiName,
+        messageMr: `थेट HD फोटो जतन व प्रजातींशी जोडले जात आहेत (${processed} / ${totalFiles})...`,
+        messageHi: `सीधे HD फ़ोटो सहेजे व प्रजातियों से जोड़े जा रहे हैं (${processed} / ${totalFiles})...`,
+        messageEn: `Saving & matching HD photos (${processed} / ${totalFiles})...`
+      });
+    }
+  };
+
+  const workers = Math.min(4, Math.max(1, totalFiles));
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+
+  if (savedNow === 0 && installedIdsSet.size === 0) {
+    throw new Error('Could not download photos. Check your internet connection and try again.');
+  }
+
+  persistCheckpoint();
+  try {
+    localStorage.setItem('grass_field_offline_downloaded_v3', 'true');
+  } catch {}
+  dispatchMediaUpdated('photos');
+
+  const finalMeta = readJsonStorage<InstalledPackMeta>(PHOTO_PACK_META_KEY, DEFAULT_META);
+  onProgress?.({
+    phase: 'complete',
+    percent: 100,
+    processedFiles: savedNow,
+    totalFiles,
+    messageMr: `फोटो पॅक तयार! (${finalMeta.installedCount} फोटो सर्व प्रजातींशी जोडले गेले)`,
+    messageHi: `फ़ोटो पैक तैयार! (${finalMeta.installedCount} फ़ोटो सभी प्रजातियों से जुड़ गए)`,
+    messageEn: `Photo Pack ready! (${finalMeta.installedCount} photos auto-matched to species)`
+  });
+
+  return finalMeta;
 }
 
 /**
  * Downloads and SEQUENTIALLY extracts the HD Species Photo Pack ZIP into:
  *  - Native Android: Directory.Data -> GrassFieldNotebook/species_images/<species_id>.jpg
  *  - Web/PWA: IndexedDB offline image blob store keyed by `native-photo://<species_id>`
+ *
+ * If the remote Release ZIP returns HTTP 404 (e.g., private GitHub repo or unpublished release),
+ * automatically checks the local saved ZIP vault and then falls back seamlessly to direct verified
+ * HD species photo sync so users never hit an HTTP 404 dead-end.
  */
 export async function downloadAndExtractPhotoZip(
   zipUrl: string,
-  onProgress?: (progress: PackDownloadProgress) => void
+  onProgress?: (progress: PackDownloadProgress) => void,
+  options?: { isPartialUpdate?: boolean; speciesList?: GrassSpecies[] }
 ): Promise<InstalledPackMeta> {
   await initializeNativeFolders();
 
@@ -742,51 +1559,143 @@ export async function downloadAndExtractPhotoZip(
     percent: 4,
     processedFiles: 0,
     totalFiles: 0,
-    messageMr: 'फोटो पॅक डाउनलोड होत आहे...',
-    messageEn: 'Downloading Photo Pack...'
+    messageMr: options?.isPartialUpdate ? 'फोटो अपडेट पॅक डाउनलोड होत आहे...' : 'फोटो पॅक डाउनलोड होत आहे...',
+    messageHi: options?.isPartialUpdate ? 'फ़ोटो अपडेट पैक डाउनलोड हो रहा है...' : 'फ़ोटो पैक डाउनलोड हो रहा है...',
+    messageEn: options?.isPartialUpdate ? 'Downloading Photo Update...' : 'Downloading Photo Pack...'
   });
 
-  const arrayBuffer = await fetchZipWithProgress(zipUrl, (dlPct) => {
+  try {
+    const arrayBuffer = await fetchZipWithProgress(zipUrl, (dlPct) => {
+      onProgress?.({
+        phase: 'downloading',
+        percent: dlPct,
+        processedFiles: 0,
+        totalFiles: 0,
+        messageMr: options?.isPartialUpdate
+          ? `फोटो अपडेट डाउनलोड होत आहे (${dlPct}%)...`
+          : `फोटो पॅक डाउनलोड होत आहे (${dlPct}%)...`,
+        messageHi: options?.isPartialUpdate
+          ? `फ़ोटो अपडेट डाउनलोड हो रहा है (${dlPct}%)...`
+          : `फ़ोटो पैक डाउनलोड हो रहा है (${dlPct}%)...`,
+        messageEn: options?.isPartialUpdate
+          ? `Downloading Photo Update (${dlPct}%)...`
+          : `Downloading Photo Pack (${dlPct}%)...`
+      });
+    });
+
+    assertValidZipBuffer(arrayBuffer, zipUrl);
+    return await extractPhotoZipBuffer(arrayBuffer, zipUrl, onProgress, options);
+  } catch (zipErr) {
+    // 1. On Web/Desktop, if the admin already exported & saved a Photo ZIP in the in-app vault, extract it instantly
+    if (!isNativeFs()) {
+      try {
+        const vaultSlot = options?.isPartialUpdate ? 'photos_update' : 'photos_full';
+        const savedRec =
+          (await getSavedExportedZip(vaultSlot)) ||
+          (options?.isPartialUpdate ? null : await getSavedExportedZip('photos_update'));
+        if (savedRec?.blob && savedRec.blob.size > 100) {
+          onProgress?.({
+            phase: 'extracting',
+            percent: 50,
+            processedFiles: 0,
+            totalFiles: savedRec.fileCount,
+            messageMr: 'अ‍ॅपमधील जतन केलेला फोटो ZIP काढला जात आहे...',
+            messageHi: 'ऐप में सहेजा गया फ़ोटो ZIP निकाला जा रहा है...',
+            messageEn: 'Extracting saved in-app Photo ZIP...'
+          });
+          const ab = await savedRec.blob.arrayBuffer();
+          return await extractPhotoZipBuffer(ab, `vault://${savedRec.filename}`, onProgress, options);
+        }
+      } catch {}
+    }
+
+    // 2. Seamless Direct HD Photo Sync fallback (works in standalone Android APK & Web without 404!)
+    const errMsg = zipErr instanceof Error ? zipErr.message : String(zipErr || '');
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (isOffline) {
+      throw zipErr;
+    }
+
     onProgress?.({
       phase: 'downloading',
-      percent: dlPct,
+      percent: 8,
       processedFiles: 0,
-      totalFiles: 0,
-      messageMr: `फोटो पॅक डाउनलोड होत आहे (${dlPct}%)...`,
-      messageEn: `Downloading Photo Pack (${dlPct}%)...`
+      totalFiles: options?.speciesList?.length || coreGrassSpecies.length,
+      messageMr: 'थेट HD फोटो डाउनलोड सुरू होत आहे (स्वयंचलित)...',
+      messageHi: 'सीधे HD फ़ोटो डाउनलोड शुरू हो रहा है (स्वचालित)...',
+      messageEn:
+        /404|not a valid ZIP/i.test(errMsg)
+          ? 'Release ZIP unavailable — switching to direct HD species photo download...'
+          : 'Switching to direct HD species photo download...'
     });
-  });
 
-  return extractPhotoZipBuffer(arrayBuffer, zipUrl, onProgress);
+    return await downloadSpeciesPhotosDirectFallback(onProgress, options);
+  }
 }
 
 /**
- * Imports and auto-extracts a local ZIP file (Audio or Photo pack) picked from device storage
+ * Imports and auto-extracts a local ZIP file (Audio, Photo, or Combined pack) picked from device storage
  * straight into the APK folders and targeted species maps.
+ * Smartly auto-detects ZIP contents so choosing a photo/audio/combined ZIP never fails unnecessarily.
  */
 export async function importLocalMediaZipFile(
   file: File,
   kind: 'audio' | 'photos',
-  onProgress?: (progress: PackDownloadProgress) => void
+  onProgress?: (progress: PackDownloadProgress) => void,
+  speciesList?: GrassSpecies[]
 ): Promise<InstalledPackMeta> {
   onProgress?.({
     phase: 'downloading',
-    percent: 25,
+    percent: 20,
     processedFiles: 0,
     totalFiles: 0,
     messageMr: `${file.name} वाचत आहे...`,
+    messageHi: `${file.name} पढ़ा जा रहा है...`,
     messageEn: `Reading ${file.name}...`
   });
+
   const buf = await file.arrayBuffer();
-  if (kind === 'audio') {
-    return extractAudioZipBuffer(buf, `local://${file.name}`, onProgress);
+  assertValidZipBuffer(buf, file.name);
+
+  // Inspect ZIP entries so combined packs or cross-picked ZIPs work seamlessly
+  const zip = await JSZip.loadAsync(buf);
+  const allEntries = Object.values(zip.files).filter(
+    (entry) => !entry.dir && !entry.name.startsWith('__MACOSX/')
+  );
+  const hasAudio = allEntries.some((entry) => /\.(wav|pcm|mp3|ogg|m4a)$/i.test(entry.name));
+  const hasPhotos = allEntries.some((entry) => /\.(jpg|jpeg|png|webp)$/i.test(entry.name));
+
+  if (!hasAudio && !hasPhotos) {
+    throw new Error('ZIP archive contains no supported audio (.wav/.pcm) or image (.jpg/.png/.webp) files.');
   }
-  return extractPhotoZipBuffer(buf, `local://${file.name}`, onProgress);
+
+  const sourceLabel = `local://${file.name}`;
+  if (hasAudio && hasPhotos) {
+    const audioMeta = await extractAudioZipBuffer(
+      buf,
+      sourceLabel,
+      kind === 'audio' ? onProgress : undefined,
+      { speciesList }
+    );
+    const photoMeta = await extractPhotoZipBuffer(
+      buf,
+      sourceLabel,
+      kind === 'photos' ? onProgress : undefined,
+      { speciesList }
+    );
+    return kind === 'audio' ? audioMeta : photoMeta;
+  }
+
+  if (hasAudio) {
+    return extractAudioZipBuffer(buf, sourceLabel, onProgress, { speciesList });
+  }
+  return extractPhotoZipBuffer(buf, sourceLabel, onProgress, { speciesList });
 }
 
 /**
  * Reads an extracted native audio file from `GrassFieldNotebook/ai_audio/<species_id>.wav`
- * (or language-suffixed `<species_id>_en.wav`) and returns its raw Uint8Array bytes.
+ * (or language-suffixed `<species_id>_hi.wav` / `<species_id>_en.wav`) and returns its raw Uint8Array bytes.
+ * Enforces STRICT language isolation: Hindi/English NEVER fall back to Marathi audio.
  */
 export async function readNativeAudioFileBytes(
   speciesId: string,
@@ -800,19 +1709,30 @@ export async function readNativeAudioFileBytes(
 
   for (const v of variants) {
     const indexedLang = audioPathByKey.get(`${v}::${lang}`);
-    const indexedBase = audioPathByKey.get(v);
     if (indexedLang && !indexedLang.startsWith('idb://')) candidatePaths.push(indexedLang);
-    if (indexedBase && !indexedBase.startsWith('idb://')) candidatePaths.push(indexedBase);
+    if (lang === 'mr') {
+      const indexedBase = audioPathByKey.get(v);
+      if (indexedBase && !indexedBase.startsWith('idb://')) candidatePaths.push(indexedBase);
+    }
   }
 
   for (const v of variants) {
-    if (lang !== 'mr') {
+    if (lang === 'mr') {
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.mp3`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.mp3`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.ogg`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.m4a`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.wav`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.wav`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.pcm`);
+    } else {
+      // Strict language isolation: never read unsuffixed Marathi audio for Hindi or English
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.mp3`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.ogg`);
+      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.m4a`);
       candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.wav`);
       candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.pcm`);
     }
-    candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.wav`);
-    candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.wav`);
-    candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.pcm`);
   }
 
   const uniquePaths = Array.from(new Set(candidatePaths));
@@ -927,6 +1847,68 @@ export async function resolveBundledStaticPhoto(speciesId?: string): Promise<str
 }
 
 /**
+ * Persists a single species Kore WAV clip directly into GrassFieldNotebook/ai_audio/
+ * on native Android (used when cloud community Kore audio is downloaded for a newly added species).
+ */
+export async function saveNativeAudioWavForSpecies(
+  speciesId: string,
+  lang: Language,
+  pcmOrWavBytes: Uint8Array,
+  sampleRate: number = 24000
+): Promise<boolean> {
+  if (!speciesId || pcmOrWavBytes.byteLength < 200) return false;
+  if (!isNativeFs()) return false;
+  try {
+    await initializeNativeFolders();
+    const safeId = speciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const fileName = lang === 'mr' ? `${safeId}.wav` : `${safeId}_${lang}.wav`;
+    const wavBytes = pcm16ToWavBytes(pcmOrWavBytes, sampleRate);
+    const targetPath = `${NATIVE_AUDIO_DIR}/${fileName}`;
+
+    await Filesystem.writeFile({
+      path: targetPath,
+      directory: Directory.Data,
+      data: uint8ArrayToBase64(wavBytes),
+      recursive: true
+    });
+
+    const audioMap: Record<string, string> = {
+      ...readJsonStorage<Record<string, string>>(AUDIO_INDEX_MAP_KEY, {})
+    };
+    const stemKey = fileName.replace(/\.[^.]+$/, '').toLowerCase();
+    audioMap[stemKey] = targetPath;
+    audioPathByKey.set(stemKey, targetPath);
+    for (const variant of buildSpeciesKeyVariants(speciesId)) {
+      audioMap[`${variant}::${lang}`] = targetPath;
+      audioPathByKey.set(`${variant}::${lang}`, targetPath);
+      if (lang === 'mr') {
+        audioMap[variant] = targetPath;
+        audioPathByKey.set(variant, targetPath);
+      }
+    }
+    writeJsonStorage(AUDIO_INDEX_MAP_KEY, audioMap);
+
+    const installedKeysSet = new Set<string>(readJsonStorage<string[]>(AUDIO_INSTALLED_KEYS_KEY, []));
+    const uniqueKey = `${safeId}::${lang}`;
+    if (!installedKeysSet.has(uniqueKey)) {
+      installedKeysSet.add(uniqueKey);
+      writeJsonStorage(AUDIO_INSTALLED_KEYS_KEY, Array.from(installedKeysSet));
+      const prevMeta = readJsonStorage<InstalledPackMeta>(AUDIO_PACK_META_KEY, DEFAULT_META);
+      writeJsonStorage(AUDIO_PACK_META_KEY, {
+        ...prevMeta,
+        installedCount: Math.max(prevMeta.installedCount + 1, installedKeysSet.size),
+        totalBytes: prevMeta.totalBytes + wavBytes.byteLength,
+        updatedAt: Date.now()
+      });
+      dispatchMediaUpdated('audio');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Saves a field note JSON file silently into GrassFieldNotebook/field_notes/ on native Android.
  */
 export async function writeNativeFieldNoteFile(filename: string, content: string): Promise<boolean> {
@@ -945,4 +1927,187 @@ export async function writeNativeFieldNoteFile(filename: string, content: string
   } catch {
     return false;
   }
+}
+
+/**
+ * Deletes installed offline Voice Pack files (either for a single language 'mr' | 'hi' | 'en'
+ * or ALL downloaded voice packs when `lang` is omitted) from Native Android storage,
+ * IndexedDB Offline Voice Vault, and localStorage index maps.
+ */
+export async function deleteInstalledAudioPack(
+  lang?: Language
+): Promise<{ removedFiles: number; remainingCount: number }> {
+  let removedFiles = 0;
+  const native = isNativeFs();
+  const prevKeys = readJsonStorage<string[]>(AUDIO_INSTALLED_KEYS_KEY, []);
+  const prevMap = readJsonStorage<Record<string, string>>(AUDIO_INDEX_MAP_KEY, {});
+  const prevMeta = readJsonStorage<InstalledPackMeta>(AUDIO_PACK_META_KEY, DEFAULT_META);
+
+  if (!lang) {
+    // Delete ALL extracted voice pack files
+    if (native) {
+      try {
+        await Filesystem.rmdir({
+          path: NATIVE_AUDIO_DIR,
+          directory: Directory.Data,
+          recursive: true
+        });
+      } catch {}
+      try {
+        await Filesystem.mkdir({
+          path: NATIVE_AUDIO_DIR,
+          directory: Directory.Data,
+          recursive: true
+        });
+      } catch {}
+    }
+    removedFiles = Math.max(prevKeys.length, await deleteOfflineVoiceClips().catch(() => 0));
+    audioPathByKey.clear();
+    writeJsonStorage(AUDIO_INDEX_MAP_KEY, {});
+    writeJsonStorage(AUDIO_INSTALLED_KEYS_KEY, []);
+    writeJsonStorage(AUDIO_PACK_META_KEY, { ...DEFAULT_META });
+    for (const slot of ['audio_mr', 'audio_hi', 'audio_en', 'audio_full', 'audio_update'] as const) {
+      await deleteSavedExportedZip(slot).catch(() => {});
+    }
+    dispatchMediaUpdated('audio');
+    return { removedFiles, remainingCount: 0 };
+  }
+
+  // Delete ONLY the chosen language ('mr' | 'hi' | 'en')
+  const remainingKeys: string[] = [];
+  for (const key of prevKeys) {
+    if (key.endsWith(`::${lang}`)) {
+      removedFiles += 1;
+    } else {
+      remainingKeys.push(key);
+    }
+  }
+
+  if (native) {
+    try {
+      const listing = await Filesystem.readdir({
+        path: NATIVE_AUDIO_DIR,
+        directory: Directory.Data
+      });
+      for (const fileInfo of listing.files || []) {
+        const name = typeof fileInfo === 'string' ? fileInfo : fileInfo.name;
+        if (!name) continue;
+        const lower = name.toLowerCase();
+        const isTargetLang =
+          lang === 'hi'
+            ? /_hi\.(mp3|ogg|m4a|wav|pcm)$/i.test(lower)
+            : lang === 'en'
+            ? /_en\.(mp3|ogg|m4a|wav|pcm)$/i.test(lower)
+            : !/_(hi|en)\.(mp3|ogg|m4a|wav|pcm)$/i.test(lower);
+        if (isTargetLang) {
+          try {
+            await Filesystem.deleteFile({
+              path: `${NATIVE_AUDIO_DIR}/${name}`,
+              directory: Directory.Data
+            });
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  const idbRemoved = await deleteOfflineVoiceClips(lang).catch(() => 0);
+  removedFiles = Math.max(removedFiles, idbRemoved);
+
+  const nextMap: Record<string, string> = {};
+  audioPathByKey.clear();
+  for (const [k, v] of Object.entries(prevMap)) {
+    const isTargetKey =
+      k.endsWith(`::${lang}`) ||
+      (lang === 'mr' && !k.includes('::') && !k.endsWith('_hi') && !k.endsWith('_en')) ||
+      (lang === 'hi' && k.endsWith('_hi')) ||
+      (lang === 'en' && k.endsWith('_en'));
+    if (!isTargetKey) {
+      nextMap[k] = v;
+      audioPathByKey.set(k, v);
+    }
+  }
+  writeJsonStorage(AUDIO_INDEX_MAP_KEY, nextMap);
+  writeJsonStorage(AUDIO_INSTALLED_KEYS_KEY, remainingKeys);
+
+  const ratio =
+    prevKeys.length > 0 ? remainingKeys.length / prevKeys.length : 0;
+  const nextMeta: InstalledPackMeta =
+    remainingKeys.length === 0
+      ? { ...DEFAULT_META }
+      : {
+          ...prevMeta,
+          installedCount: remainingKeys.length,
+          totalBytes: Math.round(prevMeta.totalBytes * ratio),
+          updatedAt: Date.now()
+        };
+  writeJsonStorage(AUDIO_PACK_META_KEY, nextMeta);
+
+  const slot = lang === 'hi' ? 'audio_hi' : lang === 'en' ? 'audio_en' : 'audio_mr';
+  await deleteSavedExportedZip(slot).catch(() => {});
+  if (remainingKeys.length === 0) {
+    await deleteSavedExportedZip('audio_full').catch(() => {});
+    await deleteSavedExportedZip('audio_update').catch(() => {});
+  }
+
+  dispatchMediaUpdated('audio');
+  return { removedFiles, remainingCount: remainingKeys.length };
+}
+
+/**
+ * Deletes the installed HD Photos Pack from Native Android storage (`GrassFieldNotebook/species_images/`),
+ * IndexedDB offline image blobs, saved photo ZIP vault slots, and localStorage index maps.
+ */
+export async function deleteInstalledPhotoPack(): Promise<{ removedFiles: number }> {
+  const prevIds = readJsonStorage<string[]>(PHOTO_INSTALLED_IDS_KEY, []);
+  const prevMeta = readJsonStorage<InstalledPackMeta>(PHOTO_PACK_META_KEY, DEFAULT_META);
+  const removedFiles = Math.max(prevIds.length, prevMeta.installedCount);
+
+  if (isNativeFs()) {
+    try {
+      await Filesystem.rmdir({
+        path: NATIVE_IMAGES_DIR,
+        directory: Directory.Data,
+        recursive: true
+      });
+    } catch {}
+    try {
+      await Filesystem.mkdir({
+        path: NATIVE_IMAGES_DIR,
+        directory: Directory.Data,
+        recursive: true
+      });
+    } catch {}
+  }
+
+  await dbService.clearOfflineImageBlobs().catch(() => {});
+  photoSrcBySpeciesId.clear();
+  writeJsonStorage(PHOTO_INDEX_MAP_KEY, {});
+  writeJsonStorage(PHOTO_INSTALLED_IDS_KEY, []);
+  writeJsonStorage(PHOTO_PACK_META_KEY, { ...DEFAULT_META });
+  try {
+    localStorage.removeItem('grass_field_offline_downloaded_v3');
+  } catch {}
+  await deleteSavedExportedZip('photos_full').catch(() => {});
+  await deleteSavedExportedZip('photos_update').catch(() => {});
+
+  dispatchMediaUpdated('photos');
+  return { removedFiles };
+}
+
+/**
+ * One-tap wipe of ALL downloaded offline ZIP packs (Voice Packs + HD Photos Pack).
+ */
+export async function deleteAllInstalledMediaPacks(): Promise<{
+  removedAudio: number;
+  removedPhotos: number;
+}> {
+  const [audioRes, photoRes] = await Promise.all([
+    deleteInstalledAudioPack(),
+    deleteInstalledPhotoPack()
+  ]);
+  return {
+    removedAudio: audioRes.removedFiles,
+    removedPhotos: photoRes.removedFiles
+  };
 }

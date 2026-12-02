@@ -46,7 +46,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="shrink-0 group-hover:scale-105 transition-transform"
           />
           <span className="font-display-atlas text-sm sm:text-[15px] font-semibold tracking-tight text-white truncate">
-            Pench Flora &amp; Grassland Field Atlas
+            Flora and Grassland (Pench)
           </span>
         </button>
 

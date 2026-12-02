@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Pench Flora & Grassland Field Atlas",
-  "short_name": "Pench Flora",
+  "name": "Flora and Grassland (Pench)",
+  "short_name": "Flora and Grassland (Pench)",
   "description": "Independent educational botanical field atlas for studying native grasses, forest trees, medicinal flora, legumes, and grassland habitats of the Pench & Vidarbha region. Not an official government app.",
   "lang": "mr",
   "dir": "ltr",
@@ -90,7 +90,7 @@
       "sizes": "540x960",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Pench Flora & Grassland Field Atlas Mobile Home"
+      "label": "Flora and Grassland (Pench) Mobile Home"
     },
     {
       "src": "/screenshots/mobile-detail.png",
@@ -104,7 +104,7 @@
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "Pench Flora & Grassland Field Atlas Overview"
+      "label": "Flora and Grassland (Pench) Overview"
     }
   ]
 }

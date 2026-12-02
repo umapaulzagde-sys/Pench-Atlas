@@ -145,11 +145,6 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
 
   const currentMonthNum = new Date().getMonth() + 1;
 
-  const penchLocalCount = useMemo(
-    () => species.filter((sp) => isPenchLocalSpecies(sp)).length,
-    [species]
-  );
-
   // Category counts & iconic cover photos pulled from real verified catalog entries
   const categoryStats = useMemo(() => {
     const groups: Record<PlantTypeFilterType, GrassSpecies[]> = {
@@ -399,14 +394,13 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
               data-no-dom-translate="true"
               className="font-display-atlas text-xl sm:text-2xl font-bold text-white leading-tight mt-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]"
             >
-              Pench Flora &amp; Grassland Field Atlas
+              Flora and Grassland (Pench)
             </h2>
           </div>
 
-          <div className="text-xs sm:text-sm font-medium text-white/85 tabular-nums shrink-0 text-right leading-tight">
-            <span className="text-emerald-300 font-bold">{formatNum(penchLocalCount)}</span>
-            <span className="text-white/50 mx-1">/</span>
-            <span>{formatNum(species.length)}</span>
+          <div className="text-xs sm:text-sm font-medium text-white/90 tabular-nums shrink-0 text-right leading-tight">
+            <span className="text-emerald-300 font-bold">{formatNum(species.length)}</span>{' '}
+            <span className="text-white/75">{countWord}</span>
           </div>
         </div>
 
@@ -563,6 +557,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                     <div className="w-11 h-11 rounded-xl overflow-hidden bg-black/30 shrink-0 border border-white/15">
                       <CachedImg
                         src={thumb}
+                        speciesId={sp.id}
                         fallbackSrcs={[generateBotanicalSvg(sp.inflorescenceLook, sp.marathiName, sp.scientificName)]}
                         alt={sp.marathiName}
                         referrerPolicy="no-referrer"
@@ -611,6 +606,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-black/40 border border-amber-200/35 shrink-0 relative">
               <CachedImg
                 src={featuredWonderProof.partPhotoUrl || resolveBestSpeciesPhoto(featuredWonderSpecies, cachedPhotos)}
+                speciesId={featuredWonderSpecies.id}
                 fallbackSrcs={[resolveBestSpeciesPhoto(featuredWonderSpecies, cachedPhotos)]}
                 alt={featuredWonderSpecies.marathiName}
                 referrerPolicy="no-referrer"
@@ -1076,13 +1072,13 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         </div>
       </section>
 
-      {/* 6. Main Page Author Attribution Footer */}
+      {/* 6. Main Page Author Attribution Footer (End of main page only) */}
       <footer
         data-no-dom-translate="true"
         className="pt-3.5 pb-1 border-t border-white/12 flex flex-col sm:flex-row items-center justify-between gap-1.5 text-center sm:text-left px-1"
       >
         <p className="text-xs font-semibold text-emerald-100/90 leading-snug">
-          Compiled and designed by <span className="text-emerald-300 font-bold">Govind Mendhe</span>, Forest Guard, Pench Tiger Reserve
+          Compiled and Designed by <span className="text-emerald-300 font-bold">Govind Mendhe</span>, Forest Guard, Pench Tiger Reserve
         </p>
         <span className="text-[11px] text-emerald-100/50 shrink-0">
           Independent educational botanical field guide

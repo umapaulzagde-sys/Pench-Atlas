@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "flora-and-grassland-pench",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
     "@capacitor-community/text-to-speech": "^8.0.2",
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",

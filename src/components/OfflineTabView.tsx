@@ -150,12 +150,16 @@ export const OfflineTabView: React.FC<OfflineTabViewProps> = ({
       <div className="bg-white rounded-2xl p-4 border border-[#E0E8DD] text-center text-xs text-[#616161]">
         <p className="font-bold text-[#212121]">
           {currentLang === 'mr'
-            ? 'पेंच वनस्पती अभ्यास ॲटलस • स्वतंत्र शैक्षणिक ऑफलाईन मार्गदर्शक'
-            : 'Pench Flora Field Atlas • Independent Educational Offline Study Guide'}
+            ? 'Flora and Grassland (Pench) • स्वतंत्र शैक्षणिक ऑफलाईन मार्गदर्शक'
+            : currentLang === 'hi'
+            ? 'Flora and Grassland (Pench) • स्वतंत्र शैक्षणिक ऑफ़लाइन मार्गदर्शिका'
+            : 'Flora and Grassland (Pench) • Independent Educational Offline Study Guide'}
         </p>
         <p className="text-emerald-800 font-medium mt-0.5">
           {currentLang === 'mr'
             ? 'संकलन: गोविंद मेंढे (स्वतंत्र शैक्षणिक उपक्रम — शासकीय अधिकृत ॲप नाही) • govind.mendhe@gmail.com'
+            : currentLang === 'hi'
+            ? 'संकलन: गोविंद मेंढे (स्वतंत्र शैक्षणिक प्रयास — सरकारी आधिकारिक ऐप नहीं) • govind.mendhe@gmail.com'
             : 'Compiled by: Govind Mendhe (Independent Educational Study App — Not a government app) • govind.mendhe@gmail.com'}
         </p>
       </div>

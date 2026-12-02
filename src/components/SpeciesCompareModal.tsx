@@ -227,6 +227,7 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
           <div className="bg-white/[0.07] p-2.5 rounded-2xl border border-white/14 flex items-center space-x-2.5">
             <CachedImg
               src={photo1 || fallback1}
+              speciesId={firstSpecies.id}
               fallbackSrcs={[fallback1]}
               alt={firstSpecies.marathiName}
               referrerPolicy="no-referrer"
@@ -248,6 +249,7 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
             {secondSpecies && (
               <CachedImg
                 src={photo2 || fallback2}
+                speciesId={secondSpecies.id}
                 fallbackSrcs={[fallback2]}
                 alt={secondSpecies.marathiName}
                 referrerPolicy="no-referrer"

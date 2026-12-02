@@ -24,6 +24,7 @@ import {
   publishCommunitySpecies,
   AddNewSpeciesParams
 } from '../services/communitySpecies';
+import { generateAndPublishSpeciesKoreAudio } from '../services/communitySpeciesAudio';
 import { dbService } from '../services/db';
 import { CachedImg } from './CachedImg';
 import { generateBotanicalSvg } from '../utils/grassVisuals';
@@ -291,6 +292,11 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
         ...finalSpecies,
         id: speciesId
       };
+
+      // Non-blocking background Kore voice generation & cloud publish (Web Preview only; zero-op in APK)
+      if (syncedToCloud) {
+        void generateAndPublishSpeciesKoreAudio(publishedSpecies, ['mr', 'hi', 'en']).catch(() => {});
+      }
 
       setAddedSpeciesResult(publishedSpecies);
       const subLabel = getSubCategoryLabel(publishedSpecies);

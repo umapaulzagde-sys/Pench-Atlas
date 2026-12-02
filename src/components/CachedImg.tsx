@@ -18,6 +18,13 @@ interface CachedImgProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   /** Species ID for Pre-fetch Offline Image Queue micro-thumbnail & progressive full-res support */
   speciesId?: string;
   /**
+   * When true (default), uses the single-per-species extracted offline HD photo pack image
+   * (`GrassFieldNotebook/species_images/<id>.jpg`) as Priority 1.
+   * Set to false for secondary slides (index > 0) or manual uploads in a multi-photo slideshow
+   * so slide 2, 3, 4... display their own unique photographs instead of repeating slide 0.
+   */
+  usePrimarySpeciesOverride?: boolean;
+  /**
    * 'thumbnail': In low-bandwidth or offline mode, avoids heavy remote full-res downloads and displays
    *              pre-fetched offline placeholder thumbnails (IndexedDB micro-thumb or botanical SVG).
    * 'progressive': Used when user selects a specific species — displays placeholder thumbnail instantly
@@ -39,6 +46,7 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
   fallbackSrcs = [],
   fallback = null,
   speciesId,
+  usePrimarySpeciesOverride = true,
   lowBandwidthMode = 'progressive',
   onError,
   onLoad,
@@ -47,6 +55,7 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
   referrerPolicy = 'no-referrer',
   ...rest
 }, ref) => {
+  const allowPrimaryOverride = Boolean(speciesId && usePrimarySpeciesOverride);
   const candidates = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -98,8 +107,8 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
   const currentCandidate = candidates[candidateIndex] || '';
 
   const [resolvedSrc, setResolvedSrc] = useState<string>(() => {
-    // Priority 1: Extracted HD photo in GrassFieldNotebook/species_images/ (via Capacitor.convertFileSrc)
-    const nativePhotoSync = speciesId ? resolveNativePhotoSrcSync(speciesId) : null;
+    // Priority 1: Extracted HD photo in GrassFieldNotebook/species_images/ (ONLY for primary species photo)
+    const nativePhotoSync = allowPrimaryOverride && speciesId ? resolveNativePhotoSrcSync(speciesId) : null;
     if (nativePhotoSync) return nativePhotoSync;
 
     if (!currentCandidate) return '';
@@ -118,8 +127,8 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
       return tinyThumb || svgPlaceholder || currentCandidate;
     }
 
-    // In progressive mode on a selected species, show cached micro-thumbnail immediately while full-res resolves
-    if (lowBandwidthMode === 'progressive' && speciesId && currentCandidate.startsWith('http')) {
+    // In progressive mode on a selected species primary photo, show cached micro-thumbnail immediately while full-res resolves
+    if (lowBandwidthMode === 'progressive' && allowPrimaryOverride && speciesId && currentCandidate.startsWith('http')) {
       const tinyThumb = offlineImageQueue.getPlaceholderThumbUrlSync(speciesId);
       if (tinyThumb) return tinyThumb;
     }
@@ -142,8 +151,8 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
     let active = true;
     setProxyAttempted(false);
 
-    // Priority 1 (Sync): Extracted HD photo in GrassFieldNotebook/species_images/
-    const nativePhotoSync = speciesId ? resolveNativePhotoSrcSync(speciesId) : null;
+    // Priority 1 (Sync): Extracted HD photo in GrassFieldNotebook/species_images/ (primary slide only)
+    const nativePhotoSync = allowPrimaryOverride && speciesId ? resolveNativePhotoSrcSync(speciesId) : null;
     if (nativePhotoSync) {
       setResolvedSrc(nativePhotoSync);
       setIsShowingPlaceholderThumb(false);
@@ -152,7 +161,7 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
     }
 
     if (!currentCandidate) {
-      if (speciesId) {
+      if (allowPrimaryOverride && speciesId) {
         (async () => {
           const nativeAsync = await resolveNativePhotoSrcAsync(speciesId);
           if (!active) return;
@@ -200,8 +209,8 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
     const isConstrained = queueMode === 'offline' || queueMode === 'low-bandwidth';
 
     (async () => {
-      // Priority 1 (Async): Extracted HD photo in GrassFieldNotebook/species_images/
-      if (speciesId) {
+      // Priority 1 (Async): Extracted HD photo in GrassFieldNotebook/species_images/ (primary slide only)
+      if (allowPrimaryOverride && speciesId) {
         const nativeAsync = await resolveNativePhotoSrcAsync(speciesId);
         if (!active) return;
         if (nativeAsync) {
@@ -210,7 +219,7 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
           return;
         }
 
-        // Priority 2: Bundled static image in public/bundled-media/images/
+        // Priority 2: Bundled static image in public/bundled-media/images/ (primary slide only)
         const bundledStatic = await resolveBundledStaticPhoto(speciesId);
         if (!active) return;
         if (bundledStatic) {
@@ -268,8 +277,8 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
         }
       }
 
-      // 4. Online Progressive Mode (selected species): show cached micro-thumb first, then swap to full-res cleanly
-      if (lowBandwidthMode === 'progressive' && speciesId) {
+      // 4. Online Progressive Mode (selected species primary slide): show cached micro-thumb first, then swap to full-res cleanly
+      if (lowBandwidthMode === 'progressive' && allowPrimaryOverride && speciesId) {
         const tinyThumb =
           offlineImageQueue.getPlaceholderThumbUrlSync(speciesId) ||
           (await offlineImageQueue.readPlaceholderThumbUrl(speciesId));
@@ -300,7 +309,7 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
     return () => {
       active = false;
     };
-  }, [currentCandidate, queueMode, lowBandwidthMode, speciesId, svgPlaceholder, thumbVersion, packVersion]);
+  }, [currentCandidate, queueMode, lowBandwidthMode, speciesId, allowPrimaryOverride, svgPlaceholder, thumbVersion, packVersion]);
 
   const mountedRef = React.useRef(true);
   useEffect(() => {
@@ -362,6 +371,12 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
     }
 
     if (!mountedRef.current) return;
+
+    // 1b. If an extracted/cached local src failed (e.g., cleared storage), fall back cleanly to currentCandidate
+    if (currentCandidate && resolvedSrc && resolvedSrc !== currentCandidate) {
+      setResolvedSrc(currentCandidate);
+      return;
+    }
 
     // 2. Cascade smoothly to the next candidate URL (e.g. gallery image or SVG botanical fallback)
     if (candidateIndex + 1 < candidates.length) {

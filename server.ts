@@ -1,12 +1,16 @@
 import dns from 'node:dns';
 import express from 'express';
 import http from 'http';
+import https from 'node:https';
+import os from 'node:os';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import JSZip from 'jszip';
 import {
   simplifyEnglishBotanicalJargon,
   simplifyDevanagariBotanicalJargon,
@@ -212,9 +216,21 @@ const OFFLINE_PROXY_ALLOWED_HOSTS = [
   'static.inaturalist.org',
   'upload.wikimedia.org',
   'thumb.wikimedia.org',
+  'commons.wikimedia.org',
   'object.jacq.org',
   's3.amazonaws.com',
-  'indiabiodiversity.org'
+  'indiabiodiversity.org',
+  'bs.plantnet.org',
+  'collections.nmnh.si.edu',
+  'd2jcv3kl45hlgi.cloudfront.net',
+  'data.nhm.ac.uk',
+  'huh.harvard.edu',
+  'iiif.rbge.org.uk',
+  'images.mobot.org',
+  'ngcpr.org',
+  'openherbarium.org',
+  'api.gbif.org',
+  'live.staticflickr.com'
 ];
 
 /**
@@ -258,6 +274,1318 @@ app.get('/api/offline-image-proxy', async (req, res) => {
     return res.send(buf);
   } catch (err: any) {
     return res.status(502).send(err?.message || 'Image proxy error');
+  }
+});
+
+const ZIP_PROXY_ALLOWED_HOSTS = new Set([
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'raw.githubusercontent.com'
+]);
+
+function isAllowedZipProxyUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!ZIP_PROXY_ALLOWED_HOSTS.has(host)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Streaming GitHub Releases ZIP Proxy for Web Preview Mode (bypasses browser CORS safely).
+ * Validates every redirect hop against the strict GitHub host allowlist.
+ */
+app.get('/api/offline-zip-proxy', async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '').trim();
+    let currentUrl = isAllowedZipProxyUrl(rawUrl);
+    if (!currentUrl) {
+      return res.status(403).send('Only HTTPS GitHub Release ZIP URLs are allowed');
+    }
+
+    let upstream: Response | null = null;
+    for (let hop = 0; hop < 5; hop++) {
+      const resp = await fetch(currentUrl.toString(), {
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'FloraGrasslandPench/2.0 (Offline Media Pack Downloader)',
+          Accept: 'application/zip, application/octet-stream, */*'
+        },
+        signal: AbortSignal.timeout(120_000)
+      });
+
+      if (resp.status >= 300 && resp.status < 400) {
+        const loc = resp.headers.get('location');
+        if (!loc) return res.status(502).send('Redirect missing Location header');
+        const nextUrl = isAllowedZipProxyUrl(new URL(loc, currentUrl).toString());
+        if (!nextUrl) {
+          return res.status(403).send('Redirect target host is not permitted');
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      upstream = resp;
+      break;
+    }
+
+    if (!upstream) {
+      return res.status(502).send('Too many redirects while fetching ZIP pack');
+    }
+    if (!upstream.ok) {
+      return res.status(upstream.status).send(`Upstream HTTP ${upstream.status}`);
+    }
+
+    const contentLength = upstream.headers.get('content-length');
+    if (contentLength) {
+      res.setHeader('Content-Length', contentLength);
+    }
+    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/zip');
+    res.setHeader('Cache-Control', 'no-store');
+
+    if (!upstream.body) {
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return res.send(buf);
+    }
+
+    const reader = upstream.body.getReader();
+    req.on('close', () => {
+      try {
+        void reader.cancel();
+      } catch {}
+    });
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        if (!res.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength))) {
+          await new Promise<void>((resolve) => res.once('drain', resolve));
+        }
+      }
+    }
+    return res.end();
+  } catch (err: any) {
+    if (!res.headersSent) {
+      return res.status(502).send(err?.message || 'ZIP proxy error');
+    }
+    try {
+      res.end();
+    } catch {}
+    return;
+  }
+});
+
+// =============================================================================
+// ADMIN SESSION & 1-CLICK GITHUB RELEASE ZIP PUBLISHER (Server-Side Only)
+// =============================================================================
+const ADMIN_FALLBACK_SHA256 = '2cd427dcaeb6924b0a31a907da73234d610acf9d1cf99fac1f3b8869558b5f92';
+const ADMIN_SESSION_HMAC_KEY =
+  process.env.ADMIN_SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
+
+const ALLOWED_RELEASE_TAG_FILES: Record<string, string> = {
+  'photos-v1': 'grass-hd-photos-pack.zip',
+  'photos-update-v1': 'grass-hd-photos-update.zip',
+  'audio-mr-v1': 'grass-ai-audio-mr-pack.zip',
+  'audio-hi-v1': 'grass-ai-audio-hi-pack.zip',
+  'audio-en-v1': 'grass-ai-audio-en-pack.zip',
+  'audio-v1': 'grass-ai-audio-pack.zip',
+  'audio-update-v1': 'grass-ai-audio-update.zip'
+};
+
+function getValidatedReleaseRepo(): { owner: string; repo: string; full: string } {
+  const raw = (process.env.GITHUB_RELEASE_REPO || 'umapaulzagde-sys/Pench-Atlas').trim();
+  const safe = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw)
+    ? raw
+    : 'umapaulzagde-sys/Pench-Atlas';
+  const [owner, repo] = safe.split('/');
+  return { owner, repo, full: `${owner}/${repo}` };
+}
+
+function verifyServerAdminPasscode(candidate: string): boolean {
+  const trimmed = String(candidate || '').trim();
+  if (!trimmed) return false;
+  const candidateHash = crypto.createHash('sha256').update(trimmed).digest();
+  const envPass = process.env.ADMIN_PASSCODE?.trim();
+  const expectedHash = envPass
+    ? crypto.createHash('sha256').update(envPass).digest()
+    : Buffer.from(ADMIN_FALLBACK_SHA256, 'hex');
+  if (candidateHash.length !== expectedHash.length) return false;
+  return crypto.timingSafeEqual(candidateHash, expectedHash);
+}
+
+function issueAdminBearerToken(): string {
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin', exp: Date.now() + ADMIN_SESSION_TTL_MS }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', ADMIN_SESSION_HMAC_KEY)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminBearerToken(req: express.Request): boolean {
+  const auth = String(req.headers.authorization || '').trim();
+  if (!auth.startsWith('Bearer ')) return false;
+  const token = auth.slice(7).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return false;
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  const expectedSig = crypto
+    .createHmac('sha256', ADMIN_SESSION_HMAC_KEY)
+    .update(payload)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return parsed?.role === 'admin' && typeof parsed?.exp === 'number' && parsed.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+app.post('/api/admin/session', (req, res) => {
+  const passcode = String(req.body?.passcode || '');
+  if (!verifyServerAdminPasscode(passcode)) {
+    return res.status(401).json({ error: 'Invalid passcode' });
+  }
+  return res.json({
+    token: issueAdminBearerToken(),
+    expiresInMs: ADMIN_SESSION_TTL_MS
+  });
+});
+
+function getServerGithubToken(): string {
+  return (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
+}
+
+app.get('/api/admin/github-release-status', async (req, res) => {
+  if (!verifyAdminBearerToken(req)) {
+    return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  const { full: repo } = getValidatedReleaseRepo();
+  const hasServerToken = Boolean(getServerGithubToken());
+
+  const checkAsset = async (tag: string, fileName: string) => {
+    const url = `https://github.com/${repo}/releases/download/${tag}/${fileName}`;
+    try {
+      const resp = await fetch(url, {
+        method: 'HEAD',
+        redirect: 'follow',
+        signal: AbortSignal.timeout(8000)
+      });
+      return {
+        exists: resp.ok,
+        status: resp.status,
+        sizeBytes: Number(resp.headers.get('content-length') || '0') || 0,
+        url
+      };
+    } catch {
+      return { exists: false, status: 0, sizeBytes: 0, url };
+    }
+  };
+
+  const [photos_full, photos_update, audio_mr, audio_hi, audio_en, audio_full, audio_update] =
+    await Promise.all([
+      checkAsset('photos-v1', 'grass-hd-photos-pack.zip'),
+      checkAsset('photos-update-v1', 'grass-hd-photos-update.zip'),
+      checkAsset('audio-mr-v1', 'grass-ai-audio-mr-pack.zip'),
+      checkAsset('audio-hi-v1', 'grass-ai-audio-hi-pack.zip'),
+      checkAsset('audio-en-v1', 'grass-ai-audio-en-pack.zip'),
+      checkAsset('audio-v1', 'grass-ai-audio-pack.zip'),
+      checkAsset('audio-update-v1', 'grass-ai-audio-update.zip')
+    ]);
+
+  return res.json({
+    repo,
+    hasServerToken,
+    assets: { photos_full, photos_update, audio_mr, audio_hi, audio_en, audio_full, audio_update }
+  });
+});
+
+const ZIP_UPLOAD_TMP_DIR = path.resolve(os.tmpdir(), 'pench-zip-uploads');
+const ZIP_CHUNK_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB chunks — safely below Cloud Run's 32 MB HTTP/1.1 limit
+const MAX_ZIP_UPLOAD_BYTES = 500 * 1024 * 1024; // 500 MB max single-pack size
+const PENDING_UPLOAD_TTL_MS = 20 * 60 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface PendingZipUpload {
+  uploadId: string;
+  releaseTag: string;
+  fileName: string;
+  totalBytes: number;
+  totalChunks: number;
+  receivedChunks: number;
+  receivedBytes: number;
+  tempPath: string;
+  createdAt: number;
+}
+
+const pendingZipUploads = new Map<string, PendingZipUpload>();
+
+async function cleanupExpiredZipUploads(): Promise<void> {
+  const now = Date.now();
+  for (const [id, session] of pendingZipUploads.entries()) {
+    if (now - session.createdAt > PENDING_UPLOAD_TTL_MS) {
+      pendingZipUploads.delete(id);
+      await fs.promises.unlink(session.tempPath).catch(() => {});
+    }
+  }
+}
+
+function streamFileToGitHubAssetUpload(opts: {
+  owner: string;
+  repo: string;
+  releaseId: number;
+  fileName: string;
+  ghToken: string;
+  filePath?: string;
+  buffer?: Buffer;
+  contentLength: number;
+}): Promise<{ status: number; bodyText: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: 'uploads.github.com',
+        path: `/repos/${opts.owner}/${opts.repo}/releases/${opts.releaseId}/assets?name=${encodeURIComponent(opts.fileName)}`,
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${opts.ghToken}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'FloraGrasslandPench-ReleasePublisher/1.0',
+          'Content-Type': 'application/zip',
+          'Content-Length': String(opts.contentLength)
+        },
+        timeout: 300_000
+      },
+      (resp) => {
+        const chunks: Buffer[] = [];
+        resp.on('data', (c: Buffer) => chunks.push(c));
+        resp.on('end', () => {
+          resolve({
+            status: resp.statusCode || 500,
+            bodyText: Buffer.concat(chunks).toString('utf8')
+          });
+        });
+      }
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error('GitHub upload timed out after 5 minutes.'));
+    });
+    req.on('error', (err) => reject(err));
+
+    if (opts.filePath) {
+      const readStream = fs.createReadStream(opts.filePath);
+      readStream.on('error', (err) => {
+        req.destroy(err);
+        reject(err);
+      });
+      readStream.pipe(req);
+    } else if (opts.buffer) {
+      req.end(opts.buffer);
+    } else {
+      req.destroy(new Error('No ZIP payload provided.'));
+    }
+  });
+}
+
+async function publishZipPayloadToGitHubRelease(opts: {
+  releaseTag: string;
+  fileName: string;
+  ghToken: string;
+  filePath?: string;
+  buffer?: Buffer;
+  sizeBytes: number;
+}): Promise<
+  | { ok: true; repo: string; releaseTag: string; fileName: string; sizeBytes: number; downloadUrl: string }
+  | { ok: false; status: number; error: string; detail?: string }
+> {
+  const { owner, repo, full } = getValidatedReleaseRepo();
+  const ghHeaders = {
+    Authorization: `Bearer ${opts.ghToken}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'FloraGrasslandPench-ReleasePublisher/1.0'
+  };
+
+  // 1. Find or create target GitHub Release
+  let releaseData: any = null;
+  const existingResp = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(opts.releaseTag)}`,
+    { headers: ghHeaders, signal: AbortSignal.timeout(20_000) }
+  );
+  if (existingResp.ok) {
+    releaseData = await existingResp.json();
+  } else if (existingResp.status === 404) {
+    const createResp = await fetch(
+      `https://api.github.com/repos/${owner}/${repo}/releases`,
+      {
+        method: 'POST',
+        headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tag_name: opts.releaseTag,
+          name: `Flora and Grassland (Pench) — ${opts.releaseTag}`,
+          body: `Automated offline media pack (${opts.fileName}) published from Flora and Grassland (Pench).`,
+          draft: false,
+          prerelease: false
+        }),
+        signal: AbortSignal.timeout(20_000)
+      }
+    );
+    if (!createResp.ok) {
+      const errTxt = await createResp.text().catch(() => '');
+      return {
+        ok: false,
+        status: 424,
+        error: `Could not create GitHub release (${createResp.status}). Check GITHUB_TOKEN permissions.`,
+        detail: errTxt.slice(0, 180)
+      };
+    }
+    releaseData = await createResp.json();
+  } else {
+    return {
+      ok: false,
+      status: 424,
+      error: `GitHub API returned HTTP ${existingResp.status}. Verify GITHUB_TOKEN has Contents Read & Write access to ${full}.`
+    };
+  }
+
+  const releaseId = releaseData?.id;
+  if (!releaseId) {
+    return { ok: false, status: 424, error: 'GitHub release ID missing from API response.' };
+  }
+
+  // 2. Delete any previous asset with the same filename so upload never collides
+  const existingAssets = Array.isArray(releaseData?.assets) ? releaseData.assets : [];
+  const matchingAsset = existingAssets.find((a: any) => a?.name === opts.fileName);
+  if (matchingAsset?.id) {
+    await fetch(
+      `https://api.github.com/repos/${owner}/${repo}/releases/assets/${matchingAsset.id}`,
+      {
+        method: 'DELETE',
+        headers: ghHeaders,
+        signal: AbortSignal.timeout(20_000)
+      }
+    ).catch(() => {});
+  }
+
+  // 3. Stream ZIP binary directly to uploads.github.com
+  const uploadResult = await streamFileToGitHubAssetUpload({
+    owner,
+    repo,
+    releaseId,
+    fileName: opts.fileName,
+    ghToken: opts.ghToken,
+    filePath: opts.filePath,
+    buffer: opts.buffer,
+    contentLength: opts.sizeBytes
+  });
+
+  if (uploadResult.status < 200 || uploadResult.status >= 300) {
+    return {
+      ok: false,
+      status: 424,
+      error: `GitHub asset upload failed (HTTP ${uploadResult.status}).`,
+      detail: uploadResult.bodyText.slice(0, 180)
+    };
+  }
+
+  let assetJson: any = {};
+  try {
+    assetJson = JSON.parse(uploadResult.bodyText);
+  } catch {}
+
+  return {
+    ok: true,
+    repo: full,
+    releaseTag: opts.releaseTag,
+    fileName: opts.fileName,
+    sizeBytes: opts.sizeBytes,
+    downloadUrl:
+      assetJson?.browser_download_url ||
+      `https://github.com/${full}/releases/download/${opts.releaseTag}/${opts.fileName}`
+  };
+}
+
+// Step 1 of Chunked Upload: initialize session (bypasses Cloud Run 32 MB HTTP 413 limit)
+app.post('/api/admin/publish-github-release/init', async (req, res) => {
+  try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    const ghToken = getServerGithubToken();
+    if (!ghToken) {
+      return res.status(428).json({
+        code: 'GITHUB_TOKEN_MISSING',
+        error:
+          'GITHUB_TOKEN is not set in server Secrets yet. Add GITHUB_TOKEN in AI Studio Settings → Secrets, OR use Download and upload the ZIP on GitHub Releases (or run GitHub Actions for photos).'
+      });
+    }
+
+    await cleanupExpiredZipUploads();
+
+    const releaseTag = String(req.body?.releaseTag || '').trim();
+    const fileName = String(req.body?.fileName || '').trim();
+    const totalBytes = Number(req.body?.totalBytes || 0);
+    const totalChunks = Number(req.body?.totalChunks || 0);
+
+    if (!releaseTag || ALLOWED_RELEASE_TAG_FILES[releaseTag] !== fileName) {
+      return res.status(400).json({ error: 'Invalid release tag or filename pairing.' });
+    }
+    if (!Number.isInteger(totalBytes) || totalBytes < 22 || totalBytes > MAX_ZIP_UPLOAD_BYTES) {
+      return res.status(400).json({ error: 'Invalid ZIP file size.' });
+    }
+    if (!Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > 160) {
+      return res.status(400).json({ error: 'Invalid chunk count.' });
+    }
+
+    await fs.promises.mkdir(ZIP_UPLOAD_TMP_DIR, { recursive: true });
+    const uploadId = crypto.randomUUID();
+    const tempPath = path.resolve(ZIP_UPLOAD_TMP_DIR, `${uploadId}.zip`);
+    if (!tempPath.startsWith(ZIP_UPLOAD_TMP_DIR + path.sep)) {
+      return res.status(400).json({ error: 'Invalid upload path.' });
+    }
+    await fs.promises.writeFile(tempPath, Buffer.alloc(0));
+
+    pendingZipUploads.set(uploadId, {
+      uploadId,
+      releaseTag,
+      fileName,
+      totalBytes,
+      totalChunks,
+      receivedChunks: 0,
+      receivedBytes: 0,
+      tempPath,
+      createdAt: Date.now()
+    });
+
+    return res.json({
+      uploadId,
+      chunkSizeBytes: ZIP_CHUNK_SIZE_BYTES
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to start ZIP upload.' });
+  }
+});
+
+// Step 2 of Chunked Upload: receive one 6 MB slice and append to temp file
+app.post(
+  '/api/admin/publish-github-release/chunk',
+  express.raw({
+    type: ['application/octet-stream', 'application/zip'],
+    limit: '12mb'
+  }),
+  async (req, res) => {
+    try {
+      if (!verifyAdminBearerToken(req)) {
+        return res.status(401).json({ error: 'Admin authentication required' });
+      }
+      const uploadId = String(req.headers['x-upload-id'] || '').trim();
+      const chunkIndex = Number(req.headers['x-chunk-index']);
+      if (!UUID_RE.test(uploadId) || !Number.isInteger(chunkIndex) || chunkIndex < 0) {
+        return res.status(400).json({ error: 'Invalid upload chunk metadata.' });
+      }
+
+      const session = pendingZipUploads.get(uploadId);
+      if (!session) {
+        return res.status(404).json({ error: 'Upload session expired or not found. Please retry.' });
+      }
+      if (chunkIndex !== session.receivedChunks) {
+        return res.status(409).json({
+          error: `Out-of-order chunk (expected ${session.receivedChunks}, got ${chunkIndex}).`
+        });
+      }
+
+      const chunkBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (chunkBuf.byteLength === 0 || session.receivedBytes + chunkBuf.byteLength > session.totalBytes) {
+        return res.status(400).json({ error: 'Invalid chunk size.' });
+      }
+      if (chunkIndex === 0 && (chunkBuf.byteLength < 2 || chunkBuf[0] !== 0x50 || chunkBuf[1] !== 0x4b)) {
+        pendingZipUploads.delete(uploadId);
+        await fs.promises.unlink(session.tempPath).catch(() => {});
+        return res.status(400).json({ error: 'Uploaded payload is not a valid ZIP archive.' });
+      }
+
+      await fs.promises.appendFile(session.tempPath, chunkBuf);
+      session.receivedChunks += 1;
+      session.receivedBytes += chunkBuf.byteLength;
+
+      return res.json({
+        ok: true,
+        receivedChunks: session.receivedChunks,
+        receivedBytes: session.receivedBytes
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Chunk upload failed.' });
+    }
+  }
+);
+
+// Step 3 of Chunked Upload: stream reassembled ZIP file directly to GitHub Release and delete temp file
+app.post('/api/admin/publish-github-release/complete', async (req, res) => {
+  const uploadId = String(req.body?.uploadId || '').trim();
+  const session = UUID_RE.test(uploadId) ? pendingZipUploads.get(uploadId) : undefined;
+  try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    const ghToken = getServerGithubToken();
+    if (!ghToken) {
+      return res.status(428).json({
+        code: 'GITHUB_TOKEN_MISSING',
+        error: 'GITHUB_TOKEN is not set in server Secrets yet.'
+      });
+    }
+    if (!session) {
+      return res.status(404).json({ error: 'Upload session not found or already completed.' });
+    }
+    if (session.receivedChunks !== session.totalChunks || session.receivedBytes !== session.totalBytes) {
+      return res.status(400).json({ error: 'Upload incomplete. Please retry publishing.' });
+    }
+
+    const result = await publishZipPayloadToGitHubRelease({
+      releaseTag: session.releaseTag,
+      fileName: session.fileName,
+      ghToken,
+      filePath: session.tempPath,
+      sizeBytes: session.receivedBytes
+    });
+
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error, detail: result.detail });
+    }
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to publish ZIP to GitHub Release.' });
+  } finally {
+    if (session) {
+      pendingZipUploads.delete(session.uploadId);
+      await fs.promises.unlink(session.tempPath).catch(() => {});
+    }
+  }
+});
+
+// Single-shot fallback for small ZIPs (<25 MB)
+app.post(
+  '/api/admin/publish-github-release',
+  express.raw({
+    type: ['application/zip', 'application/octet-stream'],
+    limit: '28mb'
+  }),
+  async (req, res) => {
+    try {
+      if (!verifyAdminBearerToken(req)) {
+        return res.status(401).json({ error: 'Admin authentication required' });
+      }
+
+      const ghToken = getServerGithubToken();
+      if (!ghToken) {
+        return res.status(428).json({
+          code: 'GITHUB_TOKEN_MISSING',
+          error:
+            'GITHUB_TOKEN is not set in server Secrets yet. Add GITHUB_TOKEN in AI Studio Settings → Secrets, OR use Download and upload the ZIP on GitHub Releases.'
+        });
+      }
+
+      const releaseTag = String(req.headers['x-release-tag'] || '').trim();
+      const fileName = String(req.headers['x-file-name'] || '').trim();
+      if (!releaseTag || ALLOWED_RELEASE_TAG_FILES[releaseTag] !== fileName) {
+        return res.status(400).json({ error: 'Invalid release tag or filename pairing.' });
+      }
+
+      const zipBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (zipBuf.byteLength < 22 || zipBuf[0] !== 0x50 || zipBuf[1] !== 0x4b) {
+        return res.status(400).json({ error: 'Uploaded payload is not a valid ZIP archive.' });
+      }
+
+      const result = await publishZipPayloadToGitHubRelease({
+        releaseTag,
+        fileName,
+        ghToken,
+        buffer: zipBuf,
+        sizeBytes: zipBuf.byteLength
+      });
+
+      if (!result.ok) {
+        return res.status(result.status).json({ error: result.error, detail: result.detail });
+      }
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Failed to publish ZIP to GitHub Release.' });
+    }
+  }
+);
+
+// ============================================================================
+// SERVER PUBLISHER AUDIO BANK (server-data/kore-audio-bank/<lang>/<id>.wav)
+// Permanently stores every generated Kore clip per language so multi-day
+// quota-limited runs auto-merge into ONE unified ZIP with 1-click Download & GitHub Publish!
+// ============================================================================
+type AudioBankLang = 'mr' | 'hi' | 'en';
+const VALID_BANK_LANGS = new Set<AudioBankLang>(['mr', 'hi', 'en']);
+const KORE_AUDIO_BANK_DIR = path.join(__dirname, 'server-data', 'kore-audio-bank');
+
+function sanitizeBankSpeciesId(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .toLowerCase()
+    .slice(0, 96);
+}
+
+function pcm24kToWavBuffer(rawBytes: Buffer): Buffer {
+  // Already a valid RIFF WAVE container? Keep as-is
+  if (
+    rawBytes.byteLength > 44 &&
+    rawBytes.toString('ascii', 0, 4) === 'RIFF' &&
+    rawBytes.toString('ascii', 8, 12) === 'WAVE'
+  ) {
+    return rawBytes;
+  }
+  const pcmLen = rawBytes.byteLength - (rawBytes.byteLength % 2);
+  const sampleRate = 24000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const byteRate = sampleRate * blockAlign;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 4, 'ascii');
+  header.writeUInt32LE(36 + pcmLen, 4);
+  header.write('WAVE', 8, 4, 'ascii');
+  header.write('fmt ', 12, 4, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36, 4, 'ascii');
+  header.writeUInt32LE(pcmLen, 40);
+  return Buffer.concat([header, rawBytes.subarray(0, pcmLen)]);
+}
+
+function isCompactMp3Buffer(buf: Buffer): boolean {
+  if (!buf || buf.byteLength < 64) return false;
+  if (buf.toString('ascii', 0, 3) === 'ID3') return true;
+  return buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0;
+}
+
+function isRiffWavBuffer(buf: Buffer): boolean {
+  return (
+    buf.byteLength > 44 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WAVE'
+  );
+}
+
+function isOggOrM4aBuffer(buf: Buffer): boolean {
+  if (!buf || buf.byteLength < 16) return false;
+  if (buf.toString('ascii', 0, 4) === 'OggS') return true;
+  if (buf.toString('ascii', 4, 8) === 'ftyp') return true;
+  return false;
+}
+
+/**
+ * Compresses raw 24kHz 16-bit mono PCM or WAV into ultra-minimal 16 kbps mono MP3 (22.05 kHz).
+ * Shrinks Kore voice clips by ~22x–24x (95.5% smaller!) while staying 100% playable on
+ * Android WebView, iOS Safari, Chrome, Firefox, Edge, and Web Audio decodeAudioData.
+ */
+function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 'mp3' | 'wav' } {
+  if (!rawBytes || rawBytes.byteLength < 200) {
+    return { buf: rawBytes, ext: 'wav' };
+  }
+  // Already a compact MP3? Keep directly (zero quality loss from re-encoding)
+  if (isCompactMp3Buffer(rawBytes) && rawBytes.byteLength < 300_000) {
+    return { buf: rawBytes, ext: 'mp3' };
+  }
+
+  try {
+    const isContainer = isRiffWavBuffer(rawBytes) || isOggOrM4aBuffer(rawBytes) || isCompactMp3Buffer(rawBytes);
+    const args = isContainer
+      ? [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-i',
+          'pipe:0',
+          '-vn',
+          '-c:a',
+          'libmp3lame',
+          '-ar',
+          '22050',
+          '-ac',
+          '1',
+          '-b:a',
+          '16k',
+          '-q:a',
+          '2',
+          '-f',
+          'mp3',
+          'pipe:1'
+        ]
+      : [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-f',
+          's16le',
+          '-ar',
+          '24000',
+          '-ac',
+          '1',
+          '-i',
+          'pipe:0',
+          '-vn',
+          '-c:a',
+          'libmp3lame',
+          '-ar',
+          '22050',
+          '-ac',
+          '1',
+          '-b:a',
+          '16k',
+          '-q:a',
+          '2',
+          '-f',
+          'mp3',
+          'pipe:1'
+        ];
+
+    const mp3Buf = execFileSync('ffmpeg', args, {
+      input: rawBytes,
+      maxBuffer: 25 * 1024 * 1024,
+      timeout: 20_000
+    });
+    if (mp3Buf && mp3Buf.byteLength > 200) {
+      return { buf: mp3Buf, ext: 'mp3' };
+    }
+  } catch (err: any) {
+    console.warn('ffmpeg MP3 compression unavailable, falling back to WAV:', err?.message || err);
+  }
+
+  return { buf: pcm24kToWavBuffer(rawBytes), ext: 'wav' };
+}
+
+function getAudioBankLangDir(lang: AudioBankLang): string {
+  return path.resolve(KORE_AUDIO_BANK_DIR, lang);
+}
+
+function saveClipToAudioBank(
+  speciesId: string,
+  langRaw: string,
+  pcmOrWavOrMp3: Buffer,
+  overwrite = true
+): boolean {
+  try {
+    const lang = (langRaw === 'hi' || langRaw === 'en' ? langRaw : 'mr') as AudioBankLang;
+    const safeId = sanitizeBankSpeciesId(speciesId);
+    if (!safeId || !pcmOrWavOrMp3 || pcmOrWavOrMp3.byteLength < 200) return false;
+    const langDir = getAudioBankLangDir(lang);
+    fs.mkdirSync(langDir, { recursive: true });
+
+    const existingMp3 = path.resolve(langDir, `${safeId}.mp3`);
+    if (!overwrite && fs.existsSync(existingMp3)) return false;
+
+    const { buf: outBuf, ext } = compressAudioBufferToCompactMp3(pcmOrWavOrMp3);
+    const targetPath = path.resolve(langDir, `${safeId}.${ext}`);
+    if (!targetPath.startsWith(langDir + path.sep)) return false;
+    fs.writeFileSync(targetPath, outBuf);
+
+    // Clean up any oversized legacy .wav copy once compressed .mp3 is written
+    if (ext === 'mp3') {
+      const legacyWav = path.resolve(langDir, `${safeId}.wav`);
+      if (fs.existsSync(legacyWav)) {
+        try {
+          fs.unlinkSync(legacyWav);
+        } catch {}
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function migrateLegacyDiskPcmCacheToBank(): number {
+  let imported = 0;
+  try {
+    // 1. Auto-compress any legacy oversized .wav files already inside kore-audio-bank into tiny .mp3
+    for (const lang of ['mr', 'hi', 'en'] as AudioBankLang[]) {
+      const dir = getAudioBankLangDir(lang);
+      if (!fs.existsSync(dir)) continue;
+      const wavFiles = fs.readdirSync(dir).filter((f) => f.endsWith('.wav'));
+      for (const wf of wavFiles) {
+        const safeId = sanitizeBankSpeciesId(wf.slice(0, -4));
+        if (!safeId) continue;
+        const fullWav = path.join(dir, wf);
+        try {
+          const wavBuf = fs.readFileSync(fullWav);
+          if (wavBuf.byteLength > 200) {
+            saveClipToAudioBank(safeId, lang, wavBuf, true);
+          }
+        } catch {}
+      }
+    }
+
+    // 2. Auto-recover any legacy raw PCM clips in server-data/tts-pcm-cache/
+    const legacyDir = path.join(__dirname, 'server-data', 'tts-pcm-cache');
+    if (!fs.existsSync(legacyDir)) return imported;
+    const files = fs.readdirSync(legacyDir).filter((f) => f.startsWith('pcm_') && f.endsWith('.pcm'));
+    for (const file of files) {
+      // Pattern: pcm_<speciesId>_<lang>_Kore_<hash>.pcm
+      const match = file.match(/^pcm_(.+)_(mr|hi|en)_Kore_[a-f0-9]+\.pcm$/i);
+      if (!match) continue;
+      const speciesId = match[1];
+      const lang = match[2].toLowerCase() as AudioBankLang;
+      const safeId = sanitizeBankSpeciesId(speciesId);
+      if (!safeId) continue;
+      const destMp3 = path.resolve(getAudioBankLangDir(lang), `${safeId}.mp3`);
+      if (fs.existsSync(destMp3)) continue;
+      const pcm = fs.readFileSync(path.join(legacyDir, file));
+      if (pcm.byteLength > 200 && saveClipToAudioBank(safeId, lang, pcm, false)) {
+        imported += 1;
+      }
+    }
+  } catch {}
+  return imported;
+}
+
+function listBankClipsForLang(lang: AudioBankLang): Array<{ speciesId: string; filePath: string; ext: string; sizeBytes: number }> {
+  const dir = getAudioBankLangDir(lang);
+  if (!fs.existsSync(dir)) return [];
+  const byId = new Map<string, { speciesId: string; filePath: string; ext: string; sizeBytes: number }>();
+  const entries = fs.readdirSync(dir).filter((f) => /\.(mp3|ogg|m4a|wav)$/i.test(f)).sort();
+  for (const f of entries) {
+    const full = path.join(dir, f);
+    try {
+      const st = fs.statSync(full);
+      if (!st.isFile() || st.size < 200) continue;
+      const ext = path.extname(f).slice(1).toLowerCase();
+      const id = f.slice(0, -(ext.length + 1));
+      const existing = byId.get(id);
+      // Prefer compact compressed .mp3/.ogg over .wav if both exist
+      if (!existing || (existing.ext === 'wav' && ext !== 'wav')) {
+        byId.set(id, { speciesId: id, filePath: full, ext, sizeBytes: st.size });
+      }
+    } catch {}
+  }
+  return Array.from(byId.values()).sort((a, b) => a.speciesId.localeCompare(b.speciesId));
+}
+
+function getAudioBankStatusSummary() {
+  migrateLegacyDiskPcmCacheToBank();
+  const byLang: Record<AudioBankLang, { count: number; sizeBytes: number; speciesIds: string[] }> = {
+    mr: { count: 0, sizeBytes: 0, speciesIds: [] },
+    hi: { count: 0, sizeBytes: 0, speciesIds: [] },
+    en: { count: 0, sizeBytes: 0, speciesIds: [] }
+  };
+  let total = 0;
+  let totalBytes = 0;
+
+  for (const lang of ['mr', 'hi', 'en'] as AudioBankLang[]) {
+    const clips = listBankClipsForLang(lang);
+    for (const c of clips) {
+      byLang[lang].speciesIds.push(c.speciesId);
+      byLang[lang].sizeBytes += c.sizeBytes;
+    }
+    byLang[lang].count = byLang[lang].speciesIds.length;
+    total += byLang[lang].count;
+    totalBytes += byLang[lang].sizeBytes;
+  }
+
+  return { total, totalBytes, format: 'mp3-16k', byLang };
+}
+
+async function importAudioZipBufferIntoBank(
+  zipBuf: Buffer,
+  fallbackLang?: AudioBankLang,
+  overwrite = false
+): Promise<{ imported: number; skippedExisting: number; langsTouched: AudioBankLang[] }> {
+  const zip = await JSZip.loadAsync(zipBuf);
+  const manifestByLeaf = new Map<string, { speciesId?: string; lang?: AudioBankLang }>();
+  const manifestEntry = Object.values(zip.files).find(
+    (e) => !e.dir && /(^|\/)voice-manifest\.json$/i.test(e.name)
+  );
+  if (manifestEntry) {
+    try {
+      const parsed = JSON.parse(await manifestEntry.async('text'));
+      const list = Array.isArray(parsed?.files) ? parsed.files : [];
+      for (const item of list) {
+        const leaf = String(item?.fileName || '').split('/').pop()?.toLowerCase();
+        if (leaf) {
+          const l = item.lang === 'hi' || item.lang === 'en' || item.lang === 'mr' ? (item.lang as AudioBankLang) : undefined;
+          manifestByLeaf.set(leaf, {
+            speciesId: item.speciesId ? String(item.speciesId) : undefined,
+            lang: l
+          });
+        }
+      }
+    } catch {}
+  }
+
+  let imported = 0;
+  let skippedExisting = 0;
+  const touched = new Set<AudioBankLang>();
+
+  const entries = Object.values(zip.files).filter(
+    (e) => !e.dir && !e.name.startsWith('__MACOSX/') && /\.(mp3|ogg|m4a|wav|pcm)$/i.test(e.name)
+  );
+  for (const entry of entries) {
+    const leaf = (entry.name.split('/').pop() || entry.name).toLowerCase();
+    const folder = entry.name.split('/').slice(-2, -1)[0]?.toLowerCase() || '';
+    const stemRaw = leaf.replace(/\.[^.]+$/, '');
+    const mHit = manifestByLeaf.get(leaf);
+    let lang: AudioBankLang = mHit?.lang || fallbackLang || 'mr';
+    let stem = stemRaw;
+    if (!mHit?.lang) {
+      if (/_en$/i.test(stem) || folder === 'en') {
+        lang = 'en';
+        stem = stem.replace(/_en$/i, '');
+      } else if (/_hi$/i.test(stem) || folder === 'hi') {
+        lang = 'hi';
+        stem = stem.replace(/_hi$/i, '');
+      } else if (/_mr$/i.test(stem) || folder === 'mr') {
+        lang = 'mr';
+        stem = stem.replace(/_mr$/i, '');
+      }
+    } else {
+      stem = stem.replace(/_(mr|hi|en)$/i, '');
+    }
+    const safeId = sanitizeBankSpeciesId(mHit?.speciesId || stem);
+    if (!safeId) continue;
+    const langDir = getAudioBankLangDir(lang);
+    const destMp3 = path.resolve(langDir, `${safeId}.mp3`);
+    if (!overwrite && fs.existsSync(destMp3)) {
+      skippedExisting += 1;
+      continue;
+    }
+    const raw = await entry.async('nodebuffer');
+    if (raw.byteLength < 200) continue;
+    if (saveClipToAudioBank(safeId, lang, raw, overwrite)) {
+      imported += 1;
+      touched.add(lang);
+    }
+  }
+
+  return { imported, skippedExisting, langsTouched: Array.from(touched) };
+}
+
+async function pullExistingGitHubReleaseIntoBank(lang: AudioBankLang): Promise<{
+  found: boolean;
+  imported: number;
+  skippedExisting: number;
+  url: string;
+}> {
+  const { full } = getValidatedReleaseRepo();
+  const tag = `audio-${lang}-v1`;
+  const fileName = ALLOWED_RELEASE_TAG_FILES[tag];
+  const url = `https://github.com/${full}/releases/download/${tag}/${fileName}`;
+  try {
+    const resp = await fetch(url, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(90_000)
+    });
+    if (!resp.ok) {
+      return { found: false, imported: 0, skippedExisting: 0, url };
+    }
+    const arr = await resp.arrayBuffer();
+    const buf = Buffer.from(arr);
+    if (buf.byteLength < 22 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+      return { found: false, imported: 0, skippedExisting: 0, url };
+    }
+    const res = await importAudioZipBufferIntoBank(buf, lang, false);
+    return {
+      found: true,
+      imported: res.imported,
+      skippedExisting: res.skippedExisting,
+      url
+    };
+  } catch {
+    return { found: false, imported: 0, skippedExisting: 0, url };
+  }
+}
+
+async function buildMergedAudioBankZipToFile(
+  langMode: AudioBankLang | 'all',
+  outPath: string
+): Promise<{ fileName: string; releaseTag: string; totalClips: number; sizeBytes: number }> {
+  migrateLegacyDiskPcmCacheToBank();
+  const targetLangs: AudioBankLang[] = langMode === 'all' ? ['mr', 'hi', 'en'] : [langMode];
+  const releaseTag = langMode === 'all' ? 'audio-v1' : `audio-${langMode}-v1`;
+  const fileName = ALLOWED_RELEASE_TAG_FILES[releaseTag];
+
+  const zip = new JSZip();
+  const manifestFiles: Array<{
+    speciesId: string;
+    lang: AudioBankLang;
+    fileName: string;
+    voicePersona: 'Kore';
+    sampleRate: number;
+    bitrateKbps: number;
+    bytes: number;
+  }> = [];
+
+  for (const lang of targetLangs) {
+    const clips = listBankClipsForLang(lang);
+    for (const clip of clips) {
+      try {
+        const buf = fs.readFileSync(clip.filePath);
+        if (buf.byteLength < 200) continue;
+        const zipEntryName =
+          lang === 'mr' ? `${clip.speciesId}.${clip.ext}` : `${clip.speciesId}_${lang}.${clip.ext}`;
+        zip.file(zipEntryName, buf);
+        manifestFiles.push({
+          speciesId: clip.speciesId,
+          lang,
+          fileName: zipEntryName,
+          voicePersona: 'Kore',
+          sampleRate: clip.ext === 'mp3' ? 22050 : 24000,
+          bitrateKbps: clip.ext === 'mp3' ? 16 : 384,
+          bytes: buf.byteLength
+        });
+      } catch {}
+    }
+  }
+
+  const hasMp3 = manifestFiles.some((m) => m.fileName.endsWith('.mp3'));
+  const manifest = {
+    generatedAt: new Date().toISOString(),
+    mode: 'full',
+    isPartialUpdate: false,
+    scope: 'all',
+    languages: targetLangs,
+    voicePersona: 'Kore',
+    format: hasMp3 ? 'audio/mpeg' : 'audio/wav',
+    bitrateKbps: hasMp3 ? 16 : 384,
+    sampleRate: hasMp3 ? 22050 : 24000,
+    channels: 1,
+    totalFiles: manifestFiles.length,
+    files: manifestFiles
+  };
+  zip.file('voice-manifest.json', JSON.stringify(manifest, null, 2));
+
+  await fs.promises.mkdir(path.dirname(outPath), { recursive: true });
+  await new Promise<void>((resolve, reject) => {
+    const outStream = fs.createWriteStream(outPath);
+    outStream.on('finish', () => resolve());
+    outStream.on('error', reject);
+    zip
+      .generateNodeStream({ type: 'nodebuffer', streamFiles: true, compression: 'STORE' })
+      .on('error', reject)
+      .pipe(outStream);
+  });
+
+  const stat = await fs.promises.stat(outPath);
+  return {
+    fileName,
+    releaseTag,
+    totalClips: manifestFiles.length,
+    sizeBytes: stat.size
+  };
+}
+
+// 1. Live Publisher Audio Bank status (counts, sizes & species IDs per language)
+app.get('/api/admin/audio-bank/status', (req, res) => {
+  if (!verifyAdminBearerToken(req)) {
+    return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  return res.json(getAudioBankStatusSummary());
+});
+
+// 1b. Copy ultra-compact Kore clips into public/bundled-media/audio/ so the app plays Kore
+//     100% offline WITHOUT requiring users to download any sound pack!
+app.post('/api/admin/audio-bank/bundle-local', (req, res) => {
+  try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    migrateLegacyDiskPcmCacheToBank();
+    const bundledDir = path.join(__dirname, 'public', 'bundled-media', 'audio');
+    fs.mkdirSync(bundledDir, { recursive: true });
+    let copied = 0;
+    let totalBytes = 0;
+    for (const lang of ['mr', 'hi', 'en'] as AudioBankLang[]) {
+      const clips = listBankClipsForLang(lang);
+      for (const clip of clips) {
+        const outName =
+          lang === 'mr' ? `${clip.speciesId}.${clip.ext}` : `${clip.speciesId}_${lang}.${clip.ext}`;
+        const dest = path.resolve(bundledDir, outName);
+        if (!dest.startsWith(bundledDir + path.sep)) continue;
+        fs.copyFileSync(clip.filePath, dest);
+        copied += 1;
+        totalBytes += clip.sizeBytes;
+      }
+    }
+    return res.json({ ok: true, copied, totalBytes });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to bundle audio locally.' });
+  }
+});
+
+// 2. Sync a single Kore clip (WAV or PCM base64) from browser IndexedDB Vault into Server Audio Bank
+app.post('/api/admin/audio-bank/clip', (req, res) => {
+  try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    const speciesId = sanitizeBankSpeciesId(String(req.body?.speciesId || ''));
+    const lang = String(req.body?.lang || 'mr').toLowerCase() as AudioBankLang;
+    const audioBase64 = String(req.body?.audioBase64 || '');
+    if (!speciesId || !VALID_BANK_LANGS.has(lang) || !audioBase64) {
+      return res.status(400).json({ error: 'speciesId, valid lang (mr/hi/en), and audioBase64 are required.' });
+    }
+    const raw = Buffer.from(audioBase64, 'base64');
+    if (raw.byteLength < 200 || raw.byteLength > 15 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Invalid clip audio size.' });
+    }
+    const ok = saveClipToAudioBank(speciesId, lang, raw, true);
+    if (!ok) {
+      return res.status(500).json({ error: 'Failed to persist clip in server audio bank.' });
+    }
+    return res.json({ ok: true, speciesId, lang });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Clip sync failed.' });
+  }
+});
+
+// 3. Pull existing clips from live GitHub Release into Server Audio Bank (auto-merges without overwriting local)
+app.post('/api/admin/audio-bank/pull-github/:lang', async (req, res) => {
+  try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    const lang = String(req.params.lang || '').toLowerCase() as AudioBankLang;
+    if (!VALID_BANK_LANGS.has(lang)) {
+      return res.status(400).json({ error: 'Language must be mr, hi, or en.' });
+    }
+    const pulled = await pullExistingGitHubReleaseIntoBank(lang);
+    const status = getAudioBankStatusSummary();
+    return res.json({
+      ok: true,
+      lang,
+      ...pulled,
+      totalInBank: status.byLang[lang].count,
+      status
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to sync from GitHub Release.' });
+  }
+});
+
+// 4. Download ONE unified merged ZIP directly from the Server Audio Bank (zero browser OOM!)
+app.get('/api/admin/audio-bank/download/:lang', async (req, res) => {
+  const langParam = String(req.params.lang || '').toLowerCase();
+  if (langParam !== 'all' && !VALID_BANK_LANGS.has(langParam as AudioBankLang)) {
+    return res.status(400).json({ error: 'Language must be mr, hi, en, or all.' });
+  }
+  if (!verifyAdminBearerToken(req)) {
+    return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  const tmpPath = path.resolve(ZIP_UPLOAD_TMP_DIR, `bank_dl_${langParam}_${crypto.randomUUID()}.zip`);
+  try {
+    const built = await buildMergedAudioBankZipToFile(langParam as AudioBankLang | 'all', tmpPath);
+    if (built.totalClips === 0) {
+      await fs.promises.unlink(tmpPath).catch(() => {});
+      return res.status(404).json({ error: `No saved ${langParam.toUpperCase()} clips in Server Audio Bank yet.` });
+    }
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${built.fileName}"`);
+    res.setHeader('Content-Length', String(built.sizeBytes));
+    res.setHeader('X-Clip-Count', String(built.totalClips));
+    const stream = fs.createReadStream(tmpPath);
+    stream.on('close', () => {
+      void fs.promises.unlink(tmpPath).catch(() => {});
+    });
+    stream.on('error', () => {
+      void fs.promises.unlink(tmpPath).catch(() => {});
+      if (!res.headersSent) res.status(500).end();
+    });
+    return stream.pipe(res);
+  } catch (err: any) {
+    await fs.promises.unlink(tmpPath).catch(() => {});
+    return res.status(500).json({ error: err?.message || 'Failed to assemble merged ZIP.' });
+  }
+});
+
+// 5. ONE-CLICK MERGE + PUBLISH directly from Server Audio Bank -> GitHub Releases!
+// Automatically preserves & merges any clips already published on GitHub for that language!
+app.post('/api/admin/audio-bank/publish/:lang', async (req, res) => {
+  const lang = String(req.params.lang || '').toLowerCase() as AudioBankLang;
+  if (!VALID_BANK_LANGS.has(lang)) {
+    return res.status(400).json({ error: 'Language must be mr, hi, or en.' });
+  }
+  if (!verifyAdminBearerToken(req)) {
+    return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  const ghToken = getServerGithubToken();
+  if (!ghToken) {
+    return res.status(428).json({
+      code: 'GITHUB_TOKEN_MISSING',
+      error:
+        'GITHUB_TOKEN is not set in server Secrets yet. Add GITHUB_TOKEN in AI Studio Settings → Secrets, OR use Download Merged ZIP and upload it on GitHub Releases.'
+    });
+  }
+
+  const mergeExistingGitHub = req.body?.mergeExistingGitHub !== false;
+  const tmpPath = path.resolve(ZIP_UPLOAD_TMP_DIR, `bank_pub_${lang}_${crypto.randomUUID()}.zip`);
+  try {
+    let mergedFromGitHub = 0;
+    if (mergeExistingGitHub) {
+      const pulled = await pullExistingGitHubReleaseIntoBank(lang);
+      mergedFromGitHub = pulled.imported;
+    }
+
+    const built = await buildMergedAudioBankZipToFile(lang, tmpPath);
+    if (built.totalClips === 0) {
+      return res.status(400).json({
+        error: `No ${lang.toUpperCase()} Kore clips saved yet. Generate a batch or import partial ZIPs first.`
+      });
+    }
+
+    const published = await publishZipPayloadToGitHubRelease({
+      releaseTag: built.releaseTag,
+      fileName: built.fileName,
+      ghToken,
+      filePath: tmpPath,
+      sizeBytes: built.sizeBytes
+    });
+
+    if (!published.ok) {
+      return res.status(published.status).json({ error: published.error, detail: published.detail });
+    }
+
+    return res.json({
+      ok: true,
+      lang,
+      releaseTag: built.releaseTag,
+      fileName: built.fileName,
+      totalClips: built.totalClips,
+      mergedFromGitHub,
+      sizeBytes: built.sizeBytes,
+      downloadUrl: published.downloadUrl,
+      status: getAudioBankStatusSummary()
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Server-side merge & GitHub publish failed.' });
+  } finally {
+    await fs.promises.unlink(tmpPath).catch(() => {});
   }
 });
 
@@ -806,33 +2134,18 @@ app.get('/api/offline-package/delta', async (req, res) => {
  * Health Check Endpoint for AI & App Services Monitor
  */
 app.get('/api/health/ai-and-services', async (_req, res) => {
-  const ai = getGeminiClient();
-  let aiWorking = false;
-  let aiMessage = 'GEMINI_API_KEY not configured on server';
-  const startedAt = Date.now();
-
-  if (ai) {
-    try {
-      const ping = await generateWithFallback(ai, {
-        contents: 'Reply with OK'
-      });
-      if (ping?.text) {
-        aiWorking = true;
-        aiMessage = 'Gemini 4 Hydrogen active & responding';
-      }
-    } catch (e: any) {
-      aiMessage = e?.message || 'Gemini call failed';
-    }
-  }
-
+  // ZERO-QUOTA health check: NEVER ping Gemini API during routine health checks!
+  const hasKey = Boolean(process.env.GEMINI_API_KEY);
   return res.json({
     ok: true,
-    aiWorking,
-    aiModel: 'gemini-4-hydrogen',
-    aiMessage,
-    latencyMs: Date.now() - startedAt,
+    aiWorking: hasKey,
+    aiModel: 'admin-only-protected',
+    aiMessage: hasKey
+      ? 'Quota protected: Gemini reserved exclusively for Admin Publisher tools'
+      : 'Offline zero-quota mode active',
+    latencyMs: 1,
     services: {
-      geminiAi: aiWorking,
+      geminiAi: hasKey,
       multiSourceImages: true,
       translateApi: true
     },
@@ -863,6 +2176,9 @@ function setServerCachedTranslation(targetLang: string, sourceLang: string, text
 
 const DEVANAGARI_SCRIPT_RE = /[\u0900-\u097F]/;
 
+const SERVER_MARATHI_MARKER_RE =
+  /(?:^|[\s,.;:!?()—–\-])(?:आहे|आहेत|असते|असतो|असतात|असलेले|असलेली|असलेला|असलेल्या|आढळते|आढळतात|वाढते|वाढतात|दिसते|दिसतात|मिळते|मिळतात|वापरतात|खातात|आणि|किंवा|मध्ये|पासून|साठी|पाने|फुले|फळे|बियाणे|गवत|कुरण|कुरणे|तण|खोड|झाडे|याला|याचे|याची|याचा|त्याचे|त्याची|त्यामुळे|जमिनीत|जंगलात|पावसाळ्यात|हिवाळ्यात|उन्हाळ्यात|शास्त्रीय\s+नाव|स्थानिक\s+नावे)(?=$|[\s,.;:!?()।—–\-])/;
+
 function detectScriptSourceLang(text: string, requestedSource: string = 'auto'): 'mr' | 'en' | 'hi' {
   const req = String(requestedSource || 'auto').toLowerCase();
   const hasDev = DEVANAGARI_SCRIPT_RE.test(text);
@@ -872,8 +2188,15 @@ function detectScriptSourceLang(text: string, requestedSource: string = 'auto'):
   if (req === 'mr' && hasDev && !hasLat) return 'mr';
   if (req === 'en' && hasLat && !hasDev) return 'en';
 
-  // Automatic script detection: Devanagari -> mr, otherwise -> en
-  return hasDev && !hasLat ? 'mr' : hasDev && hasLat ? 'en' : 'en';
+  // Automatic script detection: if Devanagari is predominant OR contains Marathi markers, classify as 'mr'
+  // (Prevents mixed "Poaceae कुळातील हे गवत आहे" from being misclassified as 'en' and sent to GTX untouched!)
+  if (hasDev) {
+    if (!hasLat || SERVER_MARATHI_MARKER_RE.test(text)) return 'mr';
+    const devChars = (text.match(/[\u0900-\u097F]/g) || []).length;
+    const latChars = (text.match(/[A-Za-z]/g) || []).length;
+    return devChars >= latChars ? 'mr' : 'en';
+  }
+  return 'en';
 }
 
 const KNOWN_BOTANICAL_GENERA =
@@ -881,7 +2204,7 @@ const KNOWN_BOTANICAL_GENERA =
 
 // Step 1: Protected Latin scientific binomials, botanical families, acronyms, and unified brand/author tokens
 const PRESERVED_LATIN_REGEX = new RegExp(
-  `(?:Pench\\s+Flora\\s*&\\s*Grassland\\s+Field\\s+Atlas|Compiled\\s+by\\s+Govind\\s+Mendhe|Govind\\s+Mendhe|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9-.]+|\\b(?:iNaturalist|GBIF|Wikimedia|Wikipedia|Kew\\s+POWO|BSI(?:\\s+Verified)?|Poaceae|Fabaceae|Cyperaceae|Asteraceae|Acanthaceae|Anacardiaceae|Arecaceae|Bignoniaceae|Burseraceae|Capparaceae|Combretaceae|Dipterocarpaceae|Ebenaceae|Lythraceae|Meliaceae|Moraceae|Myrtaceae|Rhamnaceae|Rubiaceae|Rutaceae|Sapindaceae|Sapotaceae|Ulmaceae|Menispermaceae|Nyctaginaceae|Amaranthaceae|Zygophyllaceae|Phyllanthaceae|Apocynaceae|Solanaceae|Asphodelaceae|Papaveraceae|Apiaceae|Asparagaceae|Malvaceae|Lamiaceae|Euphorbiaceae|Verbenaceae|Colchicaceae|Convolvulaceae|Portulacaceae|Commelinaceae|Gentianaceae|Zingiberaceae|Acoraceae|Plumbaginaceae|Celastraceae|Saxifragaceae|Panicoideae|Andropogoneae|Chloridoideae|Leguminosae|SOP|CCT|CPT|GPS|PDF|CSV|IBP|APK|RFO|PTR|TDN|NPK|PWA|OPFS|WhatsApp|(?:${KNOWN_BOTANICAL_GENERA})(?:\\s+(?:spp?\\.|[a-z][a-z-]+(?:\\s+(?:var\\.|subsp\\.)\\s+[a-z-]+)?))?)\\b)`,
+  `(?:Flora\\s*&\\s*Grassland\\s*\\(Pench\\)|Pench\\s+Flora\\s*&\\s*Grassland\\s+Field\\s+Atlas|Compiled\\s+by\\s+Govind\\s+Mendhe|Govind\\s+Mendhe|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9-.]+|\\b(?:iNaturalist|GBIF|Wikimedia|Wikipedia|Kew\\s+POWO|BSI(?:\\s+Verified)?|Poaceae|Fabaceae|Cyperaceae|Asteraceae|Acanthaceae|Anacardiaceae|Arecaceae|Bignoniaceae|Burseraceae|Capparaceae|Combretaceae|Dipterocarpaceae|Ebenaceae|Lythraceae|Meliaceae|Moraceae|Myrtaceae|Rhamnaceae|Rubiaceae|Rutaceae|Sapindaceae|Sapotaceae|Ulmaceae|Menispermaceae|Nyctaginaceae|Amaranthaceae|Zygophyllaceae|Phyllanthaceae|Apocynaceae|Solanaceae|Asphodelaceae|Papaveraceae|Apiaceae|Asparagaceae|Malvaceae|Lamiaceae|Euphorbiaceae|Verbenaceae|Colchicaceae|Convolvulaceae|Portulacaceae|Commelinaceae|Gentianaceae|Zingiberaceae|Acoraceae|Plumbaginaceae|Celastraceae|Saxifragaceae|Panicoideae|Andropogoneae|Chloridoideae|Leguminosae|SOP|CCT|CPT|GPS|PDF|CSV|IBP|APK|RFO|PTR|TDN|NPK|PWA|OPFS|WhatsApp|(?:${KNOWN_BOTANICAL_GENERA})(?:\\s+(?:spp?\\.|[a-z][a-z-]+(?:\\s+(?:var\\.|subsp\\.)\\s+[a-z-]+)?))?)\\b)`,
   'g'
 );
 
@@ -1029,6 +2352,10 @@ function isTranslationQualityAcceptable(orig: string, translated: string, target
     if (hasResidualUntranslatedEnglish(cleanTr)) {
       return false;
     }
+    // Reject if Marathi words leaked into Hindi target output
+    if (targetLang === 'hi' && SERVER_MARATHI_MARKER_RE.test(cleanTr)) {
+      return false;
+    }
     return true;
   }
 
@@ -1103,7 +2430,7 @@ async function geminiStructuredTranslateFallback(
     targetLang === 'mr'
       ? 'simple, natural, everyday Marathi (मराठी) using proper Subject-Object-Verb grammar'
       : targetLang === 'hi'
-      ? 'simple, natural, everyday Hindi (हिन्दी)'
+      ? '100% pure, natural, everyday standard Hindi (हिन्दी) — strictly NO Marathi words or verbs'
       : 'clear, natural English';
 
   const CHUNK_SIZE = 20;
@@ -1125,6 +2452,7 @@ Strict rules:
 3. Never insert English words in brackets/parentheses when translating to Marathi or Hindi.
 4. Translate whole sentences naturally (never word-by-word) and convert units (mm -> मिमी, cm -> सेमी, kg -> किलो for Marathi/Hindi).
 5. Use very simple everyday village words that a farmer or forest guard immediately understands — NEVER transliterate English botanical jargon (like ट्रायफोलिओलेट, बायपिन्नेट, ग्लॅब्रस, पॅनिकल, स्पाइकलेट); always explain them in plain simple words.
+${targetLang === 'hi' ? '6. CRITICAL FOR HINDI: Output MUST be 100% pure standard Hindi (है, हैं, और, या, में, से, के लिए, पत्तियाँ, फूल, फल, घास, चरागाह, मिट्टी). NEVER mix any Marathi words (no आहे, आहेत, असते, पाने, फुले, आणि, किंवा, मध्ये, साठी, गवत, कुरण).' : ''}
 
 Input JSON array:
 ${jsonInputs}`,
@@ -1273,21 +2601,8 @@ async function runWholeSentenceBatchPipeline(
     geminiQueue.push(...toTranslate);
   }
 
-  // Step 3: Automatic Gemini Structured JSON Fallback for any GTX failure / 429 / residual untranslated clauses
-  const stillMissing = Array.from(new Set(geminiQueue.filter((s) => !resultMap.has(s))));
-  if (stillMissing.length > 0) {
-    const geminiMap = await geminiStructuredTranslateFallback(stillMissing, targetLang);
-    if (geminiMap.size > 0) {
-      usedGeminiFallback = true;
-      geminiMap.forEach((translated, orig) => {
-        if (translated.trim()) {
-          resultMap.set(orig, translated);
-          setServerCachedTranslation(targetLang, sourceLang, orig, translated);
-        }
-      });
-    }
-  }
-
+  // ZERO-QUOTA PROTECTION: Never call Gemini fallback for public translations.
+  // Use only cache + free Google Translate GTX + local dictionary.
   return { resultMap, usedGeminiFallback };
 }
 
@@ -1409,6 +2724,9 @@ app.post('/api/gemini/translate-batch', handleBatchTranslateRequest);
  */
 app.post('/api/gemini/inspect-and-rectify', async (req, res) => {
   try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(403).json({ error: 'Admin authentication required (public quota protection active).' });
+    }
     const { speciesList, district = 'नागपूर (पेंच व्याघ्र प्रकल्प)', state = 'महाराष्ट्र' } = req.body;
     if (!speciesList || !Array.isArray(speciesList) || speciesList.length === 0) {
       return res.status(400).json({ error: 'Species list is required for inspection' });
@@ -1552,6 +2870,9 @@ Strictly return JSON matching this schema:
  */
 app.post('/api/gemini/audit-species-images', async (req, res) => {
   try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(403).json({ error: 'Admin authentication required (public quota protection active).' });
+    }
     const { items } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'items array is required' });
@@ -1832,6 +3153,9 @@ app.post('/api/gemini/audit-species', async (req, res) => {
  */
 app.post('/api/gemini/verify-and-rectify-image', async (req, res) => {
   try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(403).json({ error: 'Admin authentication required (public quota protection active).' });
+    }
     const {
       speciesId,
       scientificName,
@@ -2068,6 +3392,9 @@ Return strictly JSON:
  */
 app.post('/api/gemini/execute-inspector-task', async (req, res) => {
   try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(403).json({ error: 'Admin authentication required (public quota protection active).' });
+    }
     const {
       taskPrompt,
       targetSpeciesId = '',
@@ -3481,6 +4808,14 @@ app.post('/api/encyclopedia/wonders', async (req, res) => {
       return res.json({ ...diskCache[cacheKey], cached: true });
     }
 
+    // ZERO-QUOTA PROTECTION: Only Admin sessions may invoke live Gemini for uncached wonders
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(200).json({
+        offlineFallback: true,
+        cached: false
+      });
+    }
+
     const ai = getGeminiClient();
     if (!ai) {
       return res.status(503).json({
@@ -3657,6 +4992,7 @@ Provide verified, scientifically accurate, concise bullet-ready entries (NO folk
 
 const TTS_CANDIDATE_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
 const ttsModelCooldownUntil = new Map<string, number>();
+const ttsModelCooldownReason = new Map<string, 'daily_quota' | 'rate_limit'>();
 const TTS_PCM_DISK_DIR = path.join(__dirname, 'server-data', 'tts-pcm-cache');
 
 function isQuotaExhaustedError(err: any): boolean {
@@ -3671,9 +5007,26 @@ function isQuotaExhaustedError(err: any): boolean {
   );
 }
 
-function parseQuotaCooldownMs(err: any): number {
+function isDailyQuotaError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  if (
+    msg.includes('PerDay') ||
+    msg.includes('GenerateRequestsPerDay') ||
+    msg.includes('free_tier_requests') ||
+    /per day limit/i.test(msg)
+  ) {
+    return true;
+  }
+  const hrMatch = msg.match(/retry in\s+(\d+)h/i);
+  if (hrMatch && Number(hrMatch[1]) >= 1) {
+    return true;
+  }
+  return false;
+}
+
+function parseQuotaCooldownInfo(err: any): { ms: number; kind: 'daily_quota' | 'rate_limit' } {
   const msg = String(err?.message || '');
-  // Honor explicit retry duration if present (capped between 2 min and 60 min so recovery is automatic)
+  const daily = isDailyQuotaError(err);
   const hrMinMatch = msg.match(/retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
   if (hrMinMatch && (hrMinMatch[1] || hrMinMatch[2] || hrMinMatch[3])) {
     const hours = Number(hrMinMatch[1] || 0);
@@ -3681,13 +5034,22 @@ function parseQuotaCooldownMs(err: any): number {
     const secs = Number(hrMinMatch[3] || 0);
     const totalMs = (hours * 3600 + mins * 60 + secs) * 1000;
     if (totalMs > 0) {
-      return Math.min(Math.max(totalMs, 2 * 60 * 1000), 60 * 60 * 1000);
+      if (daily || totalMs >= 10 * 60 * 1000) {
+        return {
+          ms: Math.min(Math.max(totalMs, 3 * 60 * 1000), 60 * 60 * 1000),
+          kind: 'daily_quota'
+        };
+      }
+      return {
+        ms: Math.min(Math.max(totalMs, 10 * 1000), 90 * 1000),
+        kind: 'rate_limit'
+      };
     }
   }
-  if (msg.includes('PerDay') || msg.includes('free_tier_requests')) {
-    return 3 * 60 * 1000; // 3-minute cooldown before re-probing daily quota
+  if (daily) {
+    return { ms: 3 * 60 * 1000, kind: 'daily_quota' };
   }
-  return 45 * 1000; // 45-second cooldown for transient per-minute rate limits
+  return { ms: 45 * 1000, kind: 'rate_limit' };
 }
 
 function getAvailableTtsModels(): string[] {
@@ -3697,14 +5059,63 @@ function getAvailableTtsModels(): string[] {
 
 function getSoonestTtsRetrySec(): number {
   const now = Date.now();
-  let minMs = 60 * 1000;
+  let minMs = Infinity;
   for (const m of TTS_CANDIDATE_MODELS) {
     const until = ttsModelCooldownUntil.get(m) || 0;
     if (until > now) {
       minMs = Math.min(minMs, until - now);
     }
   }
-  return Math.max(15, Math.ceil(minMs / 1000));
+  if (!Number.isFinite(minMs)) {
+    return 30;
+  }
+  return Math.max(10, Math.ceil(minMs / 1000));
+}
+
+function getTtsFallbackMeta(
+  ai: GoogleGenAI | null,
+  lastNonQuotaErr?: any
+): { reason: 'missing_api_key' | 'daily_quota' | 'quota_cooldown' | 'service_unavailable'; detail: string } {
+  if (!ai) {
+    return {
+      reason: 'missing_api_key',
+      detail: 'GEMINI_API_KEY is not configured on the server.'
+    };
+  }
+  const now = Date.now();
+  let activeCooldownCount = 0;
+  let dailyQuotaCount = 0;
+  for (const m of TTS_CANDIDATE_MODELS) {
+    if ((ttsModelCooldownUntil.get(m) || 0) > now) {
+      activeCooldownCount += 1;
+      if (ttsModelCooldownReason.get(m) === 'daily_quota') {
+        dailyQuotaCount += 1;
+      }
+    }
+  }
+  if (activeCooldownCount > 0 && dailyQuotaCount === activeCooldownCount) {
+    return {
+      reason: 'daily_quota',
+      detail: 'Gemini Free Tier daily TTS quota reached.'
+    };
+  }
+  if (activeCooldownCount > 0) {
+    return {
+      reason: 'quota_cooldown',
+      detail: 'Gemini TTS per-minute rate limit active.'
+    };
+  }
+  if (lastNonQuotaErr) {
+    const rawMsg = String(lastNonQuotaErr?.message || lastNonQuotaErr || '').replace(/[\r\n]+/g, ' ').trim();
+    return {
+      reason: 'service_unavailable',
+      detail: rawMsg ? rawMsg.slice(0, 140) : 'Gemini TTS service temporarily unavailable.'
+    };
+  }
+  return {
+    reason: 'service_unavailable',
+    detail: 'Gemini TTS returned no audio.'
+  };
 }
 
 function readDiskCachedPcm(hashKey: string): Buffer | null {
@@ -3749,7 +5160,7 @@ function writeDiskCachedPcm(hashKey: string, pcm: Buffer): void {
     const filePath = path.join(TTS_PCM_DISK_DIR, `${safeName}.pcm`);
     fs.writeFileSync(filePath, pcm);
 
-    // Trim disk cache to at most 500 clips (oldest first) so favourite HD AI clips stay cached permanently
+    // Trim disk cache to at most 1500 clips (oldest first) so full multi-language packs stay cached on disk
     const files = fs
       .readdirSync(TTS_PCM_DISK_DIR)
       .filter((f) => f.endsWith('.pcm'))
@@ -3758,7 +5169,7 @@ function writeDiskCachedPcm(hashKey: string, pcm: Buffer): void {
         return { full, mtime: fs.statSync(full).mtimeMs };
       })
       .sort((a, b) => b.mtime - a.mtime);
-    for (const stale of files.slice(500)) {
+    for (const stale of files.slice(1500)) {
       try {
         fs.unlinkSync(stale.full);
       } catch {}
@@ -3818,13 +5229,25 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
       return res.json({ audioBase64: cached.audioBase64, mimeType: cached.mimeType, cached: true });
     }
 
+    // ZERO-QUOTA PROTECTION: Live Gemini TTS is restricted exclusively to Admin Publisher sessions
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(200).json({
+        fallback: 'device',
+        retryAfterSec: 3600,
+        reason: 'admin_only',
+        detail: 'Live cloud TTS is disabled for regular users to protect owner quota.'
+      });
+    }
+
     const ai = getGeminiTtsClient();
     const availableModels = getAvailableTtsModels();
     if (!ai || availableModels.length === 0) {
+      const meta = getTtsFallbackMeta(ai);
       return res.status(200).json({
         fallback: 'device',
         retryAfterSec: getSoonestTtsRetrySec(),
-        reason: 'quota_cooldown'
+        reason: meta.reason,
+        detail: meta.detail
       });
     }
 
@@ -3864,10 +5287,11 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
         if (base64Audio) break;
       } catch (err: any) {
         if (isQuotaExhaustedError(err)) {
-          const cooldownMs = parseQuotaCooldownMs(err);
+          const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(err);
           ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+          ttsModelCooldownReason.set(modelName, kind);
           console.warn(
-            `TTS model ${modelName} quota reached; cooling down for ${Math.round(cooldownMs / 60000)}m and trying fallback.`
+            `TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s and trying fallback.`
           );
           continue;
         }
@@ -3880,10 +5304,12 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
       if (lastNonQuotaErr) {
         console.warn('Online encyclopedia TTS fallback triggered:', lastNonQuotaErr?.message || lastNonQuotaErr);
       }
+      const meta = getTtsFallbackMeta(ai, lastNonQuotaErr);
       return res.status(200).json({
         fallback: 'device',
         retryAfterSec: getSoonestTtsRetrySec(),
-        reason: lastNonQuotaErr ? 'service_unavailable' : 'quota_cooldown'
+        reason: meta.reason,
+        detail: meta.detail
       });
     }
 
@@ -3953,6 +5379,24 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
       return res.status(200).send(diskPcm);
     }
 
+    // ZERO-QUOTA PROTECTION: Live Gemini TTS generation is restricted exclusively to Admin Publisher sessions!
+    if (!verifyAdminBearerToken(req)) {
+      const fallbackDiskPcm = readAnyDiskCachedPcmForSpecies(String(cacheId || ''), String(lang), chosenVoice);
+      if (fallbackDiskPcm) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+        res.setHeader('X-Audio-Cached', 'disk-fallback');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(fallbackDiskPcm);
+      }
+      res.setHeader('X-Voice-Fallback', 'device');
+      res.setHeader('X-Voice-Reason', 'admin_only');
+      res.setHeader('X-Voice-Detail', 'Public Gemini TTS disabled to protect owner quota.');
+      res.setHeader('X-Retry-After-Sec', '3600');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(204).end();
+    }
+
     const ai = getGeminiTtsClient();
     const availableModels = getAvailableTtsModels();
     if (!ai || availableModels.length === 0) {
@@ -3964,7 +5408,10 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).send(fallbackDiskPcm);
       }
+      const meta = getTtsFallbackMeta(ai);
       res.setHeader('X-Voice-Fallback', 'device');
+      res.setHeader('X-Voice-Reason', meta.reason);
+      res.setHeader('X-Voice-Detail', meta.detail);
       res.setHeader('X-Retry-After-Sec', String(getSoonestTtsRetrySec()));
       res.setHeader('Cache-Control', 'no-store');
       return res.status(204).end();
@@ -3980,6 +5427,7 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
     });
 
     let streamedSuccessfully = false;
+    let lastNonQuotaErr: any = null;
     const pcmChunks: Buffer[] = [];
 
     for (const modelName of availableModels) {
@@ -4039,14 +5487,16 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
         } catch (err: any) {
           if (isQuotaExhaustedError(err)) {
             streamHitQuota = true;
-            const cooldownMs = parseQuotaCooldownMs(err);
+            const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(err);
             ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+            ttsModelCooldownReason.set(modelName, kind);
             console.warn(
-              `Streaming TTS model ${modelName} quota reached; cooling down for ${Math.round(cooldownMs / 60000)}m and trying fallback.`
+              `Streaming TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s and trying fallback.`
             );
             if (res.headersSent) break;
             continue;
           }
+          lastNonQuotaErr = err;
           console.warn(`Streaming TTS model ${modelName} stream failed, trying unary generateContent:`, err?.message || err);
           if (res.headersSent) break;
         }
@@ -4074,13 +5524,15 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
           }
         } catch (unaryErr: any) {
           if (isQuotaExhaustedError(unaryErr)) {
-            const cooldownMs = parseQuotaCooldownMs(unaryErr);
+            const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(unaryErr);
             ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+            ttsModelCooldownReason.set(modelName, kind);
             console.warn(
-              `Unary TTS model ${modelName} quota reached; cooling down for ${Math.round(cooldownMs / 60000)}m.`
+              `Unary TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s.`
             );
             continue;
           }
+          lastNonQuotaErr = unaryErr;
           console.warn(`Unary TTS model ${modelName} failed:`, unaryErr?.message || unaryErr);
         }
       }
@@ -4097,6 +5549,9 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
         pcm: fullPcm
       });
       writeDiskCachedPcm(hashKey, fullPcm);
+      if (chosenVoice === 'Kore' && cacheId) {
+        saveClipToAudioBank(String(cacheId), String(lang), fullPcm, true);
+      }
     }
 
     if (!res.headersSent) {
@@ -4108,7 +5563,10 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).send(fallbackDiskPcm);
       }
+      const meta = getTtsFallbackMeta(ai, lastNonQuotaErr);
       res.setHeader('X-Voice-Fallback', 'device');
+      res.setHeader('X-Voice-Reason', meta.reason);
+      res.setHeader('X-Voice-Detail', meta.detail);
       res.setHeader('X-Retry-After-Sec', String(getSoonestTtsRetrySec()));
       res.setHeader('Cache-Control', 'no-store');
       return res.status(204).end();
@@ -4121,7 +5579,9 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
     console.warn('Streaming TTS fallback triggered:', err?.message || err);
     if (!res.headersSent) {
       res.setHeader('X-Voice-Fallback', 'device');
-      res.setHeader('X-Retry-After-Sec', '300');
+      res.setHeader('X-Voice-Reason', 'service_unavailable');
+      res.setHeader('X-Voice-Detail', String(err?.message || 'Unexpected TTS server error').replace(/[\r\n]+/g, ' ').slice(0, 140));
+      res.setHeader('X-Retry-After-Sec', '60');
       res.setHeader('Cache-Control', 'no-store');
       return res.status(204).end();
     }
@@ -4131,13 +5591,22 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
   }
 });
 
-app.get('/api/encyclopedia/pench-live-bloom', async (_req, res) => {
+app.get('/api/encyclopedia/pench-live-bloom', async (req, res) => {
   try {
-    if (penchLiveBloomCache && penchLiveBloomCache.expiresAt > Date.now()) {
+    const requestedMonth = Number(req.query.month);
+    const month =
+      Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
+        ? requestedMonth
+        : new Date().getMonth() + 1;
+
+    if (
+      penchLiveBloomCache &&
+      penchLiveBloomCache.expiresAt > Date.now() &&
+      penchLiveBloomCache.payload?.month === month
+    ) {
       return res.json(penchLiveBloomCache.payload);
     }
 
-    const month = new Date().getMonth() + 1;
     const url = `https://api.inaturalist.org/v1/observations?iconic_taxa=Plantae&photos=true&swlat=20.4&swlng=78.4&nelat=22.4&nelng=80.2&month=${month}&per_page=18&order=desc&order_by=votes`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
@@ -4206,6 +5675,9 @@ app.get('/api/encyclopedia/pench-live-bloom', async (_req, res) => {
  */
 app.post('/api/gemini/process-new-species', async (req, res) => {
   try {
+    if (!verifyAdminBearerToken(req)) {
+      return res.status(403).json({ error: 'Admin authentication required (public quota protection active).' });
+    }
     const { query, localName, scientificName, preferredCategory, location, notes, photoUrl } = req.body || {};
     const rawQuery = String(query || '').trim();
     const sciInputRaw = String(scientificName || '').trim();
@@ -4675,7 +6147,8 @@ app.post('/api/gemini/chat', async (req, res) => {
       return `🌾 **पेंच व्याघ्र प्रकल्प AI वनस्पतिशास्त्र साहाय्यक:**\nआपला प्रश्न नोंदवला आहे. आपण मारवेल, स्टायलो, कुसळी, पवना, पौष्टिक मूल्य, बियाणे संकलन हंगाम, ७०:३० कुरण विकास किंवा चव चाचणी संदर्भात विचारू शकता.\n(टीप: अधिक सखोल AI विश्लेषणासाठी सिस्टीममध्ये जेमिनी API कनेक्ट केलेले आहे).`;
     };
 
-    if (!ai) {
+    // ZERO-QUOTA PROTECTION: Public chatbot ALWAYS uses the fast zero-quota local botanical knowledge engine
+    if (!verifyAdminBearerToken(req) || !ai) {
       return res.json({
         reply: getOfflineExpertResponse(message),
         model: 'local-botanical-expert',
@@ -4746,7 +6219,7 @@ app.get('/.well-known/assetlinks.json', (_req, res) => {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: {
         namespace: 'android_app',
-        package_name: 'in.pench.flora.atlas',
+        package_name: 'com.gomen.grassfieldnotebook',
         sha256_cert_fingerprints: fingerprints
       }
     }
@@ -4766,7 +6239,7 @@ app.get('/privacy-policy', (_req, res) => {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — Pench Flora &amp; Grassland Field Atlas</title>
+  <title>Privacy Policy — Flora and Grassland (Pench)</title>
   <link rel="icon" href="/favicon.ico" />
   <style>
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f7f5; color: #12261c; line-height: 1.65; }
@@ -4786,35 +6259,35 @@ app.get('/privacy-policy', (_req, res) => {
 </head>
 <body>
   <header>
-    <img src="/assets/aistudio/Gallery_1795653336761_4f76919b.png" alt="Pench Flora Field Atlas Logo" />
+    <img src="/assets/aistudio/Gallery_1795653336761_4f76919b.png" alt="Flora and Grassland (Pench) Logo" />
     <h1>Privacy Policy</h1>
-    <p>Pench Flora &amp; Grassland Field Atlas · Independent Educational Study Guide</p>
+    <p>Flora and Grassland (Pench) · Independent Educational Study Guide</p>
   </header>
   <main>
     <div class="meta">
-      <strong>Application Package:</strong> in.pench.flora.atlas<br />
+      <strong>Application Package:</strong> com.gomen.grassfieldnotebook<br />
       <strong>Compiled &amp; Maintained By:</strong> Govind Mendhe (Independent Educational Project)<br />
       <strong>Contact Email:</strong> <a href="mailto:govind.mendhe@gmail.com">govind.mendhe@gmail.com</a><br />
       <strong>Effective Date:</strong> 2026
     </div>
 
     <div class="disclaimer">
-      <strong>Non-Government &amp; Educational Disclaimer:</strong> Pench Flora &amp; Grassland Field Atlas is an independent educational study application created for botanical learning and field reference. It is <strong>not an official application</strong> of, and is not affiliated with, endorsed by, or authorized by the Maharashtra Forest Department, Pench Tiger Reserve authorities, or any government entity.
+      <strong>Non-Government &amp; Educational Disclaimer:</strong> Flora and Grassland (Pench) is an independent educational study application created for botanical learning and field reference. It is <strong>not an official application</strong> of, and is not affiliated with, endorsed by, or authorized by the Maharashtra Forest Department, Pench Tiger Reserve authorities, or any government entity.
     </div>
 
     <h2>1. Purpose of This Application</h2>
-    <p>Pench Flora &amp; Grassland Field Atlas is an independent, offline-first educational botanical study guide designed for students, researchers, and nature enthusiasts learning about native grasses, forest trees, medicinal flora, legumes, weeds, and grassland ecosystems of the Pench &amp; Vidarbha region, Maharashtra.</p>
+    <p>Flora and Grassland (Pench) is an independent, offline-first educational botanical study guide designed for students, researchers, and nature enthusiasts learning about native grasses, forest trees, medicinal flora, legumes, weeds, and grassland ecosystems of the Pench &amp; Vidarbha region, Maharashtra.</p>
 
     <h2>2. Local Device Storage &amp; App Workspace Folder</h2>
-    <p>To operate reliably in deep forest areas with zero mobile connectivity, the app creates a dedicated local storage workspace (<code>PenchFloraAtlas/</code>) using standard browser/Android Origin Private File System (OPFS), IndexedDB, and Cache Storage. This local folder stores species guides, offline botanical photographs, user preferences, translation caches, and exported backup files strictly on your device.</p>
+    <p>To operate reliably in deep forest areas with zero mobile connectivity, the app creates a dedicated local storage workspace (<code>GrassFieldNotebook/</code> / <code>PenchFloraAtlas/</code>) using standard Android App Storage, Origin Private File System (OPFS), IndexedDB, and Cache Storage. This local folder stores species guides, offline botanical photographs, compact audio packs, user preferences, and exported backup files strictly on your device and can be deleted anytime from Settings.</p>
 
-    <h2>3. Data We Collect &amp; Optional Permissions</h2>
+    <h2>3. Data We Collect, Advertising &amp; Optional Permissions</h2>
     <ul>
-      <li><strong>No Advertising or Cross-App Tracking:</strong> We do not show third-party ads, sell personal data, or use advertising trackers.</li>
+      <li><strong>Android Banner Ads (Google AdMob &amp; Advertising ID):</strong> The native Android app displays a non-intrusive bottom banner ad via Google AdMob to help support maintenance of this free educational resource. Google AdMob may collect and process your Android Advertising ID (<code>AD_ID</code>), approximate location (derived from IP), device diagnostics, and ad interaction data in accordance with <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">Google&apos;s Privacy &amp; Advertising Policy</a>. You can reset or opt out of personalized ads anytime in Android Settings &rarr; Privacy &rarr; Ads.</li>
       <li><strong>Optional Community Contributions:</strong> If you choose to submit a community species observation or botanical record, your submitted observation notes, optional contributor name, and uploaded botanical photos may be synced to Firebase Firestore or the app&apos;s shared species catalog so forest personnel and community members can review botanical sightings.</li>
       <li><strong>Optional Camera / Photo Gallery Access:</strong> Requested only when you explicitly choose to attach a plant photograph to a field observation or species entry.</li>
       <li><strong>Optional Location (GPS):</strong> Used only when you voluntarily tag a botanical sighting with field coordinates.</li>
-      <li><strong>Translation Requests:</strong> When online language translation is triggered, visible interface text phrases are sent securely to our translation proxy solely to return English/Marathi translations; no personal identity data is attached.</li>
+      <li><strong>Translation Requests:</strong> When online language translation is triggered on the web app, visible interface text phrases are sent securely solely to return English/Marathi/Hindi translations; no personal identity data is attached.</li>
     </ul>
 
     <h2>4. Data Security &amp; Retention</h2>
@@ -4827,7 +6300,7 @@ app.get('/privacy-policy', (_req, res) => {
     <p>This educational botanical field atlas does not knowingly collect personal information from children under 13 years of age.</p>
 
     <footer>
-      <p><a href="/">&larr; Return to Pench Flora &amp; Grassland Field Atlas</a></p>
+      <p><a href="/">&larr; Return to Flora and Grassland (Pench)</a></p>
     </footer>
   </main>
 </body>

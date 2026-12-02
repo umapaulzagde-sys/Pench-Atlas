@@ -1,8 +1,8 @@
 {
   "packageId": "in.pench.flora.atlas",
   "host": "ais-pre-znwqp6u73fa7ikfe5fkkvd-673949402994.asia-northeast1.run.app",
-  "name": "Pench Flora & Grassland Field Atlas",
-  "launcherName": "Pench Flora",
+  "name": "Flora and Grassland (Pench)",
+  "launcherName": "Flora and Grassland (Pench)",
   "display": "standalone",
   "themeColor": "#0B3B24",
   "themeColorDark": "#061810",

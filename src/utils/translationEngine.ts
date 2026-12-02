@@ -77,7 +77,50 @@ export function translateSeedDescription(text: string, lang: Language): string {
 
   let out = text;
 
-  // Measurement units
+  if (lang === 'hi') {
+    out = out.replace(/\bmm\b/gi, 'मिमी');
+    out = out.replace(/\bcm\b/gi, 'सेमी');
+    out = out.replace(/\bm\b/gi, 'मीटर');
+    out = out.replace(/\bkg\b/gi, 'किलो');
+    out = out.replace(/\bg\b/gi, 'ग्राम');
+
+    out = out.replace(/August to December/gi, 'अगस्त से दिसंबर');
+    out = out.replace(/September to January/gi, 'सितंबर से जनवरी');
+    out = out.replace(/October to December/gi, 'अक्टूबर से दिसंबर');
+    out = out.replace(/November to January/gi, 'नवंबर से जनवरी');
+    out = out.replace(/July to October/gi, 'जुलाई से अक्टूबर');
+    out = out.replace(/August to October/gi, 'अगस्त से अक्टूबर');
+    out = out.replace(/September to November/gi, 'सितंबर से नवंबर');
+    out = out.replace(/Throughout the year/gi, 'साल भर');
+
+    out = out.replace(/Oblong-ellipsoid caryopsis/gi, 'लंबा अंडाकार घास का दाना (बीज)');
+    out = out.replace(/Oblong-ellipsoid/gi, 'लंबा अंडाकार');
+    out = out.replace(/dorsally compressed/gi, 'पीठ की ओर से चपटा');
+    out = out.replace(/laterally compressed/gi, 'दोनों किनारों से चपटा');
+    out = out.replace(/geniculate awn/gi, 'बीच से मुड़ा हुआ नुकीला काँटा (बाल)');
+    out = out.replace(/twisted geniculate awn/gi, 'ऐंठा हुआ मुड़ा काँटा (बाल)');
+    out = out.replace(/slender twisted geniculate awn/gi, 'पतला ऐंठा हुआ मुड़ा काँटा');
+    out = out.replace(/Awn hygroscopic/gi, 'नमी में काँटा मुड़कर घूमता है');
+    out = out.replace(/seeds easily adhere to animal coats/gi, 'बीज जानवरों के शरीर पर आसानी से चिपक जाते हैं');
+    out = out.replace(/bearing a slender twisted geniculate awn/gi, 'बीज के भीतरी छिलके से निकला पतला मुड़ा हुआ काँटा');
+    out = out.replace(/from the lemma/gi, 'बीज के भीतरी छिलके से');
+    out = out.replace(/light amber to reddish-brown/gi, 'हल्के पीले से लाल-भूरे रंग का');
+    out = out.replace(/1,000 seed weight/gi, '१,००० बीजों का वजन');
+    out = out.replace(/approx\.?/gi, 'लगभग');
+    out = out.replace(/harvest/gi, 'कटाई का समय');
+    out = out.replace(/\bseeds per kg\b/gi, 'बीज प्रति किलो');
+    out = out.replace(/\bseeds per gram\b/gi, 'बीज प्रति ग्राम');
+    out = out.replace(/\bgermination\b/gi, 'अंकुरण क्षमता');
+    out = out.replace(/\bcaryopsis\b/gi, 'घास का छोटा दाना (बीज)');
+    out = out.replace(/\bseed rate\b/gi, 'बीज दर');
+    out = out.replace(/\bcollected in\b/gi, 'संग्रहण का समय:');
+
+    out = out.replace(/\d+(\.\d+)?/g, (match) => toMarathiNumerals(match));
+    out = toPlainBotanicalLanguage(out, 'hi');
+    return out;
+  }
+
+  // Measurement units (Marathi)
   out = out.replace(/\bmm\b/gi, 'मिमी');
   out = out.replace(/\bcm\b/gi, 'सेमी');
   out = out.replace(/\bm\b/gi, 'मीटर');
@@ -126,7 +169,7 @@ export function translateSeedDescription(text: string, lang: Language): string {
 
 export const I18N_STRINGS = {
   mr: {
-    appTitle: 'Pench Flora & Grassland Field Atlas',
+    appTitle: 'Flora and Grassland (Pench)',
     appSubtitle: 'पेंच वनस्पती अभ्यास कोश — गवत, वनवृक्ष, वनौषधी व शेंगवर्गीय झाडे',
     compiledBy: 'Compiled by Govind Mendhe · govind.mendhe@gmail.com',
     contact: 'govind.mendhe@gmail.com',
@@ -173,8 +216,56 @@ export const I18N_STRINGS = {
     ecologicalRole: 'जंगलासाठी व प्राण्यांसाठी महत्त्व',
     close: 'बंद करा'
   },
+  hi: {
+    appTitle: 'Flora and Grassland (Pench)',
+    appSubtitle: 'पेंच वनस्पति अध्ययन कोश — घास, वन वृक्ष, औषधीय पौधे व दलहनी वनस्पतियाँ',
+    compiledBy: 'Compiled by Govind Mendhe · govind.mendhe@gmail.com',
+    contact: 'govind.mendhe@gmail.com',
+    online: 'ऑनलाइन',
+    offline: 'ऑफ़लाइन',
+    downloadBtn: 'पूरी जानकारी ऑफ़लाइन सेव करें',
+    downloadDesc: 'सभी पेड़ों और घास की जानकारी, चित्र व पहचान कुंजी बिना इंटरनेट देखने के लिए सुरक्षित करें',
+    seedLabel: 'बीज कैसे दिखते हैं',
+    scientificName: 'वैज्ञानिक नाम',
+    family: 'वनस्पति कुल',
+    forageQuality: 'मवेशियों के लिए चारा',
+    season: 'फूल व फल आने का समय',
+    leafTexture: 'पत्ती छूने में कैसी लगती है',
+    search: 'पेड़ या घास खोजें (जैसे मारवेल, सागौन, पलाश)...',
+    filter: 'समूह चुनें',
+    allSpecies: 'सभी पेड़ और घास',
+    sopTitle: 'बीज संग्रह की सरल विधि',
+    meadowSopTitle: 'चरागाह संरक्षण जानकारी',
+    toughIdTitle: 'सरल वनस्पति पहचान कुंजी',
+    partsTitle: 'घास के अंग सरल भाषा में',
+    languageLabel: 'भाषा',
+    marathi: 'मराठी',
+    english: 'English',
+    noResults: 'आपकी खोजी गई वनस्पति नहीं मिली',
+    noResultsHint: 'दूसरा नाम लिखकर देखें या चुना हुआ समूह बदलें।',
+    loading: 'जानकारी खुल रही है...',
+    allFilter: 'सभी',
+    excellentFilter: 'उत्तम चारा',
+    moderateFilter: 'मध्यम चारा',
+    lowFilter: 'कम / खाने योग्य नहीं',
+    seasonFilter: 'मौसम',
+    backToList: 'सूची पर वापस जाएँ',
+    shareViaWhatsApp: 'यह जानकारी साझा करें',
+    copied: 'कॉपी हो गया',
+    markComplete: 'पूर्ण हुआ',
+    step: 'चरण',
+    zoomFull: 'बड़ा चित्र देखें',
+    offlinePackageReady: 'ऑफ़लाइन जानकारी तैयार है',
+    diagnosticFeatures: 'पहचान के मुख्य लक्षण',
+    growthHabit: 'पौधे की बढ़वार व ऊँचाई',
+    habitat: 'कहाँ उगता है (स्थान व मिट्टी)',
+    distribution: 'पेंच व महाराष्ट्र में कहाँ मिलता है',
+    nutritiveValue: 'मवेशियों व वन्यजीवों के लिए उपयोग',
+    ecologicalRole: 'जंगल व वन्यजीवों के लिए महत्व',
+    close: 'बंद करें'
+  },
   en: {
-    appTitle: 'Pench Flora & Grassland Field Atlas',
+    appTitle: 'Flora and Grassland (Pench)',
     appSubtitle: 'Pench Flora Study Guide — Native Grasses, Forest Trees, Medicinal Plants & Legumes',
     compiledBy: 'Compiled by Govind Mendhe · govind.mendhe@gmail.com',
     contact: 'govind.mendhe@gmail.com',
@@ -224,7 +315,7 @@ export const I18N_STRINGS = {
 };
 
 export function tr(key: keyof typeof I18N_STRINGS.mr, lang: Language): string {
-  const chosenLang = lang === 'en' ? 'en' : 'mr';
+  const chosenLang = lang === 'en' ? 'en' : lang === 'hi' ? 'hi' : 'mr';
   return I18N_STRINGS[chosenLang][key] || I18N_STRINGS.mr[key] || String(key);
 }
 

@@ -1736,16 +1736,16 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                     {isMed ? (
                       <div className="min-w-0">
                         <span className="text-xs text-teal-200/85 font-medium block">
-                          {currentLang === 'mr' ? 'उपयोगी भाग' : 'Part Used'}
+                          {currentLang === 'mr' ? 'उपयोगी भाग' : currentLang === 'hi' ? 'उपयोगी भाग' : 'Part Used'}
                         </span>
                         <span className="font-semibold text-teal-100 truncate block text-xs sm:text-sm">
-                          {currentLang === 'en' ? (sp.partsUsed || 'Whole Plant') : (sp.partsUsedMr || sp.partsUsed || 'पंचांग')}
+                          {currentLang === 'mr' ? (sp.partsUsedMr || sp.partsUsed || 'पंचांग') : (sp.partsUsed || 'Whole Plant')}
                         </span>
                       </div>
                     ) : (
                       <div className="min-w-0">
                         <span className="text-xs text-emerald-200/75 font-medium block">
-                          {currentLang === 'mr' ? 'चारा प्रत' : 'Forage'}
+                          {currentLang === 'mr' ? 'चारा प्रत' : currentLang === 'hi' ? 'चारा गुणवत्ता' : 'Forage'}
                         </span>
                         <span
                           className={`font-semibold truncate block text-xs sm:text-sm ${
@@ -1767,28 +1767,28 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                 {isTree ? (
                   <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
                     <span className="truncate font-medium text-amber-200/95">
-                      {(currentLang === 'en' ? sp.treeWildlife?.birdsEn?.[0] : sp.treeWildlife?.birdsMr?.[0]) || (currentLang === 'en' ? 'Avian & Wildlife Host' : 'पक्षी व वन्यजीव')} · {localizedSeasonStr}
+                      {(currentLang === 'mr' ? sp.treeWildlife?.birdsMr?.[0] : sp.treeWildlife?.birdsEn?.[0]) || (currentLang === 'mr' ? 'पक्षी व वन्यजीव' : currentLang === 'hi' ? 'पक्षी व वन्यजीव' : 'Avian & Wildlife Host')} · {localizedSeasonStr}
                     </span>
                     <span className="font-semibold text-emerald-300 shrink-0">
-                      {currentLang === 'mr' ? '३ ऋतू →' : '3 Seasons →'}
+                      {currentLang === 'mr' ? '३ ऋतू →' : currentLang === 'hi' ? '३ ऋतुएँ →' : '3 Seasons →'}
                     </span>
                   </div>
                 ) : isMed ? (
                   <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
                     <span className="truncate font-medium text-teal-200/95">
-                      {(sp.ailmentsTreated || [])[0] || sp.partsUsedMr || 'औषधी उपयोग'} · {localizedSeasonStr}
+                      {(sp.ailmentsTreated || [])[0] || (currentLang === 'mr' ? sp.partsUsedMr || 'औषधी उपयोग' : sp.partsUsed || (currentLang === 'hi' ? 'औषधीय उपयोग' : 'Medicinal Use'))} · {localizedSeasonStr}
                     </span>
                     <span className="font-semibold text-teal-300 shrink-0">
-                      {sp.safetyWarningMr ? (currentLang === 'mr' ? 'खबरदारी →' : 'Precaution →') : (currentLang === 'mr' ? 'उपयोग →' : 'Uses →')}
+                      {sp.safetyWarningMr ? (currentLang === 'mr' ? 'खबरदारी →' : currentLang === 'hi' ? 'सावधानी →' : 'Precaution →') : (currentLang === 'mr' ? 'उपयोग →' : currentLang === 'hi' ? 'उपयोग →' : 'Uses →')}
                     </span>
                   </div>
                 ) : isWeed ? (
                   <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
                     <span className="truncate font-medium text-rose-200/95">
-                      {getConciseSnippet((currentLang === 'en' ? sp.weedImpactEn : sp.weedImpactMr) || sp.ecologicalRole, 58)}
+                      {getConciseSnippet((currentLang === 'mr' ? sp.weedImpactMr : sp.weedImpactEn) || sp.ecologicalRole, 58)}
                     </span>
                     <span className="font-semibold text-rose-300 shrink-0">
-                      {currentLang === 'mr' ? 'नियंत्रण →' : 'Control →'}
+                      {currentLang === 'mr' ? 'नियंत्रण →' : currentLang === 'hi' ? 'नियंत्रण →' : 'Control →'}
                     </span>
                   </div>
                 ) : (
@@ -1799,7 +1799,7 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                       </span>
                     ) : (
                       <span className="truncate font-medium text-lime-200/95">
-                        {currentLang === 'mr' ? 'द्विदल प्रोटीन चारा' : 'Protein Legume'} · {localizedSeasonStr}
+                        {currentLang === 'mr' ? 'द्विदल प्रोटीन चारा' : currentLang === 'hi' ? 'दलहनी प्रोटीन चारा' : 'Protein Legume'} · {localizedSeasonStr}
                       </span>
                     )}
                     <span className="font-semibold text-emerald-300 shrink-0">

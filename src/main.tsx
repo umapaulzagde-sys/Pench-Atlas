@@ -1,5 +1,6 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
+import {Capacitor} from '@capacitor/core';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
@@ -96,14 +97,14 @@ class AppErrorBoundary extends React.Component<
 // caches so Vite dev modules & pre-bundled deps never clash with cached older versions.
 // In production, register the full offline PWA service worker.
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV || Capacitor.isNativePlatform()) {
     navigator.serviceWorker
       .getRegistrations()
       .then(async (regs) => {
         for (const reg of regs) {
           await reg.unregister().catch(() => {});
         }
-        if ('caches' in window) {
+        if ('caches' in window && import.meta.env.DEV) {
           const names = await caches.keys().catch(() => []);
           await Promise.all(
             names

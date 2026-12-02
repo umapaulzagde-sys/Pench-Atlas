@@ -134,7 +134,7 @@ export async function initializeAppWorkspace(speciesCount = 0): Promise<AppFolde
         createdSubfolders.push(`${APP_ROOT_FOLDER}/${sub}`);
         if (sub === 'catalog') {
           await writeOpfsJsonFile(subDir, 'catalog-meta.json', {
-            appName: 'Pench Flora & Grassland Field Atlas',
+            appName: 'Flora and Grassland (Pench)',
             packageId: APP_PACKAGE_ID,
             version: APP_VERSION,
             speciesCount,
@@ -144,7 +144,7 @@ export async function initializeAppWorkspace(speciesCount = 0): Promise<AppFolde
       }
 
       await writeOpfsJsonFile(appDir, 'app-info.json', {
-        appName: 'Pench Flora & Grassland Field Atlas',
+        appName: 'Flora and Grassland (Pench)',
         reserve: 'Pench Tiger Reserve, Nagpur, Maharashtra',
         compiledBy: 'Govind Mendhe (govind.mendhe@gmail.com)',
         packageId: APP_PACKAGE_ID,
@@ -262,8 +262,8 @@ export async function exportWorkspaceBackupFile(payload: Record<string, unknown>
     const file = new File([jsonText], filename, { type: 'application/json' });
     if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
-        title: 'Pench Flora & Grassland Field Atlas Backup',
-        text: 'Offline field workspace backup from Pench Flora & Grassland Field Atlas',
+        title: 'Flora and Grassland (Pench) Backup',
+        text: 'Offline field workspace backup from Flora and Grassland (Pench)',
         files: [file]
       });
       return 'shared';

@@ -18,6 +18,7 @@ import {
 } from '../utils/sureShotIdHelper';
 import { CachedImg } from './CachedImg';
 import { ReadableBulletList } from './ReadableBulletList';
+import { SpeakSectionButton } from './SpeakSectionButton';
 
 interface SureShotIdentityCardProps {
   species: GrassSpecies;
@@ -88,12 +89,13 @@ export const SureShotIdentityCard: React.FC<SureShotIdentityCardProps> = ({
       : 'Field Verification Check';
 
   const hasPhoto = Boolean(profile.partPhotoUrl) && !imgFailed;
+  const fullDiagnosticText = [text.sureShot, text.fieldTest].filter(Boolean).join(' ');
 
   return (
     <section className="rounded-2xl bg-gradient-to-br from-emerald-500/[0.15] via-[#0B2B1C]/90 to-[#071D12]/95 border border-emerald-400/35 p-4 sm:p-5 space-y-3.5 shadow-[0_12px_28px_-10px_rgba(0,0,0,0.55)]">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="space-y-0.5 min-w-0">
+        <div className="space-y-0.5 min-w-0 flex-1">
           <h3 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 leading-snug">
             <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
             <span>{title}</span>
@@ -103,10 +105,18 @@ export const SureShotIdentityCard: React.FC<SureShotIdentityCardProps> = ({
           </p>
         </div>
 
-        {/* Unboxed identifying-part indicator */}
-        <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-200 bg-black/30 px-2.5 py-1 rounded-xl border border-amber-300/25 shrink-0">
-          <PartIcon partType={profile.partType} className="w-4 h-4 shrink-0" />
-          <span>{text.partLabel}</span>
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Unboxed identifying-part indicator */}
+          <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-200 bg-black/30 px-2.5 py-1 rounded-xl border border-amber-300/25 shrink-0">
+            <PartIcon partType={profile.partType} className="w-4 h-4 shrink-0" />
+            <span>{text.partLabel}</span>
+          </div>
+          <SpeakSectionButton
+            snippetId={`${species.id}::sureshot_card`}
+            text={fullDiagnosticText}
+            currentLang={currentLang}
+            tone="emerald"
+          />
         </div>
       </div>
 

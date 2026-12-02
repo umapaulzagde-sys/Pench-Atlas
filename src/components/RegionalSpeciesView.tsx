@@ -272,6 +272,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
                 <div className="relative h-36 bg-[#0A2618] overflow-hidden">
                   <CachedImg
                     src={primarySrc}
+                    speciesId={sp.id}
                     fallbackSrcs={fallbackSrcs}
                     alt={sp.marathiName}
                     loading="lazy"

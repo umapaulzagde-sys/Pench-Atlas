@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShieldAlert, AlertTriangle, Info, ChevronDown, Eye } from 'lucide-react';
 import { GrassSpecies, Language } from '../types';
 import { getSpeciesSafetyProfile, getSafetyText } from '../utils/speciesSafetyProfile';
+import { SpeakSectionButton } from './SpeakSectionButton';
 
 interface SpeciesSafetyBannerProps {
   species: GrassSpecies;
@@ -52,6 +53,7 @@ export const SpeciesSafetyBanner: React.FC<SpeciesSafetyBannerProps> = ({
         };
 
   const Icon = palette.Icon;
+  const safetySpeech = [text.title, text.summary, text.lookAlike, ...text.tips].filter(Boolean).join('. ');
 
   return (
     <div
@@ -83,27 +85,35 @@ export const SpeciesSafetyBanner: React.FC<SpeciesSafetyBannerProps> = ({
           </div>
         </div>
 
-        {(text.tips.length > 0 || text.lookAlike) && (
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="min-w-[36px] min-h-[36px] rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 flex items-center justify-center text-white/85 shrink-0 cursor-pointer transition-colors"
-            aria-expanded={expanded}
-            title={
-              expanded
-                ? currentLang === 'mr'
-                  ? 'तपशील लपवा'
-                  : 'Hide tips'
-                : currentLang === 'mr'
-                ? 'सुरक्षित हाताळणी टिप्स पहा'
-                : 'Show safe-handling tips'
-            }
-          >
-            <ChevronDown
-              className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
-            />
-          </button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <SpeakSectionButton
+            snippetId={`${species.id}::safety_banner`}
+            text={safetySpeech}
+            currentLang={currentLang}
+            tone={profile.severity === 'high' ? 'rose' : profile.severity === 'medium' ? 'amber' : 'teal'}
+          />
+          {(text.tips.length > 0 || text.lookAlike) && (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="min-w-[32px] min-h-[32px] rounded-lg bg-white/8 hover:bg-white/15 border border-white/15 flex items-center justify-center text-white/85 shrink-0 cursor-pointer transition-colors"
+              aria-expanded={expanded}
+              title={
+                expanded
+                  ? currentLang === 'mr'
+                    ? 'तपशील लपवा'
+                    : 'Hide tips'
+                  : currentLang === 'mr'
+                  ? 'सुरक्षित हाताळणी टिप्स पहा'
+                  : 'Show safe-handling tips'
+              }
+            >
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+        </div>
       </div>
 
       {expanded && (text.tips.length > 0 || text.lookAlike) && (

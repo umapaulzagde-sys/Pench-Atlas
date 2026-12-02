@@ -32,6 +32,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface OfflineDownloadModalProps {
   currentLang: Language;
+  totalSpeciesCount?: number;
   onClose: () => void;
   onComplete?: () => void;
   onProgressUpdate?: (progress: number) => void;
@@ -41,6 +42,7 @@ interface OfflineDownloadModalProps {
 
 export const OfflineDownloadModal: React.FC<OfflineDownloadModalProps> = ({
   currentLang,
+  totalSpeciesCount,
   onClose,
   onComplete,
   onProgressUpdate,
@@ -56,7 +58,7 @@ export const OfflineDownloadModal: React.FC<OfflineDownloadModalProps> = ({
   const [downloadFailed, setDownloadFailed] = useState(false);
   const [localStats, setLocalStats] = useState<OfflineStorageStats | null>(null);
 
-  const totalCount = coreGrassSpecies.length;
+  const totalCount = totalSpeciesCount || coreGrassSpecies.length;
 
   useEffect(() => {
     offlineCacheService.getOfflineStats().then(setLocalStats).catch(() => {});

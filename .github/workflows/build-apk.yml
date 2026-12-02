@@ -1,4 +1,4 @@
-name: Build Standalone Android APK
+name: Build Play Store Android AAB
 
 on:
   push:
@@ -7,18 +7,17 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android-apk:
+  build-android-aab:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-
 
       - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -26,17 +25,55 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
+      - name: Setup Android SDK (API 35 — Google Play Store requirement)
         uses: android-actions/setup-android@v3
         with:
-         packages: 'platforms;android-34 build-tools;34.0.0'
+          packages: 'platforms;android-35 build-tools;35.0.0'
 
       - name: Install dependencies
-        run: npm install --legacy-peer-
+        run: npm install --legacy-peer-deps
+
+      - name: Bundle compact Kore offline voice clips into AAB (under 120 MB Play Store budget)
+        run: |
+          mkdir -p public/bundled-media/audio
+          REPO="${GITHUB_REPOSITORY:-umapaulzagde-sys/Pench-Atlas}"
+          TOTAL_BYTES=0
+          MAX_TOTAL_BYTES=125829120
+          for pair in "audio-mr-v1:grass-ai-audio-mr-pack.zip" "audio-hi-v1:grass-ai-audio-hi-pack.zip" "audio-en-v1:grass-ai-audio-en-pack.zip"; do
+            TAG="${pair%%:*}"
+            FILE="${pair##*:}"
+            URL="https://github.com/${REPO}/releases/download/${TAG}/${FILE}"
+            echo "Checking compact Kore pack: $URL"
+            if curl -fsSL -o "/tmp/${FILE}" "$URL"; then
+              SIZE=$(stat -c%s "/tmp/${FILE}" 2>/dev/null || echo 0)
+              NEXT_TOTAL=$((TOTAL_BYTES + SIZE))
+              if [ "$SIZE" -gt 100 ] && [ "$SIZE" -lt 62914560 ] && [ "$NEXT_TOTAL" -le "$MAX_TOTAL_BYTES" ]; then
+                echo "Bundling ${FILE} (${SIZE} bytes, cumulative ${NEXT_TOTAL} bytes) directly into public/bundled-media/audio/"
+                python3 - "/tmp/${FILE}" "public/bundled-media/audio" <<'PYEOF'
+          import os, sys, zipfile
+          zip_path, out_dir = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(zip_path, 'r') as zf:
+              for info in zf.infolist():
+                  if info.is_dir():
+                      continue
+                  name = os.path.basename(info.filename).lower()
+                  if name.endswith(('.mp3', '.ogg', '.m4a')):
+                      with open(os.path.join(out_dir, name), 'wb') as out:
+                          out.write(zf.read(info.filename))
+          PYEOF
+                TOTAL_BYTES=$NEXT_TOTAL
+              else
+                echo "Skipping ${FILE} (size ${SIZE} bytes would exceed Play Store AAB budget — remains available as optional download)."
+              fi
+              rm -f "/tmp/${FILE}"
+            fi
+          done
+
       - name: Build production web bundle (zero Gemini API keys)
         env:
           GEMINI_API_KEY: ''
           VITE_GEMINI_API_KEY: ''
+          VITE_ADMOB_BANNER_ID: ${{ secrets.VITE_ADMOB_BANNER_ID }}
         run: npm run build
 
       - name: Verify zero Gemini API keys or endpoints leaked into dist/
@@ -53,10 +90,12 @@ jobs:
             npx cap add android
           fi
 
-      - name: Sync Capacitor Android plugins (@capacitor/filesystem & @capacitor-community/text-to-speech)
+      - name: Sync Capacitor Android plugins (@capacitor/filesystem, @capacitor-community/text-to-speech, @capacitor-community/admob)
         run: npx cap sync android
+
       - name: Install Python Pillow
         run: sudo apt-get update && sudo apt-get install -y python3-pil
+
       - name: Apply Pench Tiger Reserve custom Android launcher & adaptive icons
         run: |
           python3 - <<'PYEOF'
@@ -77,7 +116,6 @@ jobs:
               sys.exit(0)
 
           base = Image.open(src_path).convert("RGBA")
-          # Center-crop to square
           w, h = base.size
           side = min(w, h)
           left, top = (w - side) // 2, (h - side) // 2
@@ -92,35 +130,29 @@ jobs:
           }
 
           res_root = "android/app/src/main/res"
-          bg_color = (5, 22, 14, 255)  # #05160E Pench deep forest
 
           for folder, (icon_px, fg_px) in densities.items():
               out_dir = os.path.join(res_root, folder)
               os.makedirs(out_dir, exist_ok=True)
 
-              # Square launcher icon
               sq_resized = sq.resize((icon_px, icon_px), Image.LANCZOS)
               sq_resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
 
-              # Circular round launcher icon
               mask = Image.new("L", (icon_px, icon_px), 0)
               ImageDraw.Draw(mask).ellipse((0, 0, icon_px - 1, icon_px - 1), fill=255)
               round_img = Image.new("RGBA", (icon_px, icon_px), (0, 0, 0, 0))
               round_img.paste(sq_resized, (0, 0), mask)
               round_img.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
 
-              # Adaptive icon foreground (safe-zone padded 66% inside 108dp canvas)
               fg_canvas = Image.new("RGBA", (fg_px, fg_px), (0, 0, 0, 0))
               inner = int(fg_px * 0.66)
               fg_inner = sq.resize((inner, inner), Image.LANCZOS)
-              # Soft circular mask on foreground so emblem sits cleanly inside adaptive frames
               fg_mask = Image.new("L", (inner, inner), 0)
               ImageDraw.Draw(fg_mask).ellipse((0, 0, inner - 1, inner - 1), fill=255)
               offset = (fg_px - inner) // 2
               fg_canvas.paste(fg_inner, (offset, offset), fg_mask)
               fg_canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
-          # Set adaptive icon background color to Pench deep forest (#05160E)
           bg_xml = os.path.join(res_root, "values", "ic_launcher_background.xml")
           os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
           with open(bg_xml, "w", encoding="utf-8") as f:
@@ -129,29 +161,161 @@ jobs:
           print(f"Generated custom Android launcher & adaptive icons from {src_path}")
           PYEOF
 
-      - name: Configure AndroidManifest.xml (largeHeap for smooth ZIP extraction)
+      - name: Configure Android SDK 35, App Name, AdMob Manifest & Play Store Release Signing
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || 'ca-app-pub-1956942894913079~8744704222' }}
+          RUN_NUMBER: ${{ github.run_number }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+
+          # 1. Enforce Google Play Store mandatory targetSdkVersion = 35 & compileSdkVersion = 35
+          VARS_GRADLE="android/variables.gradle"
+          if [ -f "$VARS_GRADLE" ]; then
+            python3 - "$VARS_GRADLE" <<'PYEOF'
+          import re, sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              txt = f.read()
+          txt = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 35', txt)
+          txt = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 35', txt)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(txt)
+          PYEOF
+            cat "$VARS_GRADLE"
+          fi
+
+          # 2. Configure app_name & title_activity_main in strings.xml
+          STRINGS_XML="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS_XML" ]; then
+            python3 - "$STRINGS_XML" <<'PYEOF'
+          import re, sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              xml = f.read()
+          xml = re.sub(r'(<string name="app_name">)(.*?)(</string>)', r'\1Flora and Grassland (Pench)\3', xml)
+          xml = re.sub(r'(<string name="title_activity_main">)(.*?)(</string>)', r'\1Flora and Grassland (Pench)\3', xml)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          PYEOF
+            cat "$STRINGS_XML"
+          fi
+
+          # 3. Configure AndroidManifest.xml (largeHeap, AD_ID permission, NETWORK_STATE, AdMob APPLICATION_ID)
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
             if ! grep -q 'android:largeHeap="true"' "$MANIFEST"; then
               sed -i 's/<application /<application android:largeHeap="true" /' "$MANIFEST"
             fi
+            python3 - "$MANIFEST" "$ADMOB_APP_ID" <<'PYEOF'
+          import re, sys
+          manifest_path, app_id = sys.argv[1], sys.argv[2].strip() or "ca-app-pub-1956942894913079~8744704222"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          # Ensure required permissions for Play Store + AdMob on Android 13/14/15 (API 33-35)
+          required_perms = [
+              'android.permission.INTERNET',
+              'android.permission.ACCESS_NETWORK_STATE',
+              'com.google.android.gms.permission.AD_ID',
+          ]
+          for perm in required_perms:
+              if perm not in xml:
+                  perm_tag = f'    <uses-permission android:name="{perm}" />\n'
+                  xml = xml.replace('<application', f'{perm_tag}    <application', 1)
+
+          meta_tag = (
+              '        <meta-data\n'
+              '            android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
+              f'            android:value="{app_id}" />'
+          )
+          if 'com.google.android.gms.ads.APPLICATION_ID' in xml:
+              xml = re.sub(
+                  r'<meta-data[^>]*android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"[^>]*/>',
+                  meta_tag.strip(),
+                  xml
+              )
+          else:
+              xml = xml.replace('</application>', f'{meta_tag}\n    </application>', 1)
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          PYEOF
             cat "$MANIFEST"
           fi
 
-      - name: Build Android AAB with Gradle
+          # 4. Configure auto-incrementing versionCode/versionName + Play Store Release Keystore Signing
+          HAS_KEYSTORE="false"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+            HAS_KEYSTORE="true"
+            echo "Release keystore decoded successfully for Play Store signing."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / signing secrets are not configured yet. The generated AAB will be unsigned and must be signed before uploading to Google Play Console."
+          fi
+
+          BUILD_GRADLE="android/app/build.gradle"
+          if [ -f "$BUILD_GRADLE" ]; then
+            python3 - "$BUILD_GRADLE" "${RUN_NUMBER:-1}" "$HAS_KEYSTORE" <<'PYEOF'
+          import re, sys
+          path, run_num_str, has_ks = sys.argv[1], sys.argv[2], sys.argv[3] == "true"
+          run_num = int(run_num_str) if run_num_str.isdigit() else 1
+          version_code = 100 + run_num
+          version_name = f"1.0.{run_num}"
+
+          with open(path, "r", encoding="utf-8") as f:
+              gradle = f.read()
+
+          gradle = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]*"', f'versionName "{version_name}"', gradle)
+
+          if has_ks and 'signingConfigs' not in gradle:
+              signing_block = """    signingConfigs {
+                  release {
+                      storeFile file("release-keystore.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {"""
+              gradle = gradle.replace('    buildTypes {', signing_block, 1)
+              gradle = re.sub(
+                  r'(buildTypes\s*\{\s*release\s*\{)',
+                  r'\1\n            signingConfig signingConfigs.release',
+                  gradle,
+                  count=1
+              )
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(gradle)
+          print(f"Configured versionCode={version_code}, versionName={version_name}, signed={has_ks}")
+          PYEOF
+          fi
+
+      - name: Build Play Store Android App Bundle (.aab) with Gradle
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease --no-daemon
 
-      - name: Rename APK artifact
+      - name: Prepare Play Store AAB artifact
         run: |
           mkdir -p release-artifacts
-          cp android/app/build/outputs/bundle/release/app-release.aab release-artifacts/PenchFloraAtlas.aab
-      - name: Upload Android APK artifact
+          cp android/app/build/outputs/bundle/release/app-release.aab release-artifacts/PenchFloraAtlas-PlayStore.aab
+          ls -lh release-artifacts/PenchFloraAtlas-PlayStore.aab
+
+      - name: Upload Play Store Android AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: PenchFloraAtlas-Android-AAB
-          path: release-artifacts/PenchFloraAtlas-Standalone-Offline.aab
+          path: release-artifacts/PenchFloraAtlas-PlayStore.aab
+          if-no-files-found: error
           retention-days: 30

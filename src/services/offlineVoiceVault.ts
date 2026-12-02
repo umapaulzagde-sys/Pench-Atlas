@@ -9,9 +9,9 @@
 const DB_NAME = 'pench_ai_voice_vault_v1';
 const STORE_NAME = 'voice_clips';
 const DB_VERSION = 1;
-const MAX_STORED_CLIPS = 120;
+const MAX_STORED_CLIPS = 4000;
 
-interface StoredVoiceClip {
+export interface StoredVoiceClipRecord {
   key: string;
   speciesId: string;
   lang: string;
@@ -19,6 +19,8 @@ interface StoredVoiceClip {
   pcmBuffer: ArrayBuffer;
   savedAt: number;
 }
+
+type StoredVoiceClip = StoredVoiceClipRecord;
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -50,6 +52,16 @@ export function makeVoiceClipKey(speciesId: string, lang: string, voicePersona: 
   return `${speciesId}::${lang}::${voicePersona}`;
 }
 
+function buildVaultIdVariants(rawId: string): string[] {
+  const trimmed = String(rawId || '').trim();
+  if (!trimmed) return [];
+  const lower = trimmed.toLowerCase();
+  const safe = lower.replace(/[^a-z0-9_-]/g, '_');
+  const allUnderscore = safe.replace(/-/g, '_');
+  const allHyphen = safe.replace(/_/g, '-');
+  return Array.from(new Set([trimmed, lower, safe, allUnderscore, allHyphen].filter(Boolean)));
+}
+
 export async function getOfflineVoiceClip(
   speciesId: string,
   lang: string,
@@ -70,14 +82,17 @@ export async function getOfflineVoiceClip(
       }
     });
 
-  // Strict persona match so user's favourite voice (e.g., Kore) never switches to another persona
-  for (const key of [
-    makeVoiceClipKey(speciesId, lang, voicePersona),
-    `${speciesId}::${lang}::${voicePersona}::sci2`
-  ]) {
-    const exact = await tryRead(key);
-    if (exact?.pcmBuffer && exact.pcmBuffer.byteLength > 200) {
-      return new Uint8Array(exact.pcmBuffer);
+  // Strict language + persona match so user's favourite Kore voice never switches persona or language
+  const idVariants = buildVaultIdVariants(speciesId);
+  for (const idVar of idVariants) {
+    for (const key of [
+      makeVoiceClipKey(idVar, lang, voicePersona),
+      `${idVar}::${lang}::${voicePersona}::sci2`
+    ]) {
+      const exact = await tryRead(key);
+      if (exact?.pcmBuffer && exact.pcmBuffer.byteLength > 200) {
+        return new Uint8Array(exact.pcmBuffer);
+      }
     }
   }
 
@@ -129,6 +144,119 @@ export async function saveOfflineVoiceClip(
   return saved;
 }
 
+export interface OfflineVoiceVaultStats {
+  total: number;
+  byLang: { mr: number; hi: number; en: number };
+}
+
+/**
+ * Counts unique species clips currently accumulated inside the IndexedDB Kore Voice Vault
+ * without loading audio buffers into memory.
+ */
+export async function getOfflineVoiceVaultStats(
+  voicePersona: string = 'Kore'
+): Promise<OfflineVoiceVaultStats> {
+  const db = await openVaultDb();
+  if (!db) return { total: 0, byLang: { mr: 0, hi: 0, en: 0 } };
+
+  return new Promise((resolve) => {
+    const sets = {
+      mr: new Set<string>(),
+      hi: new Set<string>(),
+      en: new Set<string>()
+    };
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.openKeyCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const key = String(cursor.key || '');
+          const parts = key.split('::');
+          if (parts.length >= 3 && parts[2] === voicePersona) {
+            const normId = parts[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            const lang = parts[1] as 'mr' | 'hi' | 'en';
+            if (normId && (lang === 'mr' || lang === 'hi' || lang === 'en')) {
+              sets[lang].add(normId);
+            }
+          }
+          cursor.continue();
+        } else {
+          resolve({
+            total: sets.mr.size + sets.hi.size + sets.en.size,
+            byLang: {
+              mr: sets.mr.size,
+              hi: sets.hi.size,
+              en: sets.en.size
+            }
+          });
+        }
+      };
+      req.onerror = () => resolve({ total: 0, byLang: { mr: 0, hi: 0, en: 0 } });
+    } catch {
+      resolve({ total: 0, byLang: { mr: 0, hi: 0, en: 0 } });
+    }
+  });
+}
+
+/**
+ * Iterates all stored clips for a given voice persona & language filter sequentially
+ * using a cursor (memory-safe even for hundreds of clips).
+ */
+export async function forEachOfflineVoiceClip(
+  voicePersona: string,
+  languages: string[],
+  visitor: (record: StoredVoiceClipRecord) => void | Promise<void>
+): Promise<number> {
+  const db = await openVaultDb();
+  if (!db) return 0;
+
+  const langSet = new Set(languages);
+  const matchingKeys: string[] = await new Promise((resolve) => {
+    const keys: string[] = [];
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).openKeyCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const key = String(cursor.key || '');
+          const parts = key.split('::');
+          if (parts.length >= 3 && parts[2] === voicePersona && langSet.has(parts[1])) {
+            keys.push(key);
+          }
+          cursor.continue();
+        } else {
+          resolve(keys);
+        }
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+
+  let visited = 0;
+  for (const key of matchingKeys) {
+    const rec = await new Promise<StoredVoiceClipRecord | null>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => resolve((req.result as StoredVoiceClipRecord) || null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    if (rec?.pcmBuffer && rec.pcmBuffer.byteLength > 200) {
+      await visitor(rec);
+      visited += 1;
+    }
+  }
+  return visited;
+}
+
 async function pruneOldClipsIfNeeded(db: IDBDatabase): Promise<void> {
   try {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -151,4 +279,46 @@ async function pruneOldClipsIfNeeded(db: IDBDatabase): Promise<void> {
       };
     };
   } catch {}
+}
+
+/**
+ * Deletes offline Kore voice clips from IndexedDB for either a specific language ('mr' | 'hi' | 'en')
+ * or all languages when `lang` is omitted. Returns the number of deleted records.
+ */
+export async function deleteOfflineVoiceClips(lang?: string): Promise<number> {
+  const db = await openVaultDb();
+  if (!db) return 0;
+
+  return new Promise((resolve) => {
+    let deleted = 0;
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      if (!lang) {
+        const countReq = store.count();
+        countReq.onsuccess = () => {
+          deleted = countReq.result || 0;
+          store.clear();
+        };
+      } else {
+        const cursorReq = store.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (cursor) {
+            const key = String(cursor.key || '');
+            const parts = key.split('::');
+            if (parts[1] === lang) {
+              cursor.delete();
+              deleted += 1;
+            }
+            cursor.continue();
+          }
+        };
+      }
+      tx.oncomplete = () => resolve(deleted);
+      tx.onerror = () => resolve(deleted);
+    } catch {
+      resolve(deleted);
+    }
+  });
 }

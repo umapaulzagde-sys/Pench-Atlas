@@ -493,8 +493,16 @@ class AutonomousHealthMonitor {
         await this.log('info', 'dynamic_species', `Dynamically loaded ${newSpeciesToLoad.length} additional species into local database.`, true);
       }
 
-      const totalSpecies = coreGrassSpecies.length + (await dbService.getAllDynamicSpecies()).length;
+      const refreshedDynamic = await dbService.getAllDynamicSpecies();
+      const uniqueTotalIds = new Set<string>(coreGrassSpecies.map((s) => s.id));
+      refreshedDynamic.forEach((ds) => {
+        if (ds?.id) uniqueTotalIds.add(ds.id);
+      });
+      const totalSpecies = uniqueTotalIds.size;
       this.state.totalSpeciesLoaded = totalSpecies;
+      if (this.state.scientificAudit) {
+        this.state.scientificAudit.speciesAuditedCount = totalSpecies;
+      }
 
       // 6. Autonomous Image Resolution: Decide which image must be there for each grass species
       const allPhotos = await dbService.getAllPhotos();

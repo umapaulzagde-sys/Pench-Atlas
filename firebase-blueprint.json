@@ -251,6 +251,35 @@
         "submittedByName",
         "createdAt"
       ]
+    },
+    "community_species_audio": {
+      "title": "CommunitySpeciesAudio",
+      "description": "Compact 4-bit IMA-ADPCM Kore AI voice audio clip for newly added community species, shared across all Web and standalone Android APK users with zero PII",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "speciesId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lang": { "type": "string", "enum": ["mr", "hi", "en"] },
+        "voicePersona": { "type": "string", "enum": ["Kore"] },
+        "codec": { "type": "string", "enum": ["ima_adpcm_4bit"] },
+        "sampleRate": { "type": "number", "enum": [12000, 16000, 24000] },
+        "durationSec": { "type": "number" },
+        "audioBase64": { "type": "string", "maxLength": 680000 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "speciesId",
+        "lang",
+        "voicePersona",
+        "codec",
+        "sampleRate",
+        "durationSec",
+        "audioBase64",
+        "uploadedByUid",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -273,6 +302,10 @@
     "/species_rectifications/{rectificationId}": {
       "schema": "species_rectification",
       "description": "Verified AI Botanical Inspector rectifications to species data and images visible to all app users in real time."
+    },
+    "/community_species_audio/{audioId}": {
+      "schema": "community_species_audio",
+      "description": "Shared compact Kore AI voice clips for newly added species so all Web and APK users receive Kore voice automatically."
     }
   }
 }

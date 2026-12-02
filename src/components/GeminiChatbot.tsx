@@ -18,8 +18,10 @@ export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ currentLang, setti
       id: 'welcome',
       sender: 'assistant',
       text: currentLang === 'mr'
-        ? 'नमस्कार! मी Pench Flora & Grassland Field Atlas चा शैक्षणिक गवत ओळख अभ्यास सहाय्यक आहे. आपण कोणत्याही गवताची लक्षणे, शास्त्रीय नाव, चारा गुणवत्ता किंवा फरक विचारू शकता.'
-        : 'Welcome! I am your Pench Flora & Grassland Field Atlas study assistant. Ask any question about species diagnosis, Poaceae anatomy, or fodder value.',
+        ? 'नमस्कार! मी Flora and Grassland (Pench) चा शैक्षणिक गवत ओळख अभ्यास सहाय्यक आहे. आपण कोणत्याही गवताची लक्षणे, शास्त्रीय नाव, चारा गुणवत्ता किंवा फरक विचारू शकता.'
+        : currentLang === 'hi'
+        ? 'नमस्कार! मैं Flora and Grassland (Pench) का शैक्षणिक घास पहचान अध्ययन सहायक हूँ। आप किसी भी घास के लक्षण, वैज्ञानिक नाम, चारा गुणवत्ता या अंतर के बारे में पूछ सकते हैं।'
+        : 'Welcome! I am your Flora and Grassland (Pench) study assistant. Ask any question about species diagnosis, Poaceae anatomy, or fodder value.',
       timestamp: Date.now()
     }
   ]);

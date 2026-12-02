@@ -1,0 +1,137 @@
+name: Build & Publish Kore Voice Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Target GitHub Release tag (per-language recommended)
+        required: true
+        default: audio-mr-v1
+        type: choice
+        options:
+          - audio-mr-v1
+          - audio-hi-v1
+          - audio-en-v1
+          - audio-v1
+          - audio-update-v1
+      languages:
+        description: Languages to synthesize (match release_tag for per-language packs)
+        required: true
+        default: mr
+        type: choice
+        options:
+          - mr
+          - hi
+          - en
+          - mr,hi
+          - mr,hi,en
+      batch_limit:
+        description: Max new clips per run (0 = all remaining; merges with existing ZIP)
+        required: true
+        default: '100'
+        type: choice
+        options:
+          - '50'
+          - '100'
+          - '200'
+          - '0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-audio-pack-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Download existing Voice Pack ZIP for incremental merge (if present)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'audio-mr-v1' }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_TAG" in
+            audio-mr-v1)
+              ASSET_NAME="grass-ai-audio-mr-pack.zip"
+              ;;
+            audio-hi-v1)
+              ASSET_NAME="grass-ai-audio-hi-pack.zip"
+              ;;
+            audio-en-v1)
+              ASSET_NAME="grass-ai-audio-en-pack.zip"
+              ;;
+            audio-v1)
+              ASSET_NAME="grass-ai-audio-pack.zip"
+              ;;
+            audio-update-v1)
+              ASSET_NAME="grass-ai-audio-update.zip"
+              ;;
+            *)
+              echo "Unsupported release tag: $RELEASE_TAG"
+              exit 1
+              ;;
+          esac
+          echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
+          echo "TARGET_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          mkdir -p dist-packs
+          if gh release download "$RELEASE_TAG" --pattern "$ASSET_NAME" --output "dist-packs/existing.zip" >/dev/null 2>&1; then
+            echo "Found existing $ASSET_NAME in release $RELEASE_TAG — will merge and keep all prior Kore clips."
+            ls -lh dist-packs/existing.zip
+          else
+            echo "No existing $ASSET_NAME found yet — starting fresh Voice Pack."
+          fi
+
+      - name: Build Kore Voice Pack ZIP
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LANGS_INPUT: ${{ inputs.languages || 'mr' }}
+          LIMIT_INPUT: ${{ inputs.batch_limit || '100' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "::error::Missing GEMINI_API_KEY secret. Add GEMINI_API_KEY in GitHub Repo Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          MERGE_ARGS=()
+          if [ -s "dist-packs/existing.zip" ]; then
+            MERGE_ARGS=(--merge-existing "existing.zip")
+          fi
+          npx tsx scripts/build-audio-pack-zip.ts \
+            --out "$ASSET_NAME" \
+            --langs "$LANGS_INPUT" \
+            --limit "$LIMIT_INPUT" \
+            "${MERGE_ARGS[@]}"
+          test -s "dist-packs/$ASSET_NAME"
+          ls -lh "dist-packs/$ASSET_NAME"
+
+      - name: Publish Voice Pack ZIP to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ZIP_PATH="dist-packs/$ASSET_NAME"
+          if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TARGET_TAG with $ASSET_NAME..."
+            gh release upload "$TARGET_TAG" "$ZIP_PATH" --clobber
+          else
+            echo "Creating release $TARGET_TAG with $ASSET_NAME..."
+            gh release create "$TARGET_TAG" "$ZIP_PATH" \
+              --title "Flora and Grassland (Pench) — $TARGET_TAG" \
+              --notes "Automatically built Kore AI offline Voice Pack ($ASSET_NAME)."
+          fi

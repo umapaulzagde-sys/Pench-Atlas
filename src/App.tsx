@@ -55,6 +55,7 @@ import { offlineImageQueue } from './services/offlineImageQueue';
 import { subscribeToCommunityObservations, CommunityObservation } from './services/communityObservations';
 import { mapObservationsToSpeciesPhotos } from './utils/speciesResolver';
 import { triggerGoogleTranslate, rescanGoogleTranslate } from './utils/googleTranslateHelper';
+import { initAndroidAdaptiveBanner, isNativeAndroidPlatform } from './services/admobService';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
@@ -107,6 +108,7 @@ export default function App() {
   const [globalCorrections, setGlobalCorrections] = useState<BotanicalCorrection[]>([]);
   const allSpeciesRef = React.useRef<GrassSpecies[]>(allSpecies);
   const appliedRectIdsRef = React.useRef<Set<string>>(new Set());
+  const userSelectedLangThisSessionRef = React.useRef<boolean>(false);
 
   useEffect(() => {
     allSpeciesRef.current = allSpecies;
@@ -288,6 +290,14 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const isAndroidNative = isNativeAndroidPlatform();
+
+  // Initialize non-intrusive BOTTOM_CENTER AdMob adaptive banner strictly on native Android
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    return initAndroidAdaptiveBanner();
+  }, [isAndroidNative]);
+
   // Silently initialize native Android folders, workspace storage, IndexedDB catalog & offline photo index on launch
   useEffect(() => {
     async function initAppData() {
@@ -306,7 +316,15 @@ export default function App() {
           dbService.getAllDynamicSpecies(),
           standaloneApk ? Promise.resolve([] as GrassSpecies[]) : fetchServerCustomSpecies()
         ]);
-        setSettings(loadedSettings);
+        // Always open the app in Marathi by default unless the user already tapped another language this session
+        setSettings((prev) => {
+          const initialLang: Language = userSelectedLangThisSessionRef.current ? prev.language : 'mr';
+          try {
+            localStorage.setItem('lang', initialLang);
+            localStorage.setItem('app_language', initialLang);
+          } catch {}
+          return { ...loadedSettings, language: initialLang };
+        });
 
         const uniqueSpeciesMap = new Map<string, GrassSpecies>();
         coreGrassSpecies.forEach((s) => uniqueSpeciesMap.set(s.id, s));
@@ -535,10 +553,14 @@ export default function App() {
   };
 
   const handleLanguageChange = (lang: Language) => {
+    userSelectedLangThisSessionRef.current = true;
     const updated = { ...settings, language: lang };
     setSettings(updated);
     dbService.saveSettings(updated);
-    localStorage.setItem('lang', lang);
+    try {
+      localStorage.setItem('lang', lang);
+      localStorage.setItem('app_language', lang);
+    } catch {}
     document.documentElement.lang = lang;
   };
 
@@ -585,8 +607,14 @@ export default function App() {
         }}
       />
 
-      {/* Main Content Viewport (Compact Mobile-First Padding) */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 pt-2.5 pb-20 sm:p-5 sm:pb-20">
+      {/* Main Content Viewport (Compact Mobile-First Padding; reserves 60px extra on Android for bottom AdMob banner) */}
+      <main
+        className={`flex-1 max-w-7xl w-full mx-auto px-3 pt-2.5 sm:p-5 ${
+          isAndroidNative
+            ? 'pb-[calc(5rem+var(--android-ad-offset,60px))] sm:pb-[calc(5rem+var(--android-ad-offset,60px))]'
+            : 'pb-20 sm:pb-20'
+        }`}
+      >
         {inspectedSpecies ? (() => {
           const liveSpecies = allSpecies.find((s) => s.id === inspectedSpecies.id) || inspectedSpecies;
           return (
@@ -838,6 +866,7 @@ export default function App() {
         <HealthMonitorModal
           monitorState={monitorState}
           currentLang={settings.language}
+          totalSpeciesCount={allSpecies.length}
           onClose={() => setShowMonitorModal(false)}
           onOpenOfflineDownload={() => {
             setShowMonitorModal(false);
@@ -852,6 +881,7 @@ export default function App() {
       {showOfflineDownloadModal && (
         <OfflineDownloadModal
           currentLang={settings.language}
+          totalSpeciesCount={allSpecies.length}
           isFirstTimePrompt={isFirstTimeOfflinePrompt}
           onClose={() => {
             setShowOfflineDownloadModal(false);
@@ -887,11 +917,15 @@ export default function App() {
         />
       )}
 
-      {/* Main Page 4-Tab Bottom Navigation Bar with Minimal Subtle Branding */}
+      {/* Main Page 4-Tab Bottom Navigation Bar (sits 60px above native Android adaptive banner ad) */}
       {!inspectedSpecies && (
         <nav
           aria-label="Main navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 print:hidden bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 pb-[calc(0.2rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.35)]"
+          className={`fixed left-0 right-0 z-40 print:hidden bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] ${
+            isAndroidNative
+              ? 'bottom-[var(--android-ad-offset,60px)] pb-1'
+              : 'bottom-0 pb-[calc(0.2rem+env(safe-area-inset-bottom))]'
+          }`}
         >
           <div className="grid grid-cols-4 gap-1">
             {/* Tab 1: Home Hub */}
@@ -987,12 +1021,15 @@ export default function App() {
               </span>
             </button>
           </div>
-          <div className="text-center pt-1 pb-0.5 px-1 leading-tight select-none" data-no-dom-translate="true">
-            <span className="text-[10px] sm:text-[11px] font-medium tracking-wide text-emerald-100/70">
-              Compiled and designed by <strong className="font-semibold text-emerald-300/90">Govind Mendhe</strong>, Forest Guard, Pench Tiger Reserve
-            </span>
-          </div>
         </nav>
+      )}
+
+      {/* Matching deep-forest backdrop strip under the native Android AdMob banner slot */}
+      {isAndroidNative && (
+        <div
+          aria-hidden="true"
+          className="fixed bottom-0 left-0 right-0 h-[var(--android-ad-offset,60px)] z-30 bg-[#061810] print:hidden pointer-events-none"
+        />
       )}
     </div>
   );

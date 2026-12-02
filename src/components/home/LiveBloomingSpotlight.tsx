@@ -258,12 +258,17 @@ export const LiveBloomingSpotlight: React.FC<LiveBloomingSpotlightProps> = ({
   useEffect(() => {
     if (!isOnline || isStandaloneApkMode()) return;
     let cancelled = false;
-    fetch(`/api/encyclopedia/pench-live?month=${realCurrentMonth}`)
+    fetch(`/api/encyclopedia/pench-live-bloom?month=${realCurrentMonth}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        setLiveCount(Number(data.totalResults || 0));
-        setLiveSightings(Array.isArray(data.sightings) ? data.sightings.slice(0, 6) : []);
+        setLiveCount(Number(data.totalRegionSightings ?? data.totalResults ?? 0));
+        const rows = Array.isArray(data.recentSightings)
+          ? data.recentSightings
+          : Array.isArray(data.sightings)
+          ? data.sightings
+          : [];
+        setLiveSightings(rows.slice(0, 6));
       })
       .catch(() => {});
     return () => {

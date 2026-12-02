@@ -48,7 +48,7 @@ export function generateGeoJSON(observations: ObservationRecord[]): string {
     type: 'FeatureCollection',
     features,
     properties: {
-      generatedBy: 'Pench Flora & Grassland Field Atlas (Independent Educational Study Guide)',
+      generatedBy: 'Flora and Grassland (Pench) (Independent Educational Study Guide)',
       exportDate: new Date().toISOString(),
       totalRecords: observations.length
     }
@@ -259,7 +259,7 @@ export async function shareFile(blob: Blob, filename: string, title: string): Pr
     try {
       await navigator.share({
         title,
-        text: `${title} - Pench Flora & Grassland Field Atlas`,
+        text: `${title} - Flora and Grassland (Pench)`,
         files: [file]
       });
       return true;
