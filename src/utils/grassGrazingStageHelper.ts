@@ -311,6 +311,7 @@ export function getGrassGrazingStageProfile(species: GrassSpecies): GrassGrazing
       species.plantType !== 'weed' &&
       species.plantType !== 'legume' &&
       species.plantType !== 'climber_parasite' &&
+      species.plantType !== 'fungi_algae_lichen' &&
       (species.family || '').toLowerCase().includes('poaceae'));
 
   if (!isGrass) return null;
@@ -320,6 +321,14 @@ export function getGrassGrazingStageProfile(species: GrassSpecies): GrassGrazing
     if (rule.match.test(idAndSci)) {
       return rule.profile;
     }
+  }
+
+  // Do not fabricate grazing stages for user-added species without explicit forage/palatability observations
+  if (
+    species.isDynamicallyLoaded &&
+    (species.palatability === 'Unpalatable' || (!species.nutritiveValue?.trim() && !species.leafTasteWhenChewed?.trim()))
+  ) {
+    return null;
   }
 
   // Intelligent botanical trait inference for all remaining grass species

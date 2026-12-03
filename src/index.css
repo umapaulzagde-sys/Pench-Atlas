@@ -1,5 +1,28 @@
 @import "tailwindcss";
 
+:root {
+  --ad-height: 0px;
+  --android-ad-offset: 0px;
+}
+
+/* Android 15/16 edge-to-edge safe-area & dynamic AdMob adaptive banner guards */
+.app-top-navbar {
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+}
+
+.app-bottom-nav {
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  margin-bottom: var(--ad-height);
+}
+
+.app-main-content {
+  padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--ad-height) + 16px);
+}
+
+.app-main-content-with-nav {
+  padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--ad-height) + 84px);
+}
+
 @layer base {
   html {
     font-size: 16px;

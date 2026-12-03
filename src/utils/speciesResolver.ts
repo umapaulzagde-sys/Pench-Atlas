@@ -212,49 +212,9 @@ export function mapObservationsToSpeciesPhotos(
 
   const photos: import('../types').GrassPhoto[] = [];
 
-  for (const obs of observations) {
-    if (!obs.imageUrl || obs.imageUrl.startsWith('data:image/svg+xml')) continue;
-
-    let matchedSpecies: GrassSpecies | undefined;
-
-    if (obs.speciesId) {
-      matchedSpecies = allSpecies.find((s) => s.id === obs.speciesId);
-    }
-
-    if (!matchedSpecies && obs.scientificName) {
-      const sciClean = obs.scientificName.trim().toLowerCase();
-      matchedSpecies = allSpecies.find(
-        (s) =>
-          s.scientificName.toLowerCase() === sciClean ||
-          s.scientificName.toLowerCase().includes(sciClean) ||
-          sciClean.includes(s.scientificName.toLowerCase())
-      );
-    }
-
-    if (!matchedSpecies && obs.localName) {
-      const resolved = resolveSpeciesByName(obs.localName, allSpecies);
-      if (resolved) matchedSpecies = resolved;
-    }
-
-    if (matchedSpecies) {
-      const locSuffix = obs.location ? ` • ${obs.location}` : '';
-      photos.push({
-        id: `obs_photo_${obs.id}`,
-        speciesId: matchedSpecies.id,
-        url: obs.imageUrl,
-        thumbnailUrl: obs.imageUrl,
-        attribution: {
-          photographer: obs.userName || 'समुदाय सदस्य (Field Contributor)',
-          license: 'CC BY-SA 4.0 (Community)',
-          source: `सदस्य फोटो नोंद${locSuffix}`,
-          caption: `${obs.localName}${obs.notes ? ` — ${obs.notes}` : ''}`
-        },
-        isManualUpload: true,
-        addedAt: new Date(obs.createdAt).getTime() || Date.now()
-      });
-    }
-  }
-
+  // Member photos are intentionally disabled across species galleries and cards
+  void observations;
+  void allSpecies;
   return photos;
 }
 

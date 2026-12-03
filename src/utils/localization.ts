@@ -28,6 +28,11 @@ export const palatabilityTranslations: Record<Palatability, Record<Language, str
     hi: 'पशु नहीं खाते (अखाद्य)',
     en: 'Not Eaten by Livestock'
   },
+  Unpalatable: {
+    mr: 'अखाद्य / चारा अयोग्य किंवा अप्रमाणित',
+    hi: 'अखाद्य / चारे हेतु अनुपयुक्त',
+    en: 'Unpalatable / Not Forage'
+  },
   Toxic: {
     mr: 'विषारी / धोकादायक',
     hi: 'जहरीला / खतरनाक',
@@ -281,3 +286,225 @@ export function localizeBotanicalText(text: string, lang: Language): string {
 
   return text;
 }
+
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+
+/**
+ * Lightweight phonetic Latin -> Devanagari fallback used ONLY when a user-added
+ * species has no stored Marathi/Hindi name yet and the user switches the UI to mr/hi.
+ */
+function transliterateLatinToDevanagari(input: string): string {
+  const clean = input.trim();
+  if (!clean || DEVANAGARI_RE.test(clean)) return clean;
+
+  // Common Indian botanical & common-name dictionary for instant accurate Marathi/Hindi rendering
+  const exactDict: Record<string, string> = {
+    'bael': 'बेल',
+    'bengal quince': 'बेल',
+    'wood apple': 'कवठ',
+    'mango': 'आंबा',
+    'neem': 'कडुलिंब',
+    'teak': 'सागवान',
+    'banyan': 'वड',
+    'peepal': 'पिंपळ',
+    'sacred fig': 'पिंपळ',
+    'ashoka': 'अशोक',
+    'ashoka tree': 'अशोक',
+    'flame of the forest': 'पळस',
+    'mahua': 'मोह',
+    'tamarind': 'चिंच',
+    'amla': 'आवळा',
+    'indian gooseberry': 'आवळा',
+    'tulsi': 'तुळस',
+    'holy basil': 'तुळस',
+    'turmeric': 'हळद',
+    'ginger': 'आले',
+    'aloe vera': 'कोरफड',
+    'guava': 'पेरू',
+    'jamun': 'जांभूळ',
+    'pomegranate': 'डाळिंब',
+    'bamboo': 'बांबू',
+    'bermuda grass': 'दूर्वा',
+    'lemon grass': 'गवती चहा',
+    'lemongrass': 'गवती चहा',
+    'vetiver': 'वाळा',
+    'khus': 'वाळा',
+    'night-flowering jasmine': 'पारिजातक',
+    'coral jasmine': 'पारिजातक',
+    'kangaroo grass': 'बोंगडा गवत',
+    'red oat grass': 'बोंगडा गवत',
+    'spear grass': 'कुसळी गवत',
+    'black speargrass': 'कुसळी गवत',
+    'marvel grass': 'मारवेल गवत',
+    'buffel grass': 'अंजन गवत',
+    'johnson grass': 'बोरू गवत',
+    'reishi': 'गॅनोडर्मा अळंबी',
+    'lingzhi': 'गॅनोडर्मा अळंबी'
+  };
+
+  const lower = clean.toLowerCase();
+  if (exactDict[lower]) return exactDict[lower];
+
+  const consonantMap: Record<string, string> = {
+    ksh: 'क्ष', gya: 'ज्ञ', kh: 'ख', gh: 'घ', chh: 'छ', ch: 'च', jh: 'झ',
+    th: 'थ', dh: 'ध', ph: 'फ', bh: 'भ', sh: 'श',
+    k: 'क', g: 'ग', c: 'क', j: 'ज', t: 'त', d: 'द', n: 'न',
+    p: 'प', f: 'फ', b: 'ब', m: 'म', y: 'य', r: 'र', l: 'ल',
+    v: 'व', w: 'व', s: 'स', h: 'ह', z: 'झ', q: 'क', x: 'क्स'
+  };
+  const vowelIndep: Record<string, string> = {
+    aa: 'आ', ee: 'ई', ii: 'ई', oo: 'ऊ', uu: 'ऊ', ai: 'ऐ', au: 'औ', ou: 'औ',
+    a: 'अ', e: 'ए', i: 'इ', o: 'ओ', u: 'उ'
+  };
+  const vowelMatra: Record<string, string> = {
+    aa: 'ा', ee: 'ी', ii: 'ी', oo: 'ू', uu: 'ू', ai: 'ै', au: 'ौ', ou: 'ौ',
+    a: '', e: 'े', i: 'ि', o: 'ो', u: 'ु'
+  };
+
+  const transliterateWord = (word: string): string => {
+    if (!/^[a-zA-Z]+$/.test(word)) return word;
+    const w = word.toLowerCase();
+    if (exactDict[w]) return exactDict[w];
+    let out = '';
+    let i = 0;
+    while (i < w.length) {
+      // Check vowel at current position
+      const v2 = w.slice(i, i + 2);
+      const v1 = w[i];
+      if (vowelIndep[v2]) {
+        out += vowelIndep[v2];
+        i += 2;
+        continue;
+      }
+      if (vowelIndep[v1]) {
+        out += vowelIndep[v1];
+        i += 1;
+        continue;
+      }
+      // Check consonant
+      const c3 = w.slice(i, i + 3);
+      const c2 = w.slice(i, i + 2);
+      let cons = '';
+      let step = 1;
+      if (consonantMap[c3]) {
+        cons = consonantMap[c3];
+        step = 3;
+      } else if (consonantMap[c2]) {
+        cons = consonantMap[c2];
+        step = 2;
+      } else if (consonantMap[v1]) {
+        cons = consonantMap[v1];
+        step = 1;
+      } else {
+        out += v1;
+        i += 1;
+        continue;
+      }
+      i += step;
+      // Look ahead for following vowel matra
+      const nv2 = w.slice(i, i + 2);
+      const nv1 = w[i] || '';
+      if (vowelMatra[nv2] !== undefined) {
+        out += cons + vowelMatra[nv2];
+        i += 2;
+      } else if (nv1 && vowelMatra[nv1] !== undefined) {
+        out += cons + vowelMatra[nv1];
+        i += 1;
+      } else if (i < w.length) {
+        out += cons + '्';
+      } else {
+        out += cons;
+      }
+    }
+    return out;
+  };
+
+  return clean
+    .split(/(\s+|-)/)
+    .map((part) => (/^[a-zA-Z]+$/.test(part) ? transliterateWord(part) : part))
+    .join('');
+}
+
+/**
+ * Extracts a clean Hindi or Marathi vernacular label tagged inside `localNames`
+ * (e.g. "हिंदी: बेल", "हिन्दी: बेल", "मराठी: बेल").
+ */
+export function extractTaggedLocalName(localNames: string[] | undefined, lang: 'mr' | 'hi'): string {
+  if (!Array.isArray(localNames) || localNames.length === 0) return '';
+  const prefixes =
+    lang === 'hi'
+      ? ['हिंदी:', 'हिन्दी:', 'hi:', 'hindi:']
+      : ['मराठी:', 'mr:', 'marathi:'];
+  for (const raw of localNames) {
+    const trimmed = String(raw || '').trim();
+    const lower = trimmed.toLowerCase();
+    for (const p of prefixes) {
+      if (lower.startsWith(p)) {
+        const val = trimmed.slice(p.length).trim();
+        if (val) return val;
+      }
+    }
+  }
+  return '';
+}
+
+/**
+ * Returns the properly localized display name of any curated OR user-added species
+ * for Marathi ('mr'), Hindi ('hi'), or English ('en').
+ * Guarantees newly added species NEVER stay stuck in English when switching to Marathi or Hindi.
+ */
+export function getLocalizedSpeciesName(species: GrassSpecies, lang: Language): string {
+  if (!species) return '';
+
+  if (lang === 'en') {
+    const en = (species.englishName || '').trim();
+    if (en && !DEVANAGARI_RE.test(en)) return en;
+    const latinLocal = (species.localNames || []).find(
+      (n) => n && !DEVANAGARI_RE.test(n) && !/^(hi|mr|हिंदी|हिन्दी|मराठी):/i.test(n)
+    );
+    return en || latinLocal || species.scientificName || species.marathiName || '';
+  }
+
+  if (lang === 'hi') {
+    const taggedHi = extractTaggedLocalName(species.localNames, 'hi');
+    if (taggedHi) return taggedHi;
+
+    const mr = (species.marathiName || '').trim();
+    if (mr && DEVANAGARI_RE.test(mr)) {
+      return mr;
+    }
+
+    const anyDevanagari = (species.localNames || []).find(
+      (n) => DEVANAGARI_RE.test(n) && !/^(मराठी|mr):/i.test(n.trim())
+    );
+    if (anyDevanagari) {
+      return anyDevanagari.replace(/^(हिंदी|हिन्दी|hi):\s*/i, '').trim();
+    }
+
+    const fallbackSource = (species.marathiName || species.englishName || species.scientificName || '').trim();
+    return transliterateLatinToDevanagari(fallbackSource);
+  }
+
+  // Marathi ('mr')
+  const mr = (species.marathiName || '').trim();
+  if (mr && DEVANAGARI_RE.test(mr)) {
+    return mr;
+  }
+
+  const taggedMr = extractTaggedLocalName(species.localNames, 'mr');
+  if (taggedMr) return taggedMr;
+
+  const anyDevanagari = (species.localNames || []).find(
+    (n) => DEVANAGARI_RE.test(n) && !/^(हिंदी|हिन्दी|hi):/i.test(n.trim())
+  );
+  if (anyDevanagari) {
+    return anyDevanagari.replace(/^(मराठी|mr):\s*/i, '').trim();
+  }
+
+  const taggedHi = extractTaggedLocalName(species.localNames, 'hi');
+  if (taggedHi) return taggedHi;
+
+  const fallbackSource = (species.marathiName || species.englishName || species.scientificName || '').trim();
+  return transliterateLatinToDevanagari(fallbackSource);
+}
+

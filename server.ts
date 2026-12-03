@@ -5704,9 +5704,10 @@ app.post('/api/gemini/process-new-species', async (req, res) => {
     let gbifTaxon: any = null;
     let wikiExtract = '';
     const initialLookupName = sciInput || (/[A-Za-z]{3,}/.test(combinedInput) ? combinedInput : '');
+    const gbifKingdom = preferredCategory === 'fungi_algae_lichen' ? 'Fungi' : 'Plantae';
     if (initialLookupName) {
       const [gRes, wRes] = await Promise.allSettled([
-        fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(initialLookupName)}&kingdom=Plantae`, {
+        fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(initialLookupName)}&kingdom=${gbifKingdom}`, {
           signal: AbortSignal.timeout(4500)
         }).then((r) => (r.ok ? r.json() : null)),
         fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(initialLookupName.replace(/\s+/g, '_'))}`, {
@@ -5714,7 +5715,13 @@ app.post('/api/gemini/process-new-species', async (req, res) => {
           signal: AbortSignal.timeout(4500)
         }).then((r) => (r.ok ? r.json() : null))
       ]);
-      if (gRes.status === 'fulfilled' && gRes.value?.canonicalName && gRes.value?.matchType !== 'NONE') {
+      if (
+        gRes.status === 'fulfilled' &&
+        gRes.value?.canonicalName &&
+        gRes.value?.matchType !== 'NONE' &&
+        ['SPECIES', 'SUBSPECIES', 'VARIETY', 'FORM'].includes(String(gRes.value?.rank || '').toUpperCase()) &&
+        Number(gRes.value?.confidence || 0) >= 85
+      ) {
         gbifTaxon = gRes.value;
       }
       if (wRes.status === 'fulfilled' && wRes.value?.extract) {
@@ -5722,16 +5729,25 @@ app.post('/api/gemini/process-new-species', async (req, res) => {
       }
     }
 
-    const validPlantTypes = ['grass', 'legume', 'tree', 'weed', 'medicinal'] as const;
+    const validPlantTypes = ['grass', 'legume', 'tree', 'weed', 'medicinal', 'climber_parasite', 'fungi_algae_lichen'] as const;
     const validTreeCategories = ['fruiting', 'timber', 'flowering_nectar', 'medicinal_gum', 'ficus_keystone'] as const;
     const validWeedCategories = ['invasive_forest', 'kharif_crop', 'rabi_crop', 'fallow_wasteland', 'parasitic', 'aquatic'] as const;
-    const validPalatabilities = ['High', 'Medium', 'Low', 'Non-palatable', 'Toxic'] as const;
+    const validPalatabilities = ['High', 'Medium', 'Low', 'Unpalatable'] as const;
     const validLeafFeels = ['smooth', 'scabrid', 'hairy', 'rigid_prickly'] as const;
     const validInflorescences = ['panicle_open', 'digitate_spikes', 'single_spike', 'raceme', 'fluffy_plume', 'bristly_spike'] as const;
 
     const requestedPlantType = validPlantTypes.includes(preferredCategory) ? preferredCategory : null;
-    const acceptedFamily = String(gbifTaxon?.family || 'Poaceae');
+    const acceptedFamily = String(gbifTaxon?.family || 'अप्रमाणित (Unverified Family)');
     const canonicalSci = String(gbifTaxon?.canonicalName || sciInput || displayFallbackName);
+    const inferredFallbackPlantType =
+      requestedPlantType ||
+      (gbifTaxon?.kingdom === 'Fungi'
+        ? 'fungi_algae_lichen'
+        : acceptedFamily === 'Poaceae'
+        ? 'grass'
+        : acceptedFamily === 'Fabaceae'
+        ? 'legume'
+        : 'medicinal');
 
     const defaultSpeciesPayload: any = {
       id: `sp_${canonicalSci.toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').slice(0, 48)}_${Date.now().toString(36)}`,
@@ -5740,27 +5756,27 @@ app.post('/api/gemini/process-new-species', async (req, res) => {
       englishName: sciInput || displayFallbackName,
       localNames: Array.from(new Set([localInput, sciInput, rawQuery].filter(Boolean))),
       family: acceptedFamily,
-      subfamily: acceptedFamily === 'Fabaceae' ? 'Faboideae' : acceptedFamily === 'Poaceae' ? 'Panicoideae' : 'Plantae',
-      tribe: acceptedFamily === 'Poaceae' ? 'Andropogoneae' : acceptedFamily,
-      habit: 'स्थानिक वनस्पती प्रजाती (Regional Field Record)',
-      heightRange: '40 - 150 cm',
-      palatability: 'Medium',
-      nutritiveValue: 'क्षेत्रीय निरीक्षणावरून नोंदवलेली वनस्पती प्रजाती.',
-      ecologicalRole: 'जैवविविधता व परिसंस्था संरक्षण घटक.',
-      habitat: location ? `नैसर्गिक आढळ: ${location}` : 'मोकळे कुरण, जंगल कडा व डोंगरउतार',
-      distributionInMH: location ? `${location}, विदर्भ व महाराष्ट्र` : 'विदर्भ, पेंच व्याघ्र प्रकल्प व महाराष्ट्र',
+      subfamily: '',
+      tribe: '',
+      habit: 'क्षेत्रीय वनस्पती नोंद (Regional Field Record)',
+      heightRange: '',
+      palatability: 'Unpalatable',
+      nutritiveValue: notes || '',
+      ecologicalRole: 'स्थानिक जैवविविधता नोंद.',
+      habitat: location ? `नैसर्गिक आढळ: ${location}` : 'पेंच / नागपूर, विदर्भ',
+      distributionInMH: location ? `${location}, महाराष्ट्र` : 'विदर्भ, महाराष्ट्र',
       customRegion: location || undefined,
-      floweringSeason: 'ऑगस्ट ते डिसेंबर',
+      floweringSeason: '',
       keyDiagnosticFeatures: `प्रजाती: ${displayFallbackName}. ${notes || 'वनस्पती निरीक्षणातून नोंदवलेली प्रजाती.'}`,
-      ligule: acceptedFamily === 'Poaceae' ? 'Membranous rim, 1-2 mm' : 'Stipulate / Absent',
-      auricle: 'Absent',
-      collar: 'Distinct',
+      ligule: '',
+      auricle: '',
+      collar: '',
       leafBladeFeel: 'smooth',
       inflorescenceLook: 'panicle_open',
-      seedAppearance: 'परिपक्व बियाणे व फळधारणा ऑक्टोबर-जानेवारी दरम्यान.',
-      seedCharacteristics: 'ऑक्टोबर ते जानेवारी बियाणे संकलन काळ.',
-      plantType: requestedPlantType || (acceptedFamily === 'Fabaceae' ? 'legume' : 'grass'),
-      regionalOccurrences: ['vidarbha', 'western_maharashtra'],
+      seedAppearance: '',
+      seedCharacteristics: '',
+      plantType: inferredFallbackPlantType,
+      regionalOccurrences: ['vidarbha'],
       defaultPhotoUrl: '',
       photoAttribution: {
         photographer: 'Botanical Archive',

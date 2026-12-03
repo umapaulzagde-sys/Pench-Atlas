@@ -32,7 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 print:hidden bg-[#061810]/88 backdrop-blur-xl text-white border-b border-white/10 shadow-[0_6px_22px_rgba(0,0,0,0.28)]">
+    <header className="sticky top-0 z-40 print:hidden bg-[#061810]/88 backdrop-blur-xl text-white border-b border-white/10 shadow-[0_6px_22px_rgba(0,0,0,0.28)] app-top-navbar">
       <div className="max-w-7xl mx-auto px-3 sm:px-5 h-13 sm:h-14 flex items-center justify-between gap-2.5">
         {/* Zone 1: App Name */}
         <button

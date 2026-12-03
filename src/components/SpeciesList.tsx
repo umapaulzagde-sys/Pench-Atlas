@@ -26,7 +26,7 @@ import { GrassSpecies, GrassPhoto, Language, TreeCategory, WeedCategory, Climber
 import { calculateBotanicalImportance, isPenchLocalSpecies, isPenchKeystoneSpecies } from '../data/grasses';
 import { tr, getForageBadgeClass, toMarathiNumerals } from '../utils/translationEngine';
 import { translateOfflineTextQuick } from '../services/translatorService';
-import { palatabilityTranslations, localizeSeason } from '../utils/localization';
+import { palatabilityTranslations, localizeSeason, getLocalizedSpeciesName } from '../utils/localization';
 import { formatBotanicalHeight } from '../utils/botanicalFormatter';
 import { getCuratedPhotoForSpecies, getCuratedPhotoGalleryForSpecies, getBotanicalPhotoPriorityScore } from '../data/speciesPhotoIndex';
 import { getSpeciesTasteProfile } from '../utils/grassTasteHelper';
@@ -458,21 +458,14 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
       const bFav = favorites.includes(b.id);
       if (aFav !== bFav) return aFav ? -1 : 1;
 
-      const aCustom = Boolean(a.isDynamicallyLoaded && a.createdAt);
-      const bCustom = Boolean(b.isDynamicallyLoaded && b.createdAt);
-      if (aCustom !== bCustom) return aCustom ? -1 : 1;
-      if (aCustom && bCustom) {
-        return (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0);
-      }
-
       const scoreA = getSpeciesImportanceScore(a, aFav);
       const scoreB = getSpeciesImportanceScore(b, bFav);
       if (scoreA !== scoreB) {
         return scoreB - scoreA;
       }
-      return a.marathiName.localeCompare(b.marathiName);
+      return getLocalizedSpeciesName(a, currentLang).localeCompare(getLocalizedSpeciesName(b, currentLang));
     });
-  }, [filteredSpecies, favorites, searchScoreMap]);
+  }, [filteredSpecies, favorites, searchScoreMap, currentLang]);
 
   // Selected month preview species within the active separate category
   const selectedMonthPreviewGrasses = useMemo(() => {
@@ -1425,6 +1418,7 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
           const cleanCachedList = cachedPhotos.filter(
             (p) =>
               p.speciesId === sp.id &&
+              !p.isManualUpload &&
               p.url &&
               !dbService.isBadOrBrokenImageUrl(p.url, sp.id) &&
               !(p.thumbnailUrl && dbService.isBadOrBrokenImageUrl(p.thumbnailUrl, sp.id))
@@ -1433,11 +1427,11 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
             sp.defaultPhotoUrl && !dbService.isBadOrBrokenImageUrl(sp.defaultPhotoUrl, sp.id)
               ? sp.defaultPhotoUrl
               : '';
-          const svgFallback = generateBotanicalSvg(sp.inflorescenceLook, sp.marathiName, sp.scientificName);
-          const cardCandidates: Array<{ src: string; score: number; isManual?: boolean }> = cleanCachedList.map((p) => ({
-            src: p.isManualUpload ? p.url : (p.thumbnailUrl || p.url),
-            score: getBotanicalPhotoPriorityScore(p),
-            isManual: p.isManualUpload
+          const localizedName = getLocalizedSpeciesName(sp, currentLang);
+          const svgFallback = generateBotanicalSvg(sp.inflorescenceLook, localizedName, sp.scientificName);
+          const cardCandidates: Array<{ src: string; score: number }> = cleanCachedList.map((p) => ({
+            src: p.thumbnailUrl || p.url,
+            score: getBotanicalPhotoPriorityScore(p)
           }));
           if (curated) {
             cardCandidates.push({
@@ -1465,7 +1459,6 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
           }
           cardCandidates.sort((a, b) => b.score - a.score);
           const orderedUniqueUrls = Array.from(new Set(cardCandidates.map((c) => c.src).filter(Boolean)));
-          const topCandidate = cardCandidates[0];
           const cardPhotoUrl = orderedUniqueUrls[0] || svgFallback;
           const fallbackUrls = [...orderedUniqueUrls.slice(1), svgFallback];
 
@@ -1483,23 +1476,16 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                   fallbackSrcs={fallbackUrls}
                   speciesId={sp.id}
                   lowBandwidthMode="thumbnail"
-                  alt={sp.marathiName}
+                  alt={localizedName}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/55 to-transparent" />
 
-                {topCandidate?.isManual ? (
-                  <span className="absolute bottom-1.5 inset-x-1.5 px-1.5 py-0.5 rounded-lg bg-emerald-500/95 text-[#051B10] text-xs font-bold text-center truncate shadow-xs inline-flex items-center justify-center gap-1">
-                    <Camera className="w-2.5 h-2.5 shrink-0" />
-                    <span>{currentLang === 'mr' ? 'सदस्य फोटो' : currentLang === 'hi' ? 'सदस्य फोटो' : 'Member'}</span>
-                  </span>
-                ) : (
-                  <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-lg bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-emerald-300">
-                    {isTree ? <TreePine className="w-3.5 h-3.5 text-amber-300" /> : isMed ? <HeartPulse className="w-3.5 h-3.5 text-teal-300" /> : isClimber ? <Flower2 className="w-3.5 h-3.5 text-fuchsia-300" /> : isFungi ? <Sparkles className="w-3.5 h-3.5 text-cyan-300" /> : isWeed ? <AlertTriangle className="w-3.5 h-3.5 text-rose-300" /> : <Sprout className="w-3.5 h-3.5 text-emerald-300" />}
-                  </span>
-                )}
+                <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-lg bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-emerald-300">
+                  {isTree ? <TreePine className="w-3.5 h-3.5 text-amber-300" /> : isMed ? <HeartPulse className="w-3.5 h-3.5 text-teal-300" /> : isClimber ? <Flower2 className="w-3.5 h-3.5 text-fuchsia-300" /> : isFungi ? <Sparkles className="w-3.5 h-3.5 text-cyan-300" /> : isWeed ? <AlertTriangle className="w-3.5 h-3.5 text-rose-300" /> : <Sprout className="w-3.5 h-3.5 text-emerald-300" />}
+                </span>
               </div>
 
               {/* Modular Card Body */}
@@ -1509,7 +1495,7 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                       <h3 className="font-display-atlas font-bold text-[15px] sm:text-lg text-white break-words whitespace-normal group-hover:text-emerald-300 transition-colors leading-snug">
-                        {currentLang === 'en' ? sp.englishName : sp.marathiName}
+                        {localizedName}
                       </h3>
                       <SpeciesSafetyChip species={sp} currentLang={currentLang} />
                     </div>

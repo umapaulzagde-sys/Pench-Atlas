@@ -321,6 +321,16 @@ class GrassDB {
     });
   }
 
+  async deleteDynamicSpecies(speciesId: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('dynamic_species', 'readwrite');
+      tx.objectStore('dynamic_species').delete(speciesId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   // --- Draft Observation ---
   async saveDraft(draft: ObservationDraft): Promise<void> {
     const db = await this.getDB();

@@ -1,32 +1,38 @@
 /**
- * Report Species Image Modal
- * (चुकीचा फोटो नोंदवा व AI बॉटनिकल इन्स्पेक्टरद्वारे दुरुस्ती करा)
- * Allows users to report any suspicious or incorrect grass/legume image,
- * triggering Gemini 3.8 Flash to investigate web herbarium records online
- * and rectify the photograph in real-time.
+ * Report Wrong Image -> Instant Remove & Replace Modal
+ * Allows any user (Web or Standalone Android APK, zero Gemini quota) to:
+ * 1. Report a wrong species image and permanently remove it immediately.
+ * 2. Automatically replace it with a verified botanical photo from iNaturalist / Wikimedia Commons.
+ * 3. Tap any alternative verified photo OR pick a replacement image from their own device instantly.
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   X,
   Flag,
-  AlertTriangle,
-  Sparkles,
   CheckCircle2,
   Loader2,
-  ExternalLink,
-  ShieldCheck,
-  Search,
-  ArrowRight,
-  RefreshCw
+  RefreshCw,
+  Upload,
+  Trash2,
+  Check
 } from 'lucide-react';
 import { GrassSpecies, Language } from '../types';
-import { reportAndRectifySpeciesImage, ImageReportResult, ImageSlotType } from '../services/imageReportService';
+import {
+  reportAndRectifySpeciesImage,
+  applyReplacementPhotoForSpecies,
+  ImageReportResult,
+  ImageSlotType,
+  ReplacementPhotoCandidate
+} from '../services/imageReportService';
+import { getLocalizedSpeciesName } from '../utils/localization';
 import { CachedImg } from './CachedImg';
 
 interface ReportSpeciesImageModalProps {
   species: GrassSpecies;
   currentImageUrl: string;
+  currentThumbnailUrl?: string;
+  excludeUrls?: string[];
   currentLang: Language;
   onClose: () => void;
   onImageRectified: (newPhotoUrl: string, newThumbnailUrl: string, result: ImageReportResult) => void;
@@ -34,62 +40,84 @@ interface ReportSpeciesImageModalProps {
 }
 
 const COMMON_REASONS = [
-  { id: 'wrong_species', labelMr: 'हा फोटो या प्रजातीचा नाही', labelEn: 'Image belongs to another species' },
-  { id: 'marvel_confusion', labelMr: 'इतर प्रजातीशी गल्लत झाली आहे', labelEn: 'Confused with another species' },
-  { id: 'poor_quality', labelMr: 'अस्पष्ट किंवा गैर-वनस्पतीशास्त्रीय गुणवत्ता', labelEn: 'Blurry or non-botanical quality' },
-  { id: 'wrong_inflorescence', labelMr: 'पाने, फुलोरा किंवा भाग चुकीचा दिसत आहे', labelEn: 'Wrong leaves, inflorescence or part morphology' },
-  { id: 'other', labelMr: 'इतर कारण', labelEn: 'Other specific reason' }
+  {
+    id: 'wrong_species',
+    labelMr: 'हा फोटो दुसऱ्या प्रजातीचा आहे',
+    labelHi: 'यह फोटो दूसरी प्रजाति का है',
+    labelEn: 'Photo belongs to another species'
+  },
+  {
+    id: 'poor_quality',
+    labelMr: 'फोटो अस्पष्ट किंवा चुकीचा आहे',
+    labelHi: 'फोटो धुंधला या गलत है',
+    labelEn: 'Blurry or wrong image'
+  },
+  {
+    id: 'wrong_part',
+    labelMr: 'पाने, फूल किंवा भाग जुळत नाहीत',
+    labelHi: 'पत्ती, फूल या भाग मेल नहीं खाते',
+    labelEn: 'Leaves, flowers, or plant part do not match'
+  }
 ];
 
-const SEED_REASONS = [
-  { id: 'wrong_seed_species', labelMr: 'हा बियाणे / शेंगेचा फोटो या प्रजातीचा नाही', labelEn: 'Seed / pod photo belongs to a different species' },
-  { id: 'not_seed_photo', labelMr: 'फोटोमध्ये बियाणे स्पष्ट दिसत नाही (फक्त पान/फुलोरा आहे)', labelEn: 'Does not clearly show seeds, caryopsis, or pods' },
-  { id: 'poor_seed_quality', labelMr: 'अस्पष्ट किंवा गैर-वनस्पतीशास्त्रीय बियाणे फोटो', labelEn: 'Blurry or low-quality seed photograph' },
-  { id: 'other', labelMr: 'इतर कारण', labelEn: 'Other specific reason' }
-];
-
-const TREE_SLOT_LABELS: Record<string, { mr: string; en: string; icon: string }> = {
-  tree_monsoon_photo: { mr: 'पावसाळा वृक्ष फोटो', en: 'Monsoon Tree Photo', icon: '🌧️' },
-  tree_winter_photo: { mr: 'हिवाळा वृक्ष फोटो', en: 'Winter Tree Photo', icon: '❄️' },
-  tree_summer_photo: { mr: 'उन्हाळा वृक्ष फोटो', en: 'Summer Tree Photo', icon: '☀️' },
-  tree_trunk_photo: { mr: 'खोड व साल फोटो', en: 'Trunk & Bark Photo', icon: '🪵' },
-  tree_leaves_photo: { mr: 'पाने फोटो', en: 'Leaves Photo', icon: '🍃' },
-  tree_flowers_photo: { mr: 'फुले फोटो', en: 'Flowers Photo', icon: '🌸' },
-  tree_fruit_photo: { mr: 'फळे व बिया फोटो', en: 'Fruit & Seeds Photo', icon: '🫐' }
-};
+function compressLocalImageToDataUrl(file: File, maxDim = 1080): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read selected file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = ({
   species,
   currentImageUrl,
+  currentThumbnailUrl,
+  excludeUrls = [],
   currentLang,
   onClose,
   onImageRectified,
   imageType = 'hero'
 }) => {
-  const isSeedReport = imageType === 'seed';
-  const treeSlotLabel = TREE_SLOT_LABELS[imageType];
-  const isTreePartReport = Boolean(treeSlotLabel);
-  const reasonOptions = isSeedReport ? SEED_REASONS : COMMON_REASONS;
-  const [selectedReasonId, setSelectedReasonId] = useState<string>(isSeedReport ? 'wrong_seed_species' : 'wrong_species');
-  const [customComment, setCustomComment] = useState<string>('');
-  const [isInvestigating, setIsInvestigating] = useState(false);
-  const [currentStep, setCurrentStep] = useState<number>(0);
+  const [selectedReasonId, setSelectedReasonId] = useState<string>('wrong_species');
+  const [isProcessing, setIsProcessing] = useState(false);
   const [rectificationResult, setRectificationResult] = useState<ImageReportResult | null>(null);
+  const [selectedReplacementUrl, setSelectedReplacementUrl] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [isUploadingLocal, setIsUploadingLocal] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedReasonObj = reasonOptions.find(r => r.id === selectedReasonId);
-  const finalReasonText = selectedReasonId === 'other'
-    ? (customComment || 'वापरकर्त्याने फोटो चुकीचा असल्याचे नोंदवले.')
-    : `${selectedReasonObj?.labelMr || 'चुकीचा फोटो'}${customComment ? ' - ' + customComment : ''}`;
+  const displayName = getLocalizedSpeciesName(species, currentLang);
+  const selectedReasonObj = COMMON_REASONS.find((r) => r.id === selectedReasonId);
+  const reasonLabel =
+    currentLang === 'mr'
+      ? selectedReasonObj?.labelMr || 'चुकीचा फोटो'
+      : currentLang === 'hi'
+      ? selectedReasonObj?.labelHi || 'गलत फोटो'
+      : selectedReasonObj?.labelEn || 'Wrong image';
 
-  const handleSubmitReport = async () => {
-    setIsInvestigating(true);
+  const handleInstantRemoveAndReplace = async () => {
+    setIsProcessing(true);
     setErrorMessage('');
-    setCurrentStep(1);
-
-    const stepTimer1 = setTimeout(() => setCurrentStep(2), 700);
-    const stepTimer2 = setTimeout(() => setCurrentStep(3), 1600);
-
     try {
       const result = await reportAndRectifySpeciesImage(
         {
@@ -99,321 +127,381 @@ export const ReportSpeciesImageModal: React.FC<ReportSpeciesImageModalProps> = (
           family: species.family,
           plantType: species.plantType,
           reportedImageUrl: currentImageUrl,
-          userReason: finalReasonText,
+          reportedThumbnailUrl: currentThumbnailUrl,
+          excludeUrls,
+          userReason: reasonLabel,
           imageType
         },
         species
       );
-
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
-      setCurrentStep(4);
       setRectificationResult(result);
-
+      setSelectedReplacementUrl(result.rectifiedImageUrl || '');
       onImageRectified(result.rectifiedImageUrl, result.thumbnailUrl, result);
     } catch (err: any) {
-      console.error('Error reporting image:', err);
       setErrorMessage(
-        currentLang === 'mr'
-          ? 'तपासणी दरम्यान त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
-          : 'Error occurred during AI investigation. Please try again.'
+        err?.message ||
+          (currentLang === 'mr'
+            ? 'फोटो बदलताना अडचण आली. कृपया पुन्हा प्रयत्न करा.'
+            : currentLang === 'hi'
+            ? 'फोटो बदलते समय समस्या आई। कृपया पुनः प्रयास करें।'
+            : 'Could not replace photo. Please try again.')
       );
     } finally {
-      setIsInvestigating(false);
+      setIsProcessing(false);
+    }
+  };
+
+  const handlePickAlternative = async (cand: ReplacementPhotoCandidate) => {
+    setSelectedReplacementUrl(cand.url);
+    await applyReplacementPhotoForSpecies(
+      species,
+      {
+        url: cand.url,
+        thumbnailUrl: cand.thumbnailUrl,
+        photographer: cand.photographer,
+        license: cand.license,
+        source: cand.source,
+        caption: cand.caption
+      },
+      currentImageUrl,
+      imageType
+    );
+    const updatedRes: ImageReportResult = {
+      ...(rectificationResult || {
+        speciesId: species.id,
+        imageType,
+        isRectified: true,
+        aiVerdict: '',
+        alternativeCandidates: [cand],
+        confidence: 95,
+        groundingSources: [cand.source],
+        timestamp: Date.now()
+      }),
+      rectifiedImageUrl: cand.url,
+      thumbnailUrl: cand.thumbnailUrl,
+      attribution: {
+        photographer: cand.photographer,
+        license: cand.license,
+        source: cand.source,
+        caption: cand.caption
+      }
+    };
+    setRectificationResult(updatedRes);
+    onImageRectified(cand.url, cand.thumbnailUrl, updatedRes);
+  };
+
+  const handleLocalPhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsUploadingLocal(true);
+    setErrorMessage('');
+    try {
+      const dataUrl = await compressLocalImageToDataUrl(file, 1080);
+      await applyReplacementPhotoForSpecies(
+        species,
+        {
+          url: dataUrl,
+          thumbnailUrl: dataUrl,
+          photographer: 'Field Replacement',
+          license: 'Local Device Photo',
+          source: 'Replaced Photo',
+          caption: `${displayName} (${species.scientificName})`
+        },
+        currentImageUrl,
+        imageType
+      );
+      const localResult: ImageReportResult = {
+        speciesId: species.id,
+        imageType,
+        isRectified: true,
+        aiVerdict:
+          currentLang === 'mr'
+            ? 'जुना चुकीचा फोटो काढून तुमचा नवीन फोटो तात्काळ लावला आहे!'
+            : currentLang === 'hi'
+            ? 'पुराना गलत फोटो हटाकर आपका नया फोटो तुरंत लगा दिया गया है!'
+            : 'Wrong photo removed and replaced immediately with your selected photo!',
+        rectifiedImageUrl: dataUrl,
+        thumbnailUrl: dataUrl,
+        attribution: {
+          photographer: 'Field Replacement',
+          license: 'Local Device Photo',
+          source: 'Replaced Photo',
+          caption: `${displayName} (${species.scientificName})`
+        },
+        alternativeCandidates: rectificationResult?.alternativeCandidates || [],
+        confidence: 100,
+        groundingSources: ['Local Device Photo'],
+        timestamp: Date.now()
+      };
+      setRectificationResult(localResult);
+      setSelectedReplacementUrl(dataUrl);
+      onImageRectified(dataUrl, dataUrl, localResult);
+    } catch {
+      setErrorMessage(
+        currentLang === 'mr'
+          ? 'निवडलेला फोटो वाचता आला नाही.'
+          : currentLang === 'hi'
+          ? 'चुना गया फोटो पढ़ा नहीं जा सका।'
+          : 'Could not read the selected photo.'
+      );
+    } finally {
+      setIsUploadingLocal(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-red-500/20 space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
-        {/* Modal Header */}
-        <div className="flex items-start justify-between border-b border-stone-100 pb-3">
-          <div className="flex items-center space-x-3">
-            <div className="w-11 h-11 rounded-2xl bg-red-100 border border-red-300 flex items-center justify-center text-red-700 text-xl shrink-0">
-              {isSeedReport ? '🌱' : isTreePartReport ? treeSlotLabel.icon : '🚩'}
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isProcessing) onClose();
+      }}
+    >
+      <div className="bg-[#081F15] text-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-white/15 space-y-4 animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-400/35 flex items-center justify-center text-rose-300 shrink-0">
+              <Flag className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h3 className="text-base sm:text-lg font-black text-stone-900">
-                  {isSeedReport
-                    ? (currentLang === 'mr' ? 'चुकीचा बियाणे फोटो नोंदवा' : currentLang === 'hi' ? 'गलत बीज फोटो रिपोर्ट करें' : 'Report Authentic Seed Photo')
-                    : isTreePartReport
-                    ? (currentLang === 'mr' ? `चुकीचा ${treeSlotLabel.mr} नोंदवा` : `Report ${treeSlotLabel.en}`)
-                    : (currentLang === 'mr' ? 'चुकीचा फोटो नोंदवा' : currentLang === 'hi' ? 'गलत फोटो रिपोर्ट करें' : 'Report Incorrect Image')}
-                </h3>
-                <span className="text-xs font-black uppercase tracking-wider bg-red-100 text-red-900 px-2 py-0.5 rounded-full">
-                  {currentLang === 'mr' ? 'AI निरीक्षक' : 'AI Inspector'}
-                </span>
-              </div>
-              <p className="text-xs text-stone-500 mt-0.5">
-                {currentLang === 'en' ? species.englishName : species.marathiName} ({species.scientificName})
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-white truncate">
+                {currentLang === 'mr'
+                  ? 'चुकीचा फोटो काढा व तात्काळ बदला'
+                  : currentLang === 'hi'
+                  ? 'गलत फोटो हटाएँ व तुरंत बदलें'
+                  : 'Report, Remove & Replace Photo'}
+              </h3>
+              <p className="text-xs text-emerald-200/80 truncate">
+                {displayName} (<span className="italic">{species.scientificName}</span>)
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition-colors"
+            disabled={isProcessing}
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Initial Reporting Form (Before Rectification) */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleLocalPhotoSelected}
+          className="hidden"
+        />
+
         {!rectificationResult ? (
           <div className="space-y-4">
-            {/* Current Suspect Image Preview */}
-            <div className="bg-stone-50 rounded-2xl p-3 border border-stone-200 flex items-center space-x-3">
-              <div className="w-20 h-20 rounded-xl overflow-hidden bg-stone-200 shrink-0 border border-stone-300 relative">
-                {currentImageUrl ? (
+            {/* Reported photo preview */}
+            <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.05] border border-white/10">
+              <div className="w-20 h-20 rounded-xl overflow-hidden bg-black/40 border border-rose-400/40 shrink-0">
+                {currentImageUrl && (
                   <CachedImg
                     src={currentImageUrl}
-                    alt={species.marathiName}
+                    alt={displayName}
                     className="w-full h-full object-cover"
                   />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-stone-500 text-xs font-bold">
-                    {treeSlotLabel ? treeSlotLabel.icon : '🔍'}
-                  </div>
                 )}
-                <span className="absolute bottom-0 inset-x-0 bg-red-900/90 text-white text-xs font-bold text-center py-0.5">
-                  {isSeedReport
-                    ? (currentLang === 'mr' ? 'बियाणे फोटो' : 'Seed Photo')
-                    : isTreePartReport
-                    ? (currentLang === 'mr' ? treeSlotLabel.mr : treeSlotLabel.en)
-                    : (currentLang === 'mr' ? 'संशयित' : 'Reported')}
-                </span>
               </div>
-
-              <div className="text-xs space-y-1">
-                <span className="font-bold text-stone-900 block text-sm">
-                  {species.marathiName}
-                </span>
-                <span className="text-stone-500 italic block font-serif">
-                  {species.scientificName}
-                </span>
-                <span className="inline-block text-xs px-2 py-0.5 rounded-md bg-stone-200 text-stone-700 font-mono">
-                  {species.family || 'Botanical'}
-                </span>
+              <div className="text-xs space-y-1 min-w-0">
+                <p className="font-bold text-white truncate">{displayName}</p>
+                <p className="italic text-emerald-300 truncate">{species.scientificName}</p>
+                <p className="text-emerald-100/75 leading-snug">
+                  {currentLang === 'mr'
+                    ? 'हा चुकीचा फोटो कायमचा काढला जाईल व त्याऐवजी प्रमाणित दुसरा फोटो तात्काळ लावला जाईल.'
+                    : currentLang === 'hi'
+                    ? 'यह गलत फोटो स्थायी रूप से हट जाएगा और उसकी जगह प्रमाणित नया फोटो तुरंत लग जाएगा।'
+                    : 'This wrong photo will be permanently removed and instantly replaced with a verified photo.'}
+                </p>
               </div>
             </div>
 
-            {/* Reason Selection */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-stone-800 block">
-                {isSeedReport
-                  ? (currentLang === 'mr' ? 'या बियाणे फोटोमध्ये कोणती चूक आहे?:' : 'What is wrong with this seed photo?:')
-                  : (currentLang === 'mr' ? 'या फोटोमध्ये कोणती चूक आहे?:' : currentLang === 'hi' ? 'इस फोटो में क्या गलती है?:' : 'What is wrong with this image?')}
-              </label>
-
-              <div className="space-y-1.5">
-                {reasonOptions.map((reason) => (
-                  <label
-                    key={reason.id}
-                    className={`flex items-start space-x-2.5 p-2.5 rounded-xl border text-xs font-medium cursor-pointer transition-all ${
-                      selectedReasonId === reason.id
-                        ? 'bg-red-50/70 border-red-300 text-red-950 font-bold'
-                        : 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="report_reason"
-                      checked={selectedReasonId === reason.id}
-                      onChange={() => setSelectedReasonId(reason.id)}
-                      className="mt-0.5 text-red-600 focus:ring-red-500"
-                    />
-                    <span>{currentLang === 'mr' ? reason.labelMr : reason.labelEn}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Custom Notes */}
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-stone-700 block">
-                {currentLang === 'mr' ? 'अतिरिक्त माहिती किंवा शंका (ऐच्छिक):' : 'Additional Notes (Optional):'}
-              </label>
-              <textarea
-                value={customComment}
-                onChange={(e) => setCustomComment(e.target.value)}
-                placeholder={
-                  isSeedReport
-                    ? (currentLang === 'mr'
-                        ? 'उदा. हे बियाणे गव्हासारखे किंवा इतर गवताचे दिसत आहे, या प्रजातीच्या शेंगा/बी असे नसतात...'
-                        : 'e.g. These seeds look like a different species...')
-                    : (currentLang === 'mr'
-                        ? 'उदा. या गवताचा फुलोरा मारवेलसारखा दिसत नाही, पानांवर केस नाहीत...'
-                        : 'e.g. Inflorescence does not match...')
-                }
-                rows={2}
-                className="w-full text-xs p-3 rounded-xl border border-stone-300 focus:ring-2 focus:ring-red-500 focus:outline-none"
-              />
-            </div>
-
-            {/* AI Inspector Workflow Info Callout */}
-            <div className="bg-amber-50 rounded-2xl p-3 border border-amber-200 flex items-start space-x-2.5 text-xs text-amber-950">
-              <Sparkles className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-              <p className="leading-relaxed">
-                {currentLang === 'mr'
-                  ? 'तुम्ही नोंदवलेली माहिती थेट AI बॉटनिकल इन्स्पेक्टरकडे जाईल. तो वेबवर BSI, Kew Gardens व वनस्पती अर्काईव्ह शोधून योग्य फोटो ॲपमध्ये आपोआप बदलेल.'
-                  : 'Your report will go to the AI Botanical Inspector. Gemini will research web archives (BSI/Kew) and automatically rectify the photograph.'}
-              </p>
-            </div>
-
-            {/* Live Progress Bar during Investigation */}
-            {isInvestigating && (
-              <div className="bg-emerald-950 text-white rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="flex items-center space-x-2 text-amber-300">
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
-                    <span>{currentLang === 'mr' ? 'AI बॉटनिकल इन्स्पेक्टर तपासणी करत आहे...' : 'AI Botanical Inspector is investigating...'}</span>
+            {/* Reason choices */}
+            <div className="space-y-1.5">
+              {COMMON_REASONS.map((r) => (
+                <label
+                  key={r.id}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                    selectedReasonId === r.id
+                      ? 'bg-rose-500/20 border-rose-400/50 text-white font-semibold'
+                      : 'bg-white/[0.04] border-white/10 text-emerald-100/80 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="wrong_img_reason"
+                    checked={selectedReasonId === r.id}
+                    onChange={() => setSelectedReasonId(r.id)}
+                    className="accent-rose-400"
+                  />
+                  <span>
+                    {currentLang === 'mr' ? r.labelMr : currentLang === 'hi' ? r.labelHi : r.labelEn}
                   </span>
-                  <span className="font-mono text-emerald-300">
-                    {currentStep === 1 ? (currentLang === 'mr' ? '२५%' : '25%') : currentStep === 2 ? (currentLang === 'mr' ? '६०%' : '60%') : currentStep === 3 ? (currentLang === 'mr' ? '८५%' : '85%') : (currentLang === 'mr' ? '१००%' : '100%')}
-                  </span>
-                </div>
-
-                <div className="space-y-1 text-xs text-emerald-200">
-                  <p className={currentStep >= 1 ? 'font-bold text-amber-300' : 'opacity-60'}>
-                    ✓ {currentLang === 'mr' ? '१. वापरकर्त्याची तक्रार व प्रजाती वैज्ञानिक नाव प्राप्त झाले.' : '1. Received user report and species scientific name.'}
-                  </p>
-                  <p className={currentStep >= 2 ? 'font-bold text-amber-300' : 'opacity-60'}>
-                    {currentStep >= 2 ? '✓' : '•'} {currentLang === 'mr' ? '२. BSI Flora, Kew Gardens व Wikimedia Botanical वर शोध सुरू आहे...' : '2. Searching BSI Flora, Kew Gardens & Wikimedia archives...'}
-                  </p>
-                  <p className={currentStep >= 3 ? 'font-bold text-amber-300' : 'opacity-60'}>
-                    {currentStep >= 3 ? '✓' : '•'} {currentLang === 'mr' ? '३. अस्सल फुलोरा व कुसळ लक्षणे ताडून पाहत आहे...' : '3. Verifying authentic inflorescence & diagnostic traits...'}
-                  </p>
-                </div>
-              </div>
-            )}
+                </label>
+              ))}
+            </div>
 
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-red-100 text-red-900 border border-red-300 text-xs font-medium">
+              <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-100 text-xs">
                 {errorMessage}
               </div>
             )}
 
-            {/* Action Buttons */}
-            <div className="flex items-center space-x-3 pt-1">
+            {/* Primary instant actions */}
+            <div className="space-y-2 pt-1">
               <button
-                onClick={handleSubmitReport}
-                disabled={isInvestigating}
-                className="flex-1 py-3 px-4 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-md transition-all cursor-pointer disabled:opacity-60"
+                type="button"
+                onClick={handleInstantRemoveAndReplace}
+                disabled={isProcessing || isUploadingLocal}
+                className="w-full py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-60"
               >
-                <Sparkles className="w-4 h-4 text-amber-300" />
+                {isProcessing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
                 <span>
-                  {isInvestigating
-                    ? (currentLang === 'mr' ? 'तपासणी सुरू आहे...' : 'Investigating Online...')
-                    : (currentLang === 'mr' ? 'AI इन्स्पेक्टरकडे पाठवा व दुरुस्ती करा' : 'Submit to AI Inspector & Rectify')}
+                  {isProcessing
+                    ? currentLang === 'mr'
+                      ? 'चुकीचा फोटो काढून नवीन फोटो शोधत आहे...'
+                      : currentLang === 'hi'
+                      ? 'गलत फोटो हटाकर नया फोटो खोज रहे हैं...'
+                      : 'Removing & finding verified replacement...'
+                    : currentLang === 'mr'
+                    ? 'हा फोटो काढा व तात्काळ दुसरा फोटो लावा'
+                    : currentLang === 'hi'
+                    ? 'यह फोटो हटाएँ व तुरंत दूसरा फोटो लगाएँ'
+                    : 'Remove Wrong Photo & Replace Instantly'}
                 </span>
               </button>
 
               <button
-                onClick={onClose}
-                disabled={isInvestigating}
-                className="px-4 py-3 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs font-bold transition-colors"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isProcessing || isUploadingLocal}
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-100 font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
               >
-                {currentLang === 'mr' ? 'रद्द करा' : 'Cancel'}
+                {isUploadingLocal ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4 text-emerald-300" />
+                )}
+                <span>
+                  {currentLang === 'mr'
+                    ? 'किंवा फोनमधील योग्य फोटो निवडा'
+                    : currentLang === 'hi'
+                    ? 'या अपने फोन से सही फोटो चुनें'
+                    : 'Or Choose Replacement Photo from Device'}
+                </span>
               </button>
             </div>
           </div>
         ) : (
-          /* Success / Rectification Result View */
-          <div className="space-y-4 animate-in fade-in duration-200">
-            {/* Header Badge */}
-            <div className="bg-emerald-100 text-emerald-950 p-3.5 rounded-2xl border border-emerald-300 flex items-center space-x-2.5">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div>
-                <span className="font-black text-xs block">
-                  {currentLang === 'mr' ? 'AI इन्स्पेक्टरने फोटोची दुरुस्ती केली!' : 'AI Inspector Rectified the Photo!'}
-                </span>
-                <span className="text-xs text-emerald-800">
+          <div className="space-y-4">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-0.5">
+                <p className="font-bold text-emerald-200">
                   {currentLang === 'mr'
-                    ? 'नवीन प्रमाणित बॉटनिकल छायाचित्र ॲपमध्ये यशस्वीरीत्या लागू करण्यात आले आहे.'
-                    : 'Verified botanical photograph has been successfully applied across the app.'}
-                </span>
+                    ? 'चुकीचा फोटो काढला व तात्काळ बदलला!'
+                    : currentLang === 'hi'
+                    ? 'गलत फोटो हटाकर तुरंत बदल दिया गया!'
+                    : 'Wrong Photo Removed & Replaced!'}
+                </p>
+                <p className="text-emerald-100/85 leading-relaxed">
+                  {currentLang === 'en'
+                    ? rectificationResult.aiVerdictEnglish || rectificationResult.aiVerdict
+                    : rectificationResult.aiVerdict}
+                </p>
               </div>
             </div>
 
-            {/* Side-by-side Before & After Preview */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {/* Old Reported Image */}
-              <div className="bg-red-50 p-2.5 rounded-2xl border border-red-200 space-y-1.5">
-                <span className="text-xs font-bold text-red-900 uppercase tracking-wider block">
-                  {currentLang === 'mr' ? '❌ जुना संशयित फोटो' : '❌ Reported Photo'}
-                </span>
-                <div className="h-28 rounded-xl overflow-hidden bg-stone-200 border border-red-300">
-                  <CachedImg
-                    src={currentImageUrl}
-                    alt="Old reported"
-                    className="w-full h-full object-cover opacity-75 grayscale-25"
-                  />
-                </div>
-                <span className="text-xs text-red-700 block truncate italic">
-                  {currentLang === 'mr' ? 'तक्रार: ' : 'Issue: '}
-                  {currentLang === 'en' ? (selectedReasonObj?.labelEn || customComment || 'Incorrect photo') : finalReasonText}
-                </span>
-              </div>
-
-              <div className="bg-emerald-50 p-2.5 rounded-2xl border border-emerald-300 space-y-1.5">
-                <span className="text-xs font-bold text-emerald-950 uppercase tracking-wider block">
-                  {rectificationResult.rectifiedImageUrl
-                    ? (currentLang === 'mr' ? '✅ AI प्रमाणित अस्सल फोटो' : '✅ Verified Authentic Photo')
-                    : (currentLang === 'mr' ? '🚫 चुकीचा फोटो काढला' : '🚫 Wrong Image Removed')}
-                </span>
-                {rectificationResult.rectifiedImageUrl ? (
-                  <>
-                    <div className="h-28 rounded-xl overflow-hidden bg-emerald-900/10 border border-emerald-500 shadow-xs">
-                      <CachedImg
-                        src={rectificationResult.rectifiedImageUrl}
-                        alt="Rectified authentic"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <span className="text-xs font-bold text-emerald-900 block truncate">
-                      {rectificationResult.attribution.caption}
-                    </span>
-                  </>
-                ) : (
-                  <div className="h-28 rounded-xl bg-white border border-emerald-200 flex items-center justify-center p-2 text-center text-xs font-bold text-emerald-950">
+            {/* Verified Alternative Photo Picker Grid */}
+            {rectificationResult.alternativeCandidates.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-emerald-200">
                     {currentLang === 'mr'
-                      ? 'अस्सल छायाचित्र न मिळाल्याने चुकीचा फोटो लावला गेला नाही — चुकीचा फोटो कायमचा काढला.'
-                      : 'Wrong photo removed cleanly. No unverified fallback was attached.'}
-                  </div>
+                      ? 'दुसरा प्रमाणित फोटो निवडा (एका टॅपमध्ये बदला):'
+                      : currentLang === 'hi'
+                      ? 'दूसरा प्रमाणित फोटो चुनें (एक टैप में बदलें):'
+                      : 'Choose any verified replacement photo:'}
+                  </span>
+                  <span className="text-[11px] text-emerald-300/75 tabular-nums">
+                    {rectificationResult.alternativeCandidates.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {rectificationResult.alternativeCandidates.slice(0, 6).map((cand, idx) => {
+                    const isPicked = selectedReplacementUrl === cand.url;
+                    return (
+                      <button
+                        key={`${cand.url}_${idx}`}
+                        type="button"
+                        onClick={() => void handlePickAlternative(cand)}
+                        className={`relative aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-black/40 ${
+                          isPicked
+                            ? 'border-emerald-400 ring-2 ring-emerald-400/40 scale-[1.02]'
+                            : 'border-white/15 hover:border-emerald-300/60'
+                        }`}
+                      >
+                        <CachedImg
+                          src={cand.thumbnailUrl || cand.url}
+                          alt={displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        {isPicked && (
+                          <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-emerald-500 text-emerald-950 flex items-center justify-center shadow">
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Option to pick local photo from device anytime */}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingLocal}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-emerald-100 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {isUploadingLocal ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-emerald-300" />
                 )}
-              </div>
-            </div>
-
-            {/* AI Scientific Reasoning Card */}
-            <div className="bg-stone-50 rounded-2xl p-3.5 border border-stone-200 space-y-1 text-xs text-stone-800">
-              <span className="font-bold block text-xs uppercase tracking-wider text-emerald-900 flex items-center space-x-1">
-                <span>📚</span>
-                <span>{currentLang === 'mr' ? 'AI इन्स्पेक्टर वनस्पतीशास्त्रीय निर्वाळा:' : 'AI Inspector Botanical Verdict:'}</span>
-              </span>
-              <p className="leading-relaxed">
-                {rectificationResult.aiVerdict}
-              </p>
-              <div className="pt-1.5 border-t border-stone-200 text-xs text-stone-500 flex items-center justify-between">
                 <span>
-                  {currentLang === 'mr' ? 'स्रोत: ' : 'Source: '}
-                  {rectificationResult.attribution.source} ({rectificationResult.attribution.license})
+                  {currentLang === 'mr'
+                    ? 'फोनमधील फोटो लावा'
+                    : currentLang === 'hi'
+                    ? 'फोन से फोटो लगाएँ'
+                    : 'Use Device Photo'}
                 </span>
-                <span className="font-bold text-emerald-800">
-                  {currentLang === 'mr' ? 'विश्वासार्हता: ' : 'Confidence: '}
-                  {rectificationResult.confidence}%
-                </span>
-              </div>
-            </div>
+              </button>
 
-            {/* Close / Done Button */}
-            <button
-              onClick={onClose}
-              className="w-full py-3.5 px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-black text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-lg transition-all cursor-pointer active:scale-95"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-300" />
-              <span>{currentLang === 'mr' ? 'नवीन फोटो ॲपमध्ये पहा ➔' : 'View Updated Image in App ➔'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#041D11] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>
+                  {currentLang === 'mr' ? 'पूर्ण झाले' : currentLang === 'hi' ? 'हो गया' : 'Done'}
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </div>

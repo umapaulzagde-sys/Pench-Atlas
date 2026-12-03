@@ -947,33 +947,37 @@ export function getSureShotIdProfile(
     'hi'
   );
 
-  // Build quick hands-on field check
-  const leafFeelMr =
-    species.leafBladeFeel === 'scabrid'
-      ? 'पानावर हात फिरवा — पॉलिश पेपरसारखे खडबडीत लागते.'
-      : species.leafBladeFeel === 'hairy'
-      ? 'पानावर हात फिरवून पहा — मऊ बारीक लव जाणवते.'
-      : species.leafBladeFeel === 'rigid_prickly'
-      ? 'पाने व कडा कडक व टोचणाऱ्या असतात — सांभाळून स्पर्श करा.'
-      : 'पान गुळगुळीत व मऊ लागते; फोटोतील भागाशी मिळवून खात्री करा.';
+  // Build quick hands-on field check (never claim smooth leaf feel on unverified user-added species!)
+  const hasUnverifiedLeafFeel = Boolean(species.isDynamicallyLoaded && !species.ligule?.trim());
+  const leafFeelMr = hasUnverifiedLeafFeel
+    ? 'पडताळलेला फोटो आणि नोंदवलेली वैशिष्ट्ये प्रत्यक्ष वनस्पतीशी मिळवून पहा.'
+    : species.leafBladeFeel === 'scabrid'
+    ? 'पानावर हात फिरवा — पॉलिश पेपरसारखे खडबडीत लागते.'
+    : species.leafBladeFeel === 'hairy'
+    ? 'पानावर हात फिरवून पहा — मऊ बारीक लव जाणवते.'
+    : species.leafBladeFeel === 'rigid_prickly'
+    ? 'पाने व कडा कडक व टोचणाऱ्या असतात — सांभाळून स्पर्श करा.'
+    : 'पान गुळगुळीत व मऊ लागते; फोटोतील भागाशी मिळवून खात्री करा.';
 
-  const leafFeelHi =
-    species.leafBladeFeel === 'scabrid'
-      ? 'पत्ते पर हाथ फेरकर देखें — रेगमाल जैसा खुरदरा लगता है।'
-      : species.leafBladeFeel === 'hairy'
-      ? 'पत्ते को छूकर देखें — हल्के मुलायम रोएँ महसूस होते हैं।'
-      : species.leafBladeFeel === 'rigid_prickly'
-      ? 'पत्ते व किनारे सख्त और चुभने वाले होते हैं — सावधानी से देखें।'
-      : 'पत्ता चिकना लगता है; फोटो में दिखाए गए हिस्से से मिलान कर पक्की पहचान करें।';
+  const leafFeelHi = hasUnverifiedLeafFeel
+    ? 'सत्यापित फ़ोटो और दर्ज विशेषताओं का प्रत्यक्ष पौधे से मिलान करें।'
+    : species.leafBladeFeel === 'scabrid'
+    ? 'पत्ते पर हाथ फेरकर देखें — रेगमाल जैसा खुरदरा लगता है।'
+    : species.leafBladeFeel === 'hairy'
+    ? 'पत्ते को छूकर देखें — हल्के मुलायम रोएँ महसूस होते हैं।'
+    : species.leafBladeFeel === 'rigid_prickly'
+    ? 'पत्ते व किनारे सख्त और चुभने वाले होते हैं — सावधानी से देखें।'
+    : 'पत्ता चिकना लगता है; फोटो में दिखाए गए हिस्से से मिलान कर पक्की पहचान करें।';
 
-  const leafFeelEn =
-    species.leafBladeFeel === 'scabrid'
-      ? 'Run a finger along the leaf — it feels noticeably rough like sandpaper.'
-      : species.leafBladeFeel === 'hairy'
-      ? 'Feel the leaf surface — softly coated with fine hairs.'
-      : species.leafBladeFeel === 'rigid_prickly'
-      ? 'Stiff or prickly edges — inspect carefully without grabbing hard.'
-      : 'Match the close-up diagnostic part shown here directly with the plant in front of you.';
+  const leafFeelEn = hasUnverifiedLeafFeel
+    ? 'Compare the verified photograph and recorded diagnostic notes directly with the specimen.'
+    : species.leafBladeFeel === 'scabrid'
+    ? 'Run a finger along the leaf — it feels noticeably rough like sandpaper.'
+    : species.leafBladeFeel === 'hairy'
+    ? 'Feel the leaf surface — softly coated with fine hairs.'
+    : species.leafBladeFeel === 'rigid_prickly'
+    ? 'Stiff or prickly edges — inspect carefully without grabbing hard.'
+    : 'Match the close-up diagnostic part shown here directly with the plant in front of you.';
 
   const fieldTestMr =
     species.chewingFieldDiagnostic && species.chewingFieldDiagnostic !== rawMr

@@ -47,7 +47,8 @@ import {
   BookOpen,
   Volume2,
   Square,
-  QrCode
+  QrCode,
+  Flag
 } from 'lucide-react';
 import { CachedImg } from './CachedImg';
 import { ReadableBulletList } from './ReadableBulletList';
@@ -62,13 +63,18 @@ import { SpeciesQrTagModal } from './SpeciesQrTagModal';
 import { OnlineEncyclopediaPanel } from './OnlineEncyclopediaPanel';
 import { SpeciesSafetyBanner } from './SpeciesSafetyBanner';
 import { SpeakSectionButton } from './SpeakSectionButton';
+import { ReportSpeciesImageModal } from './ReportSpeciesImageModal';
 import {
   OnlineEncyclopediaPhoto,
   getCachedEncyclopediaGallery,
   buildOfflineEncyclopediaGallery
 } from '../services/encyclopediaCache';
 import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
-import { isNativeAndroidPlatform } from '../services/admobService';
+import {
+  isNativeAndroidPlatform,
+  hideAndroidBanner,
+  resumeAndroidBanner
+} from '../services/admobService';
 import { offlineImageQueue } from '../services/offlineImageQueue';
 import { buildDetailedSpeciesVoiceScript } from '../utils/speciesVoiceScript';
 import { GrassSpecies, GrassPhoto, Language } from '../types';
@@ -95,7 +101,8 @@ import {
   anatomyLabels,
   palatabilityTranslations,
   localizeSeason,
-  localizeBotanicalText
+  localizeBotanicalText,
+  getLocalizedSpeciesName
 } from '../utils/localization';
 
 interface SpeciesDetailProps {
@@ -148,6 +155,20 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
   const [isSlideshowPlaying, setIsSlideshowPlaying] = useState(true);
   const [showAdvancedSpecs, setShowAdvancedSpecs] = useState(false);
   const [showQrTagModal, setShowQrTagModal] = useState(false);
+  const [reportImageTarget, setReportImageTarget] = useState<{
+    url: string;
+    thumbnailUrl?: string;
+    imageType?: 'hero' | 'seed';
+  } | null>(null);
+
+  // Hide native Android AdMob banner while fullscreen photo lightbox is open (AdMob no-overlap policy)
+  useEffect(() => {
+    if (!showLightbox || !isNativeAndroidPlatform()) return;
+    void hideAndroidBanner();
+    return () => {
+      void resumeAndroidBanner();
+    };
+  }, [showLightbox]);
   const touchStartXRef = React.useRef<number | null>(null);
   const pageSwipeStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const thumbStripRef = React.useRef<HTMLDivElement | null>(null);
@@ -404,11 +425,10 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         }
       };
 
-      // 1. User-uploaded community photos & local manual uploads
-      for (const p of communityList) pushUnique({ ...p, isManualUpload: true });
-      for (const p of (cachedList || []).filter((x) => x.isManualUpload)) pushUnique(p);
+      // 1. Member photos are intentionally excluded; only curated & verified botanical photos are shown
+      void communityList;
 
-      // 2. Multi-website cached photos
+      // 2. Multi-website cached & verified replacement photos
       for (const p of (cachedList || []).filter((x) => !x.isManualUpload && !x.id.startsWith('photo_offline_'))) {
         pushUnique(p);
       }
@@ -1007,34 +1027,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             }
           }}
         >
-          {/* Source Identification Badge & Counter */}
-          <div className="absolute top-3 left-3 z-10 flex items-center space-x-1.5 glass-dark-panel text-white text-xs px-3 py-1.5 rounded-full max-w-[58%]">
-            {activePhoto?.isManualUpload ? (
-              <User className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            ) : activeUniqueMeta ? (
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            ) : (
-              <Camera className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            )}
-            <span className="font-bold text-amber-200 truncate">
-              {activePhoto?.isManualUpload
-                ? `${currentLang === 'mr' ? 'सदस्य फोटो' : 'Member Photo'}: ${activePhoto.attribution.photographer}`
-                : activeUniqueMeta
-                ? `${
-                    currentLang === 'mr'
-                      ? 'दुर्मिळ फोटो'
-                      : currentLang === 'hi'
-                      ? 'दुर्लभ फोटो'
-                      : 'Unique Photo'
-                  } · ${getUniqueCategoryShortLabel(activeUniqueMeta)}`
-                : activePhoto?.attribution?.source || (currentLang === 'mr' ? 'वनस्पती छायाचित्र' : 'Botanical Photo')}
-            </span>
-            {realPhotos.length > 0 && (
-              <span className="bg-black/40 text-white text-xs px-1.5 py-0.5 rounded-full font-mono font-bold shrink-0 tabular-nums">
+          {/* Minimal Photo Index Counter Only (No Text Labels on Images) */}
+          {realPhotos.length > 1 && (
+            <div className="absolute top-3 left-3 z-10 flex items-center glass-dark-panel text-white text-xs px-2.5 py-1 rounded-full">
+              <span className="font-mono font-bold tabular-nums">
                 {safeSelectedIndex + 1}/{realPhotos.length}
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Top-Right Controls: 2.6x Anatomy Loupe + Slideshow Play/Pause + Fullscreen Lightbox */}
           <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
@@ -1390,15 +1390,38 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             );
           })()}
 
-          {/* Action Overlay: Unique Photo Location/Angle Caption (left) + Photo Credits (right) */}
+          {/* Bottom Action Controls: Report & Replace Wrong Photo (left) + Photo Credits (right) */}
           <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
-            {activeUniqueMeta && (activeUniqueMeta.locationLabel || activeUniqueMeta.caption) ? (
-              <div className="flex items-center gap-1.5 bg-black/65 text-emerald-100 text-[11px] px-2.5 py-1.5 rounded-full backdrop-blur-md border border-emerald-400/25 max-w-[60%] truncate">
-                <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="truncate font-medium">
-                  {activeUniqueMeta.locationLabel || activeUniqueMeta.caption}
+            {activePhoto && !heroImageFailed ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsSlideshowPlaying(false);
+                  setReportImageTarget({
+                    url: displayHeroUrl || activePhoto.url,
+                    thumbnailUrl: activePhoto.thumbnailUrl,
+                    imageType: 'hero'
+                  });
+                }}
+                className="pointer-events-auto flex items-center space-x-1.5 bg-black/65 hover:bg-rose-700/90 text-rose-200 hover:text-white text-xs px-2.5 py-1.5 rounded-full backdrop-blur-md border border-rose-400/30 transition-all shadow-sm active:scale-95 cursor-pointer shrink-0"
+                title={
+                  currentLang === 'mr'
+                    ? 'हा फोटो चुकीचा असल्यास काढा व तात्काळ दुसरा बदला'
+                    : currentLang === 'hi'
+                    ? 'यदि यह फोटो गलत है तो हटाएँ और तुरंत बदलें'
+                    : 'Report wrong image to remove & replace instantly'
+                }
+              >
+                <Flag className="w-3 h-3 text-rose-300 shrink-0" />
+                <span className="font-semibold">
+                  {currentLang === 'mr'
+                    ? 'चुकीचा फोटो बदला'
+                    : currentLang === 'hi'
+                    ? 'गलत फोटो बदलें'
+                    : 'Replace Photo'}
                 </span>
-              </div>
+              </button>
             ) : (
               <span />
             )}
@@ -1422,7 +1445,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
           </div>
         </div>
 
-        {/* Compact Glassmorphic Dark Thumbnail Strip (includes all "दुर्मिळ फोटो" with part/location tags) */}
+        {/* Clean Thumbnail Strip (No text labels overlaid on images) */}
         {realPhotos.length > 1 && (
           <div
             ref={thumbStripRef}
@@ -1433,29 +1456,6 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               const isSelected = safeSelectedIndex === idx;
               const thumbSrc = thumbFallbackUrls[p.id] || p.thumbnailUrl || p.url;
               const ready = isPhotoLoaded(p);
-              const uniqueMeta = getUniquePhotoMeta(p);
-              const isSeedThumb = p.id.includes('seed') || uniqueMeta?.category === 'seed_fruit';
-              const badgeLabel = isSeedThumb
-                ? currentLang === 'mr'
-                  ? 'फळ-बी'
-                  : currentLang === 'hi'
-                  ? 'फल-बीज'
-                  : 'Seed'
-                : uniqueMeta
-                ? getUniqueCategoryShortLabel(uniqueMeta)
-                : '';
-              const badgeColorClass =
-                uniqueMeta?.isPenchLocal || uniqueMeta?.category === 'pench_local'
-                  ? 'bg-emerald-600/95'
-                  : isSeedThumb
-                  ? 'bg-amber-600/95'
-                  : uniqueMeta?.category === 'flower'
-                  ? 'bg-pink-600/90'
-                  : uniqueMeta?.category === 'leaf_bark'
-                  ? 'bg-teal-700/95'
-                  : uniqueMeta?.category === 'macro'
-                  ? 'bg-sky-600/90'
-                  : 'bg-amber-600/85';
 
               return (
                 <button
@@ -1470,16 +1470,12 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                       ? 'border-emerald-400 ring-2 ring-emerald-400/40 scale-[1.04] shadow-md z-10'
                       : 'border-white/20 opacity-75 hover:opacity-100 hover:border-emerald-300/60'
                   }`}
-                  title={
-                    uniqueMeta
-                      ? `${currentLang === 'mr' ? 'दुर्मिळ फोटो' : 'Unique Photo'} (${getUniqueCategoryShortLabel(uniqueMeta)}): ${uniqueMeta.locationLabel || uniqueMeta.caption}`
-                      : p.attribution.caption || `${species.marathiName} photo ${idx + 1}`
-                  }
+                  title={`${getLocalizedSpeciesName(species, currentLang)} (${idx + 1})`}
                 >
                   <CachedImg
                     src={thumbSrc}
                     fallbackSrcs={p.url && p.url !== thumbSrc ? [p.url] : undefined}
-                    alt={p.attribution.caption || species.marathiName}
+                    alt={getLocalizedSpeciesName(species, currentLang)}
                     referrerPolicy="no-referrer"
                     onLoad={() => {
                       setLoadedPhotoUrls((prev) => {
@@ -1504,18 +1500,11 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                     }}
                     className="w-full h-full object-cover"
                   />
-                  {ready && !badgeLabel && (
+                  {ready && (
                     <span
                       aria-hidden="true"
                       className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-black/60"
                     />
-                  )}
-                  {badgeLabel && (
-                    <span
-                      className={`absolute bottom-0 inset-x-0 ${badgeColorClass} text-white text-[10px] leading-tight font-bold text-center py-0.5 truncate px-0.5`}
-                    >
-                      {badgeLabel}
-                    </span>
                   )}
                 </button>
               );
@@ -1532,8 +1521,8 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             <div>
               <h3 className="font-bold text-base sm:text-lg text-emerald-300">
                 {customLightboxPhoto
-                  ? `${currentLang === 'en' ? species.englishName : species.marathiName} — ${customLightboxPhoto.title}`
-                  : (currentLang === 'en' ? species.englishName : species.marathiName)}
+                  ? `${getLocalizedSpeciesName(species, currentLang)} — ${customLightboxPhoto.title}`
+                  : getLocalizedSpeciesName(species, currentLang)}
               </h3>
               <p className="text-xs text-stone-300 italic">
                 {species.scientificName}
@@ -1542,6 +1531,28 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             </div>
 
             <div className="flex items-center space-x-1.5 sm:space-x-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetUrl = customLightboxPhoto?.url || displayHeroUrl || activePhoto?.url || '';
+                  if (!targetUrl) return;
+                  setShowLightbox(false);
+                  setLightboxZoom(1);
+                  setCustomLightboxPhoto(null);
+                  setReportImageTarget({
+                    url: targetUrl,
+                    thumbnailUrl: customLightboxPhoto ? targetUrl : activePhoto?.thumbnailUrl,
+                    imageType: 'hero'
+                  });
+                }}
+                className="px-2.5 py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title={currentLang === 'mr' ? 'चुकीचा फोटो काढा व बदला' : 'Report & Replace Wrong Photo'}
+              >
+                <Flag className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">
+                  {currentLang === 'mr' ? 'चुकीचा फोटो बदला' : currentLang === 'hi' ? 'गलत फोटो बदलें' : 'Replace'}
+                </span>
+              </button>
               {!customLightboxPhoto && realPhotos.length > 1 && (
                 <button
                   type="button"
@@ -1714,7 +1725,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 const titleSnipId = `${species.id}::title_name`;
                 const isTitlePlaying = voiceSnap.activeSnippetId === titleSnipId && voiceSnap.status === 'playing';
                 const isTitleConnecting = voiceSnap.activeSnippetId === titleSnipId && voiceSnap.status === 'connecting';
-                const displayTitle = currentLang === 'en' ? species.englishName : species.marathiName;
+                const displayTitle = getLocalizedSpeciesName(species, currentLang);
                 return (
                   <button
                     type="button"
@@ -3532,7 +3543,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         )}
 
         {/* Organoleptic & Palatability Profile (STRICTLY Grasses ONLY, shown cleanly inside Quick ID tab) */}
-        {!isMedicinal && !isTree && !isWeed && !isLegume && activeDetailTab === 'profile' && (() => {
+        {!isMedicinal &&
+          !isTree &&
+          !isWeed &&
+          !isLegume &&
+          species.plantType !== 'climber_parasite' &&
+          species.plantType !== 'fungi_algae_lichen' &&
+          (!species.isDynamicallyLoaded || Boolean(species.leafTasteWhenChewed?.trim() || species.seedTasteWhenChewed?.trim())) &&
+          activeDetailTab === 'profile' && (() => {
           const taste = getSpeciesTasteProfile(species);
           return (
             <div className="bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-white/12 space-y-3.5 animate-in fade-in duration-150">
@@ -3630,8 +3648,9 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
           );
         })()}
 
-        {/* Collapsible Advanced Botanical Specs (Expanded in one tap for botanists, clean by default for casual readers) */}
-        {(activeDetailTab === 'profile' || activeDetailTab === 'tree_overview') && (
+        {/* Collapsible Advanced Botanical Specs (Expanded in one tap for botanists, hidden when unrecorded) */}
+        {(activeDetailTab === 'profile' || activeDetailTab === 'tree_overview') &&
+          Boolean(species.ligule?.trim() || species.auricle?.trim() || species.collar?.trim()) && (
           <div className="bg-white/[0.06] rounded-2xl border border-white/12 overflow-hidden animate-in fade-in duration-150">
             <button
               type="button"
@@ -3793,7 +3812,15 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   </div>
                   <div className="pt-3 space-y-0.5">
                     <span className="text-xs font-bold uppercase tracking-wide text-emerald-200/85 block">{uiSectionLabels.floweringTitle[currentLang]}</span>
-                    <p className="text-white font-semibold text-sm sm:text-base">{localizeSeason(species.floweringSeason, currentLang)}</p>
+                    <p className="text-white font-semibold text-sm sm:text-base">
+                      {species.floweringSeason?.trim()
+                        ? localizeSeason(species.floweringSeason, currentLang)
+                        : currentLang === 'mr'
+                        ? 'नोंद प्रलंबित'
+                        : currentLang === 'hi'
+                        ? 'विवरण उपलब्ध नहीं'
+                        : 'Not yet recorded'}
+                    </p>
                   </div>
                 </div>
 
@@ -3801,13 +3828,18 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   <div className="space-y-1">
                     <span className="text-xs font-bold uppercase tracking-wide text-emerald-200/85 block">{uiSectionLabels.habitTitle[currentLang]}</span>
                   <ReadableBulletList
-                    text={
-                      currentLang === 'en' || !isOfflineTranslateMode
-                        ? `${species.habit} (${formatBotanicalHeight(species.heightRange, currentLang)})`
-                        : currentLang === 'mr'
-                        ? `${toMarathiNumerals(translateOfflineTextQuick(species.habit, 'mr').translated)} (${formatBotanicalHeight(species.heightRange, 'mr')})`
-                        : `${translateOfflineTextQuick(species.habit, currentLang).translated} (${formatBotanicalHeight(species.heightRange, currentLang)})`
-                    }
+                    text={(() => {
+                      const heightSuffix = species.heightRange?.trim()
+                        ? ` (${formatBotanicalHeight(species.heightRange, currentLang)})`
+                        : '';
+                      if (currentLang === 'en' || !isOfflineTranslateMode) {
+                        return `${species.habit}${heightSuffix}`;
+                      }
+                      if (currentLang === 'mr') {
+                        return `${toMarathiNumerals(translateOfflineTextQuick(species.habit, 'mr').translated)}${heightSuffix}`;
+                      }
+                      return `${translateOfflineTextQuick(species.habit, currentLang).translated}${heightSuffix}`;
+                    })()}
                     currentLang={currentLang}
                     tone="dark"
                     compact
@@ -4027,14 +4059,59 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         />
       )}
 
+      {/* Report Wrong Image -> Instant Remove & Replace Modal */}
+      {reportImageTarget && (
+        <ReportSpeciesImageModal
+          species={species}
+          currentImageUrl={reportImageTarget.url}
+          currentThumbnailUrl={reportImageTarget.thumbnailUrl}
+          excludeUrls={realPhotos.flatMap((p) => [p.url, p.thumbnailUrl || '']).filter(Boolean)}
+          currentLang={currentLang}
+          imageType={reportImageTarget.imageType || 'hero'}
+          onClose={() => setReportImageTarget(null)}
+          onImageRectified={(newPhotoUrl, newThumbUrl, result) => {
+            const removedUrl = reportImageTarget.url;
+            const removedThumb = reportImageTarget.thumbnailUrl;
+            setFailedUrls((prev) => {
+              const next = new Set(prev);
+              if (removedUrl) next.add(removedUrl);
+              if (removedThumb) next.add(removedThumb);
+              if (newPhotoUrl) next.delete(newPhotoUrl);
+              if (newThumbUrl) next.delete(newThumbUrl);
+              return next;
+            });
+            setPhotos((prev) => {
+              const cleaned = prev.filter(
+                (p) =>
+                  p.url !== removedUrl &&
+                  p.thumbnailUrl !== removedUrl &&
+                  (!removedThumb || (p.url !== removedThumb && p.thumbnailUrl !== removedThumb)) &&
+                  (!newPhotoUrl || p.url !== newPhotoUrl)
+              );
+              if (!newPhotoUrl) return cleaned;
+              const replacement: GrassPhoto = {
+                id: `replaced_${species.id}_${Date.now()}`,
+                speciesId: species.id,
+                url: newPhotoUrl,
+                thumbnailUrl: newThumbUrl || newPhotoUrl,
+                attribution: result.attribution,
+                isManualUpload: false,
+                addedAt: Date.now()
+              };
+              return [replacement, ...cleaned];
+            });
+            setSelectedPhotoIndex(0);
+            setActivePhotoOverrideSrc(newPhotoUrl || '');
+            setHeroImageFailed(false);
+            onPhotosUpdated?.();
+          }}
+        />
+      )}
+
       {/* Dedicated Species Page Bottom Action Bar (Back, Voice, Compare, Favorite, Share) */}
       <nav
         aria-label={currentLang === 'mr' ? 'प्रजाती कृती पट्टी' : currentLang === 'hi' ? 'प्रजाति एक्शन बार' : 'Species actions'}
-        className={`fixed left-0 right-0 z-40 print:hidden bg-[#061810]/95 backdrop-blur-xl border-t border-white/12 px-2 pt-1.5 shadow-[0_-8px_24px_rgba(0,0,0,0.42)] ${
-          isNativeAndroidPlatform()
-            ? 'bottom-[var(--android-ad-offset,60px)] pb-1.5'
-            : 'bottom-0 pb-[calc(0.4rem+env(safe-area-inset-bottom))]'
-        }`}
+        className="fixed bottom-0 left-0 right-0 z-40 print:hidden bg-[#061810]/95 backdrop-blur-xl border-t border-white/12 px-2 pt-1.5 shadow-[0_-8px_24px_rgba(0,0,0,0.42)] app-bottom-nav"
       >
         <div className="max-w-5xl mx-auto grid grid-cols-5 gap-1">
           {/* 1. Back */}

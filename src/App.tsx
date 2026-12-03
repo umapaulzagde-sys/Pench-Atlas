@@ -293,10 +293,11 @@ export default function App() {
   const isAndroidNative = isNativeAndroidPlatform();
 
   // Initialize non-intrusive BOTTOM_CENTER AdMob adaptive banner strictly on native Android
+  // Wait until startup splash screen closes so ads never display over the launch screen (AdMob policy)
   useEffect(() => {
-    if (!isAndroidNative) return;
+    if (!isAndroidNative || showSplash) return;
     return initAndroidAdaptiveBanner();
-  }, [isAndroidNative]);
+  }, [isAndroidNative, showSplash]);
 
   // Silently initialize native Android folders, workspace storage, IndexedDB catalog & offline photo index on launch
   useEffect(() => {
@@ -484,20 +485,17 @@ export default function App() {
   }, []);
 
   const mergedSpeciesPhotos = useMemo(() => {
-    const communityMapped = mapObservationsToSpeciesPhotos(communityObservations, allSpecies);
     const mapByKey = new Map<string, GrassPhoto>();
-    // Community user-uploaded photos first, then local IndexedDB photos
-    for (const p of communityMapped) {
-      mapByKey.set(`${p.speciesId}::${p.url}`, p);
-    }
+    // Member photos are intentionally excluded; only curated & verified botanical photos are included
     for (const p of cachedPhotos) {
+      if (p.isManualUpload) continue;
       const key = `${p.speciesId}::${p.url}`;
       if (!mapByKey.has(key)) {
         mapByKey.set(key, p);
       }
     }
     return sortPhotosByPriority(Array.from(mapByKey.values()));
-  }, [communityObservations, allSpecies, cachedPhotos]);
+  }, [cachedPhotos]);
 
   const reloadPhotos = async () => {
     const photos = await dbService.getAllPhotos();
@@ -607,14 +605,8 @@ export default function App() {
         }}
       />
 
-      {/* Main Content Viewport (Compact Mobile-First Padding; reserves 60px extra on Android for bottom AdMob banner) */}
-      <main
-        className={`flex-1 max-w-7xl w-full mx-auto px-3 pt-2.5 sm:p-5 ${
-          isAndroidNative
-            ? 'pb-[calc(5rem+var(--android-ad-offset,60px))] sm:pb-[calc(5rem+var(--android-ad-offset,60px))]'
-            : 'pb-20 sm:pb-20'
-        }`}
-      >
+      {/* Main Content Viewport (Safe-area + dynamic AdMob --ad-height clearance so bottom content is never cut off) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 pt-2.5 sm:px-5 sm:pt-5 app-main-content-with-nav">
         {inspectedSpecies ? (() => {
           const liveSpecies = allSpecies.find((s) => s.id === inspectedSpecies.id) || inspectedSpecies;
           return (
@@ -623,7 +615,7 @@ export default function App() {
               allSpecies={allSpecies}
               cachedPhotos={mergedSpeciesPhotos}
               currentLang={settings.language}
-              communityPhotos={mergedSpeciesPhotos.filter((p) => p.speciesId === liveSpecies.id && p.isManualUpload)}
+              communityPhotos={[]}
               onBack={() => setInspectedSpecies(null)}
               onCompareWith={(sp, lookAlike) => setComparingPair({ first: sp, second: lookAlike })}
               onSelectSpecies={(nextSp) => {
@@ -785,6 +777,9 @@ export default function App() {
                   setAllSpecies((prev) => [newSp, ...prev.filter((s) => s.id !== newSp.id)]);
                   reloadPhotos();
                 }}
+                onSpeciesDeleted={(deletedId) => {
+                  setAllSpecies((prev) => prev.filter((s) => s.id !== deletedId));
+                }}
               />
             )}
 
@@ -917,17 +912,13 @@ export default function App() {
         />
       )}
 
-      {/* Main Page 4-Tab Bottom Navigation Bar (sits 60px above native Android adaptive banner ad) */}
+      {/* Main Page 4-Tab Bottom Navigation Bar (sits cleanly above system buttons + AdMob adaptive banner) */}
       {!inspectedSpecies && (
         <nav
           aria-label="Main navigation"
-          className={`fixed left-0 right-0 z-40 print:hidden bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] ${
-            isAndroidNative
-              ? 'bottom-[var(--android-ad-offset,60px)] pb-1'
-              : 'bottom-0 pb-[calc(0.2rem+env(safe-area-inset-bottom))]'
-          }`}
+          className="fixed bottom-0 left-0 right-0 z-40 print:hidden bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] app-bottom-nav"
         >
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-4 gap-1 pb-1">
             {/* Tab 1: Home Hub */}
             <button
               type="button"
@@ -1028,7 +1019,7 @@ export default function App() {
       {isAndroidNative && (
         <div
           aria-hidden="true"
-          className="fixed bottom-0 left-0 right-0 h-[var(--android-ad-offset,60px)] z-30 bg-[#061810] print:hidden pointer-events-none"
+          className="fixed bottom-0 left-0 right-0 h-[var(--ad-height,0px)] z-30 bg-[#061810] print:hidden pointer-events-none"
         />
       )}
     </div>

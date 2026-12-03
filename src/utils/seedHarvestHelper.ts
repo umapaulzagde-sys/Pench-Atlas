@@ -239,6 +239,7 @@ export function getFloweringMonthNumbers(species: GrassSpecies): number[] {
   if (lower.includes('winter') || lower.includes('हिवाळा')) return [11, 12, 1, 2];
   if (lower.includes('summer') || lower.includes('उन्हाळा')) return [3, 4, 5];
 
+  if (species.isDynamicallyLoaded) return [];
   return species.plantType === 'tree' ? [3, 4, 5] : [8, 9, 10, 11];
 }
 
@@ -314,6 +315,7 @@ export function getSeedHarvestMonthNumbers(species: GrassSpecies): number[] {
     return expandRange(seedStart, seedEnd);
   }
 
+  if (species.isDynamicallyLoaded) return [];
   return [10, 11, 12, 1];
 }
 

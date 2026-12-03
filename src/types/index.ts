@@ -4,7 +4,7 @@
 
 export type Language = 'mr' | 'en' | 'hi';
 
-export type Palatability = 'High' | 'Medium' | 'Low' | 'Non-palatable' | 'Toxic';
+export type Palatability = 'High' | 'Medium' | 'Low' | 'Non-palatable' | 'Unpalatable' | 'Toxic';
 
 export type LeafFeel = 'smooth' | 'scabrid' | 'hairy' | 'rigid_prickly';
 

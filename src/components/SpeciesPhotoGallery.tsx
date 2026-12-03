@@ -937,11 +937,7 @@ export const SpeciesPhotoGallery: React.FC<SpeciesPhotoGalleryProps> = ({
 
             <div className="flex items-center justify-between gap-3 flex-wrap text-xs sm:text-xs text-stone-300">
               <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 min-w-0">
-                {currentPhoto.isManualUpload ? (
-                  <User className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                ) : (
-                  <Camera className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                )}
+                <Camera className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="font-semibold text-white truncate max-w-[200px] sm:max-w-xs">
                   {photographerText}
                 </span>
