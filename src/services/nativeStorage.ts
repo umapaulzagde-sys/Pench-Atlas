@@ -38,6 +38,7 @@ import {
   uint8ArrayToBase64
 } from '../utils/wavAudioHelper';
 import { buildDetailedSpeciesVoiceScript } from '../utils/speciesVoiceScript';
+import { fetchMultiSourceCandidatesForSpecies } from './multiPhotoFetcher';
 
 export const NATIVE_ROOT_DIR = 'GrassFieldNotebook';
 export const NATIVE_AUDIO_DIR = `${NATIVE_ROOT_DIR}/ai_audio`;
@@ -48,12 +49,24 @@ export const NATIVE_MEDIA_UPDATED_EVENT = 'native-media-pack-updated';
 const AUDIO_PACK_META_KEY = 'pench_native_audio_pack_meta_v1';
 const PHOTO_PACK_META_KEY = 'pench_native_photo_pack_meta_v1';
 const PHOTO_INDEX_MAP_KEY = 'pench_native_photo_index_map_v1';
+const PHOTO_GALLERY_MAP_KEY = 'pench_native_photo_gallery_map_v2';
 const AUDIO_INDEX_MAP_KEY = 'pench_native_audio_index_map_v1';
 const AUDIO_INSTALLED_KEYS_KEY = 'pench_native_audio_installed_keys_v1';
 const PHOTO_INSTALLED_IDS_KEY = 'pench_native_photo_installed_ids_v1';
 
+export interface OfflineBundledPhoto {
+  index: number;
+  src: string;
+  sourceUrl?: string;
+  source?: string;
+  photographer?: string;
+  license?: string;
+  angleTag?: string;
+}
+
 export interface InstalledPackMeta {
   installedCount: number;
+  speciesCount?: number;
   totalBytes: number;
   updatedAt: number;
   sourceUrl: string;
@@ -85,8 +98,31 @@ const DEFAULT_META: InstalledPackMeta = {
 
 // Fast synchronous in-memory lookup maps hydrated on startup
 const photoSrcBySpeciesId = new Map<string, string>();
+const photoGalleryBySpeciesId = new Map<string, OfflineBundledPhoto[]>();
 const audioPathByKey = new Map<string, string>();
 let foldersInitialized = false;
+
+function upsertSpeciesGalleryEntry(
+  galleryMap: Record<string, OfflineBundledPhoto[]>,
+  canonicalKey: string,
+  variants: string[],
+  entry: OfflineBundledPhoto
+): void {
+  const cleanKey = canonicalKey.trim().toLowerCase();
+  if (!cleanKey || !entry.src) return;
+  const existing = Array.isArray(galleryMap[cleanKey]) ? [...galleryMap[cleanKey]] : [];
+  const slotIdx = existing.findIndex((item) => item.index === entry.index);
+  if (slotIdx >= 0) {
+    existing[slotIdx] = entry;
+  } else {
+    existing.push(entry);
+  }
+  existing.sort((a, b) => a.index - b.index);
+  galleryMap[cleanKey] = existing;
+  for (const v of variants) {
+    photoGalleryBySpeciesId.set(v, existing);
+  }
+}
 
 function isNativeFs(): boolean {
   try {
@@ -206,6 +242,20 @@ function hydrateIndexesFromStorage(): void {
       }
     }
   }
+  const savedGalleries = readJsonStorage<Record<string, OfflineBundledPhoto[]>>(
+    PHOTO_GALLERY_MAP_KEY,
+    {}
+  );
+  for (const [k, list] of Object.entries(savedGalleries)) {
+    if (k && Array.isArray(list) && list.length > 0) {
+      const sorted = [...list].filter((p) => p && p.src).sort((a, b) => a.index - b.index);
+      if (sorted.length > 0) {
+        for (const variant of buildSpeciesKeyVariants(k)) {
+          photoGalleryBySpeciesId.set(variant, sorted);
+        }
+      }
+    }
+  }
   const savedAudio = readJsonStorage<Record<string, string>>(AUDIO_INDEX_MAP_KEY, {});
   for (const [k, v] of Object.entries(savedAudio)) {
     if (k && v) {
@@ -225,9 +275,53 @@ async function rescanNativeIndexes(): Promise<void> {
     const photoMap: Record<string, string> = {
       ...readJsonStorage<Record<string, string>>(PHOTO_INDEX_MAP_KEY, {})
     };
+    const galleryMap: Record<string, OfflineBundledPhoto[]> = {
+      ...readJsonStorage<Record<string, OfflineBundledPhoto[]>>(PHOTO_GALLERY_MAP_KEY, {})
+    };
+
     for (const entry of imgDir.files) {
       const name = typeof entry === 'string' ? entry : entry.name;
-      if (!/\.(jpg|jpeg|png|webp)$/i.test(name)) continue;
+      const entryType = typeof entry === 'string' ? undefined : entry.type;
+      if (!name) continue;
+
+      // Case 1: New multi-photo species directory: GrassFieldNotebook/species_images/<species_id>/1.jpg..5.jpg
+      if (entryType === 'directory' || !/\.(jpg|jpeg|png|webp)$/i.test(name)) {
+        try {
+          const subDir = await Filesystem.readdir({
+            path: `${NATIVE_IMAGES_DIR}/${name}`,
+            directory: Directory.Data
+          });
+          const speciesId = name.trim().toLowerCase();
+          const variants = buildSpeciesKeyVariants(speciesId);
+          for (const subEntry of subDir.files || []) {
+            const subName = typeof subEntry === 'string' ? subEntry : subEntry.name;
+            if (!subName || !/\.(jpg|jpeg|png|webp)$/i.test(subName)) continue;
+            const numMatch = subName.match(/^(\d+)\./);
+            const photoIndex = numMatch ? Math.max(1, Number.parseInt(numMatch[1], 10)) : 1;
+            const uriRes = await Filesystem.getUri({
+              path: `${NATIVE_IMAGES_DIR}/${name}/${subName}`,
+              directory: Directory.Data
+            });
+            const converted = Capacitor.convertFileSrc(uriRes.uri);
+            if (!converted) continue;
+            upsertSpeciesGalleryEntry(galleryMap, speciesId, variants, {
+              index: photoIndex,
+              src: converted
+            });
+            if (photoIndex === 1 || !photoMap[speciesId]) {
+              for (const variant of variants) {
+                photoMap[variant] = converted;
+                photoSrcBySpeciesId.set(variant, converted);
+              }
+            }
+          }
+        } catch {
+          // Not a readable directory — ignore
+        }
+        continue;
+      }
+
+      // Case 2: Legacy flat image file: GrassFieldNotebook/species_images/<species_id>.jpg
       const baseId = normalizeSpeciesFileStem(name);
       const uriRes = await Filesystem.getUri({
         path: `${NATIVE_IMAGES_DIR}/${name}`,
@@ -235,14 +329,26 @@ async function rescanNativeIndexes(): Promise<void> {
       });
       const converted = Capacitor.convertFileSrc(uriRes.uri);
       if (baseId && converted) {
-        for (const variant of buildSpeciesKeyVariants(baseId)) {
-          photoMap[variant] = converted;
-          photoSrcBySpeciesId.set(variant, converted);
+        const variants = buildSpeciesKeyVariants(baseId);
+        for (const variant of variants) {
+          if (!photoMap[variant]) {
+            photoMap[variant] = converted;
+            photoSrcBySpeciesId.set(variant, converted);
+          }
+        }
+        if (!galleryMap[baseId] || galleryMap[baseId].length === 0) {
+          upsertSpeciesGalleryEntry(galleryMap, baseId, variants, {
+            index: 1,
+            src: converted
+          });
         }
       }
     }
     if (Object.keys(photoMap).length > 0) {
       writeJsonStorage(PHOTO_INDEX_MAP_KEY, photoMap);
+    }
+    if (Object.keys(galleryMap).length > 0) {
+      writeJsonStorage(PHOTO_GALLERY_MAP_KEY, galleryMap);
     }
   } catch {}
 
@@ -1055,9 +1161,64 @@ function detectImageExtFromBytes(bytes: Uint8Array): 'jpg' | 'png' | 'webp' | nu
 }
 
 /**
+ * Parses a ZIP photo path supporting BOTH:
+ *  - New multi-photo layout: `images/<species_id>/1.jpg`, `images/<species_id>/2.jpg`, ... `5.jpg`
+ *  - Legacy flat layout: `<species_id>.jpg` or `images/<species_id>.jpg`
+ */
+function parsePhotoZipEntryPath(decodedPath: string): {
+  normalizedPath: string;
+  leafName: string;
+  speciesHint: string;
+  photoIndex: number;
+  isMultiPhotoPath: boolean;
+} {
+  const normalizedPath = decodedPath.replace(/^\/+/, '').replace(/\\/g, '/');
+  const parts = normalizedPath.split('/').filter(Boolean);
+  const origLeaf = parts[parts.length - 1] || normalizedPath;
+  const leafName = origLeaf.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const leafStem = origLeaf.replace(/\.[^.]+$/, '').trim();
+
+  // Check if leaf is a numeric index inside a species folder, e.g. images/<species_id>/3.jpg
+  const numericMatch = leafStem.match(/^(\d+)$/);
+  if (numericMatch && parts.length >= 2) {
+    const parentFolder = parts[parts.length - 2].trim().toLowerCase();
+    if (parentFolder && parentFolder !== 'images' && parentFolder !== 'photos') {
+      return {
+        normalizedPath,
+        leafName,
+        speciesHint: parentFolder,
+        photoIndex: Math.max(1, Number.parseInt(numericMatch[1], 10)),
+        isMultiPhotoPath: true
+      };
+    }
+  }
+
+  // Also handle `<species_id>_2.jpg` or `<species_id>__2.jpg` if encountered
+  const suffixedMatch = leafStem.match(/^(.+?)(?:__|_)(\d+)$/);
+  if (suffixedMatch && Number.parseInt(suffixedMatch[2], 10) >= 1 && Number.parseInt(suffixedMatch[2], 10) <= 20) {
+    return {
+      normalizedPath,
+      leafName,
+      speciesHint: suffixedMatch[1].trim().toLowerCase(),
+      photoIndex: Number.parseInt(suffixedMatch[2], 10),
+      isMultiPhotoPath: true
+    };
+  }
+
+  return {
+    normalizedPath,
+    leafName,
+    speciesHint: normalizeSpeciesFileStem(leafName),
+    photoIndex: 1,
+    isMultiPhotoPath: false
+  };
+}
+
+/**
  * Core sequential HD Photo ZIP extractor shared by cloud download & local ZIP file import.
- * Reads optional `photo-manifest.json` AND matches species IDs + scientific names so every
- * extracted image automatically binds straight to its exact target species.
+ * Supports BOTH v2 multi-photo ZIPs (`images/<species_id>/1.jpg..5.jpg`) AND legacy v1 flat ZIPs
+ * (`<species_id>.jpg`). Reads `photo-manifest.json` AND matches species IDs + scientific names so
+ * all 5+ reference photos per species automatically bind cleanly to their target species offline.
  */
 export async function extractPhotoZipBuffer(
   arrayBuffer: ArrayBuffer,
@@ -1071,11 +1232,20 @@ export async function extractPhotoZipBuffer(
   const zip = await JSZip.loadAsync(arrayBuffer);
   const speciesLookup = buildCanonicalSpeciesIndex(options?.speciesList);
 
-  // Optional manifest lookup: fileName -> { speciesId, scientificName, sourceUrl }
-  const manifestByFile = new Map<
-    string,
-    { speciesId?: string; scientificName?: string; sourceUrl?: string }
-  >();
+  interface PhotoManifestHit {
+    speciesId?: string;
+    scientificName?: string;
+    sourceUrl?: string;
+    index?: number;
+    source?: string;
+    photographer?: string;
+    license?: string;
+    angleTag?: string;
+  }
+
+  // Index manifest by BOTH full normalized path (for images/<id>/1.jpg) AND legacy flat leaf name
+  const manifestByFullPath = new Map<string, PhotoManifestHit>();
+  const manifestByFlatLeaf = new Map<string, PhotoManifestHit>();
   let manifestIsPartial = Boolean(options?.isPartialUpdate || /update|partial/i.test(sourceLabel));
   const manifestEntry = Object.values(zip.files).find(
     (entry) => !entry.dir && /(^|\/)photo-manifest\.json$/i.test(entry.name)
@@ -1089,15 +1259,24 @@ export async function extractPhotoZipBuffer(
       }
       const files = Array.isArray(parsed?.files) ? parsed.files : [];
       for (const item of files) {
-        if (item?.fileName) {
-          const leaf = String(item.fileName).split('/').pop()?.toLowerCase() || '';
-          if (leaf) {
-            manifestByFile.set(leaf, {
-              speciesId: item.speciesId ? String(item.speciesId) : undefined,
-              scientificName: item.scientificName ? String(item.scientificName) : undefined,
-              sourceUrl: item.sourceUrl ? String(item.sourceUrl) : undefined
-            });
-          }
+        if (!item?.fileName) continue;
+        const rawPath = safeDecodeZipPath(String(item.fileName)).replace(/^\/+/, '').toLowerCase();
+        const hit: PhotoManifestHit = {
+          speciesId: item.speciesId ? String(item.speciesId) : undefined,
+          scientificName: item.scientificName ? String(item.scientificName) : undefined,
+          sourceUrl: item.sourceUrl ? String(item.sourceUrl) : undefined,
+          index: typeof item.index === 'number' ? item.index : undefined,
+          source: item.source ? String(item.source) : undefined,
+          photographer: item.photographer ? String(item.photographer) : undefined,
+          license: item.license ? String(item.license) : undefined,
+          angleTag: item.angleTag ? String(item.angleTag) : undefined
+        };
+        if (rawPath) {
+          manifestByFullPath.set(rawPath, hit);
+        }
+        // Only register flat leaf lookup if the manifest path has no folder (legacy v1 format)
+        if (!rawPath.includes('/')) {
+          manifestByFlatLeaf.set(rawPath, hit);
         }
       }
     } catch {}
@@ -1123,49 +1302,59 @@ export async function extractPhotoZipBuffer(
   const photoMap: Record<string, string> = {
     ...readJsonStorage<Record<string, string>>(PHOTO_INDEX_MAP_KEY, {})
   };
+  const galleryMap: Record<string, OfflineBundledPhoto[]> = {
+    ...readJsonStorage<Record<string, OfflineBundledPhoto[]>>(PHOTO_GALLERY_MAP_KEY, {})
+  };
   const native = isNativeFs();
 
   // CRITICAL: Strict sequential extraction loop (one-by-one) to prevent OOM crashes on Android
   for (let i = 0; i < totalFiles; i++) {
     const entry = imageEntries[i];
     const decodedPath = safeDecodeZipPath(entry.name);
-    const origLeaf = decodedPath.split('/').pop() || decodedPath;
-    const leafName = origLeaf.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const speciesStem = normalizeSpeciesFileStem(leafName);
-    const manifestHit = manifestByFile.get(origLeaf.toLowerCase());
+    const parsedPath = parsePhotoZipEntryPath(decodedPath);
+    const fullPathLower = parsedPath.normalizedPath.toLowerCase();
+    // Match manifest by full path, suffix `images/<id>/<n>.jpg`, or legacy flat filename
+    const imagesSubMatch = fullPathLower.match(/(images\/.+)$/);
+    const manifestHit =
+      manifestByFullPath.get(fullPathLower) ||
+      (imagesSubMatch ? manifestByFullPath.get(imagesSubMatch[1]) : undefined) ||
+      (!parsedPath.isMultiPhotoPath ? manifestByFlatLeaf.get(parsedPath.leafName.toLowerCase()) : undefined);
 
-    // Resolve canonical species from manifest, ID, or scientific name so photos always hit their exact species
+    // Resolve canonical species from manifest, folder/stem ID, or scientific name
     const matchedSpecies =
       (manifestHit?.speciesId &&
         (speciesLookup.get(manifestHit.speciesId.toLowerCase()) ||
           speciesLookup.get(normalizeLookupToken(manifestHit.speciesId)))) ||
       (manifestHit?.scientificName &&
         speciesLookup.get(normalizeLookupToken(manifestHit.scientificName))) ||
-      speciesLookup.get(speciesStem) ||
-      speciesLookup.get(normalizeLookupToken(speciesStem));
+      speciesLookup.get(parsedPath.speciesHint) ||
+      speciesLookup.get(normalizeLookupToken(parsedPath.speciesHint));
 
     const canonicalSpeciesId =
-      matchedSpecies?.id || manifestHit?.speciesId || speciesStem;
+      matchedSpecies?.id || manifestHit?.speciesId || parsedPath.speciesHint;
+    if (!canonicalSpeciesId) continue;
 
     const bytes = await entry.async('uint8array');
     if (bytes.byteLength < 256) continue;
     extractedBytes += bytes.byteLength;
 
     const detectedExt = detectImageExtFromBytes(bytes);
-    const fallbackExt = leafName.split('.').pop()?.toLowerCase() || 'jpg';
+    const fallbackExt = parsedPath.leafName.split('.').pop()?.toLowerCase() || 'jpg';
     const finalExt = detectedExt || (fallbackExt === 'png' || fallbackExt === 'webp' ? fallbackExt : 'jpg');
-    const safeCanonicalFile = `${canonicalSpeciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}.${finalExt}`;
+    const safeId = canonicalSpeciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const photoIndex = manifestHit?.index || parsedPath.photoIndex || 1;
+    const relativeDisplayFile = `${safeId}/${photoIndex}.${finalExt}`;
 
     const keyVariants = Array.from(
       new Set([
         ...buildSpeciesKeyVariants(canonicalSpeciesId),
-        ...buildSpeciesKeyVariants(speciesStem),
+        ...buildSpeciesKeyVariants(parsedPath.speciesHint),
         ...(manifestHit?.speciesId ? buildSpeciesKeyVariants(manifestHit.speciesId) : [])
       ])
     );
 
     if (native) {
-      const targetPath = `${NATIVE_IMAGES_DIR}/${safeCanonicalFile}`;
+      const targetPath = `${NATIVE_IMAGES_DIR}/${safeId}/${photoIndex}.${finalExt}`;
       await Filesystem.writeFile({
         path: targetPath,
         directory: Directory.Data,
@@ -1178,25 +1367,49 @@ export async function extractPhotoZipBuffer(
       });
       const webviewSrc = Capacitor.convertFileSrc(uriRes.uri);
       if (webviewSrc) {
-        for (const variant of keyVariants) {
-          photoMap[variant] = webviewSrc;
-          photoSrcBySpeciesId.set(variant, webviewSrc);
+        upsertSpeciesGalleryEntry(galleryMap, canonicalSpeciesId, keyVariants, {
+          index: photoIndex,
+          src: webviewSrc,
+          sourceUrl: manifestHit?.sourceUrl,
+          source: manifestHit?.source,
+          photographer: manifestHit?.photographer,
+          license: manifestHit?.license,
+          angleTag: manifestHit?.angleTag
+        });
+        if (photoIndex === 1 || !photoMap[canonicalSpeciesId.toLowerCase()]) {
+          for (const variant of keyVariants) {
+            photoMap[variant] = webviewSrc;
+            photoSrcBySpeciesId.set(variant, webviewSrc);
+          }
         }
       }
     } else {
-      // Web / Desktop fallback: persist blob into IndexedDB offline image store
+      // Web / Desktop fallback: persist blob into IndexedDB offline image store per indexed slot
       const mime = finalExt === 'png' ? 'image/png' : finalExt === 'webp' ? 'image/webp' : 'image/jpeg';
       const blob = new Blob([bytes.slice().buffer], { type: mime });
-      const primaryKey = `native-photo://${canonicalSpeciesId.toLowerCase()}`;
-      await dbService.saveOfflineImageBlob(primaryKey, blob);
+      const slotKey = `native-photo://${safeId}/${photoIndex}`;
+      await dbService.saveOfflineImageBlob(slotKey, blob);
+      if (photoIndex === 1 || !photoMap[canonicalSpeciesId.toLowerCase()]) {
+        const primaryKey = `native-photo://${canonicalSpeciesId.toLowerCase()}`;
+        await dbService.saveOfflineImageBlob(primaryKey, blob);
+        const objUrl = URL.createObjectURL(blob);
+        for (const variant of keyVariants) {
+          photoMap[variant] = primaryKey;
+          photoSrcBySpeciesId.set(variant, objUrl);
+        }
+      }
       if (manifestHit?.sourceUrl && /^https?:\/\//i.test(manifestHit.sourceUrl)) {
         await dbService.saveOfflineImageBlob(manifestHit.sourceUrl, blob).catch(() => {});
       }
-      const objUrl = URL.createObjectURL(blob);
-      for (const variant of keyVariants) {
-        photoMap[variant] = primaryKey;
-        photoSrcBySpeciesId.set(variant, objUrl);
-      }
+      upsertSpeciesGalleryEntry(galleryMap, canonicalSpeciesId, keyVariants, {
+        index: photoIndex,
+        src: slotKey,
+        sourceUrl: manifestHit?.sourceUrl,
+        source: manifestHit?.source,
+        photographer: manifestHit?.photographer,
+        license: manifestHit?.license,
+        angleTag: manifestHit?.angleTag
+      });
     }
 
     const canonicalIdLower = canonicalSpeciesId.toLowerCase();
@@ -1212,7 +1425,7 @@ export async function extractPhotoZipBuffer(
       percent: Math.min(99, pct),
       processedFiles: i + 1,
       totalFiles,
-      currentFile: safeCanonicalFile,
+      currentFile: relativeDisplayFile,
       messageMr: `फोटो प्रजातींशी जोडले जात आहेत (${i + 1} / ${totalFiles})...`,
       messageHi: `फ़ोटो प्रजातियों से जोड़े जा रहे हैं (${i + 1} / ${totalFiles})...`,
       messageEn: `Extracting & matching HD photos (${i + 1} / ${totalFiles})...`
@@ -1220,11 +1433,14 @@ export async function extractPhotoZipBuffer(
   }
 
   writeJsonStorage(PHOTO_INDEX_MAP_KEY, photoMap);
+  writeJsonStorage(PHOTO_GALLERY_MAP_KEY, galleryMap);
   writeJsonStorage(PHOTO_INSTALLED_IDS_KEY, Array.from(installedIdsSet));
 
+  const totalGalleryPhotos = Object.values(galleryMap).reduce((sum, list) => sum + list.length, 0);
   const mergedCount = Math.max(
+    totalGalleryPhotos,
     installedIdsSet.size,
-    manifestIsPartial ? prevMeta.installedCount + newIdsAdded : extractedCount
+    manifestIsPartial ? prevMeta.installedCount + extractedCount : extractedCount
   );
   const mergedBytes = manifestIsPartial
     ? prevMeta.totalBytes + extractedBytes
@@ -1232,6 +1448,7 @@ export async function extractPhotoZipBuffer(
 
   const meta: InstalledPackMeta = {
     installedCount: mergedCount,
+    speciesCount: installedIdsSet.size,
     totalBytes: mergedBytes,
     updatedAt: Date.now(),
     sourceUrl: sourceLabel
@@ -1248,14 +1465,14 @@ export async function extractPhotoZipBuffer(
     processedFiles: extractedCount,
     totalFiles,
     messageMr: manifestIsPartial
-      ? `फोटो अपडेट पूर्ण! (+${extractedCount} · एकूण ${mergedCount})`
-      : `फोटो पॅक तयार! (${mergedCount} फोटो सर्व प्रजातींशी जोडले गेले)`,
+      ? `फोटो अपडेट पूर्ण! (+${extractedCount} · एकूण ${mergedCount} फोटो / ${installedIdsSet.size} प्रजाती)`
+      : `फोटो पॅक तयार! (${mergedCount} फोटो · ${installedIdsSet.size} प्रजातींसाठी ऑफलाईन तयार)`,
     messageHi: manifestIsPartial
-      ? `फ़ोटो अपडेट पूरा हुआ! (+${extractedCount} · कुल ${mergedCount})`
-      : `फ़ोटो पैक तैयार! (${mergedCount} फ़ोटो सभी प्रजातियों से जुड़ गए)`,
+      ? `फ़ोटो अपडेट पूरा हुआ! (+${extractedCount} · कुल ${mergedCount} फ़ोटो / ${installedIdsSet.size} प्रजातियाँ)`
+      : `फ़ोटो पैक तैयार! (${mergedCount} फ़ोटो · ${installedIdsSet.size} प्रजातियों के लिए ऑफ़लाइन तैयार)`,
     messageEn: manifestIsPartial
-      ? `Photos merged! (+${extractedCount} · ${mergedCount} total)`
-      : `Photo Pack ready! (${mergedCount} photos auto-matched to species)`
+      ? `Photos merged! (+${extractedCount} · ${mergedCount} photos across ${installedIdsSet.size} species)`
+      : `Photo Pack ready! (${mergedCount} HD photos across ${installedIdsSet.size} species)`
   });
 
   return meta;
@@ -1362,10 +1579,15 @@ async function downloadSpeciesPhotosDirectFallback(
   const photoMap: Record<string, string> = {
     ...readJsonStorage<Record<string, string>>(PHOTO_INDEX_MAP_KEY, {})
   };
+  const galleryMap: Record<string, OfflineBundledPhoto[]> = {
+    ...readJsonStorage<Record<string, OfflineBundledPhoto[]>>(PHOTO_GALLERY_MAP_KEY, {})
+  };
 
-  // Skip already-installed species during partial update (or resume smoothly)
+  const TARGET_PER_SPECIES = 5;
+
+  // Skip species that already have 5+ bundled photos during partial update
   const targetTaxa = options?.isPartialUpdate
-    ? allTaxa.filter((sp) => !installedIdsSet.has(sp.id.toLowerCase()))
+    ? allTaxa.filter((sp) => (galleryMap[sp.id.toLowerCase()]?.length || 0) < TARGET_PER_SPECIES)
     : allTaxa;
 
   const totalFiles = targetTaxa.length;
@@ -1373,6 +1595,7 @@ async function downloadSpeciesPhotosDirectFallback(
     const readyMeta: InstalledPackMeta = {
       ...prevMeta,
       installedCount: Math.max(prevMeta.installedCount, installedIdsSet.size),
+      speciesCount: installedIdsSet.size,
       updatedAt: Date.now()
     };
     onProgress?.({
@@ -1380,9 +1603,9 @@ async function downloadSpeciesPhotosDirectFallback(
       percent: 100,
       processedFiles: 0,
       totalFiles: 0,
-      messageMr: `सर्व ${readyMeta.installedCount} प्रजातींचे फोटो आधीपासून जतन आहेत!`,
-      messageHi: `सभी ${readyMeta.installedCount} प्रजातियों के फ़ोटो पहले से सहेजे गए हैं!`,
-      messageEn: `All ${readyMeta.installedCount} species photos are already installed!`
+      messageMr: `सर्व ${installedIdsSet.size} प्रजातींचे फोटो आधीपासून जतन आहेत!`,
+      messageHi: `सभी ${installedIdsSet.size} प्रजातियों के फ़ोटो पहले से सहेजे गए हैं!`,
+      messageEn: `All ${installedIdsSet.size} species photos are already installed!`
     });
     return readyMeta;
   }
@@ -1397,16 +1620,18 @@ async function downloadSpeciesPhotosDirectFallback(
   } catch {}
 
   let processed = 0;
-  let savedNow = 0;
-  let newIdsAdded = 0;
+  let savedImagesNow = 0;
   let savedBytes = 0;
   let cursor = 0;
 
   const persistCheckpoint = () => {
     writeJsonStorage(PHOTO_INDEX_MAP_KEY, photoMap);
+    writeJsonStorage(PHOTO_GALLERY_MAP_KEY, galleryMap);
     writeJsonStorage(PHOTO_INSTALLED_IDS_KEY, Array.from(installedIdsSet));
+    const totalGalleryPhotos = Object.values(galleryMap).reduce((sum, list) => sum + list.length, 0);
     const currentMeta: InstalledPackMeta = {
-      installedCount: Math.max(installedIdsSet.size, prevMeta.installedCount + newIdsAdded),
+      installedCount: Math.max(totalGalleryPhotos, installedIdsSet.size),
+      speciesCount: installedIdsSet.size,
       totalBytes: options?.isPartialUpdate
         ? prevMeta.totalBytes + savedBytes
         : Math.max(prevMeta.totalBytes, savedBytes),
@@ -1427,26 +1652,62 @@ async function downloadSpeciesPhotosDirectFallback(
       const gallery = getCuratedPhotoGalleryForSpecies(sp.id, sp.scientificName);
       const jsonHit = extraCurated[sp.id]?.photoUrl;
 
-      const candidateUrls = Array.from(
-        new Set(
-          [
-            curated?.photoUrl,
-            sp.defaultPhotoUrl,
-            jsonHit,
-            ...gallery.slice(0, 2).map((g) => g.photoUrl)
-          ].filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)))
-        )
-      );
+      const seeds: Array<{
+        url: string;
+        source?: string;
+        photographer?: string;
+        license?: string;
+        caption?: string;
+      }> = [];
+      if (curated?.photoUrl) {
+        seeds.push({
+          url: curated.photoUrl,
+          source: curated.source,
+          photographer: curated.photographer,
+          license: curated.license,
+          caption: curated.caption
+        });
+      }
+      if (sp.defaultPhotoUrl) {
+        seeds.push({ url: sp.defaultPhotoUrl, source: sp.photoAttribution?.source });
+      }
+      if (jsonHit) seeds.push({ url: jsonHit });
+      for (const g of gallery) {
+        if (g.photoUrl) {
+          seeds.push({
+            url: g.photoUrl,
+            source: g.source,
+            photographer: g.photographer,
+            license: g.license,
+            caption: g.caption
+          });
+        }
+      }
 
-      for (const candidateUrl of candidateUrls) {
-        const fetched = await fetchDirectPhotoBytes(candidateUrl);
-        if (!fetched) continue;
+      const candidates = await fetchMultiSourceCandidatesForSpecies({
+        speciesId: sp.id,
+        scientificName: sp.scientificName,
+        plantType: sp.plantType,
+        minPhotos: TARGET_PER_SPECIES,
+        desiredCandidates: TARGET_PER_SPECIES + 5,
+        seedUrls: seeds,
+        isBlockedUrl: (u) => dbService.isBadOrBrokenImageUrl(u, sp.id),
+        timeoutMs: 12_000
+      });
 
-        const fileName = `${safeId}.${fetched.ext}`;
-        const keyVariants = buildSpeciesKeyVariants(sp.id);
+      const keyVariants = buildSpeciesKeyVariants(sp.id);
+      let savedForSpecies = 0;
+
+      for (const cand of candidates) {
+        if (savedForSpecies >= TARGET_PER_SPECIES) break;
+        const fetched = await fetchDirectPhotoBytes(cand.url);
+        if (!fetched || fetched.bytes.byteLength < 5_000) continue;
+
+        savedForSpecies += 1;
+        const photoIndex = savedForSpecies;
 
         if (native) {
-          const targetPath = `${NATIVE_IMAGES_DIR}/${fileName}`;
+          const targetPath = `${NATIVE_IMAGES_DIR}/${safeId}/${photoIndex}.${fetched.ext}`;
           await Filesystem.writeFile({
             path: targetPath,
             directory: Directory.Data,
@@ -1459,9 +1720,20 @@ async function downloadSpeciesPhotosDirectFallback(
           });
           const webviewSrc = Capacitor.convertFileSrc(uriRes.uri);
           if (webviewSrc) {
-            for (const variant of keyVariants) {
-              photoMap[variant] = webviewSrc;
-              photoSrcBySpeciesId.set(variant, webviewSrc);
+            upsertSpeciesGalleryEntry(galleryMap, sp.id, keyVariants, {
+              index: photoIndex,
+              src: webviewSrc,
+              sourceUrl: cand.url,
+              source: cand.source,
+              photographer: cand.photographer,
+              license: cand.license,
+              angleTag: cand.angleTag
+            });
+            if (photoIndex === 1) {
+              for (const variant of keyVariants) {
+                photoMap[variant] = webviewSrc;
+                photoSrcBySpeciesId.set(variant, webviewSrc);
+              }
             }
           }
         } else {
@@ -1472,28 +1744,37 @@ async function downloadSpeciesPhotosDirectFallback(
               ? 'image/webp'
               : 'image/jpeg';
           const blob = new Blob([fetched.bytes.slice().buffer], { type: mime });
-          const primaryKey = `native-photo://${sp.id.toLowerCase()}`;
-          await dbService.saveOfflineImageBlob(primaryKey, blob);
-          await dbService.saveOfflineImageBlob(candidateUrl, blob).catch(() => {});
-          const objUrl = URL.createObjectURL(blob);
-          for (const variant of keyVariants) {
-            photoMap[variant] = primaryKey;
-            photoSrcBySpeciesId.set(variant, objUrl);
+          const slotKey = `native-photo://${safeId}/${photoIndex}`;
+          await dbService.saveOfflineImageBlob(slotKey, blob);
+          await dbService.saveOfflineImageBlob(cand.url, blob).catch(() => {});
+          if (photoIndex === 1) {
+            const primaryKey = `native-photo://${sp.id.toLowerCase()}`;
+            await dbService.saveOfflineImageBlob(primaryKey, blob);
+            const objUrl = URL.createObjectURL(blob);
+            for (const variant of keyVariants) {
+              photoMap[variant] = primaryKey;
+              photoSrcBySpeciesId.set(variant, objUrl);
+            }
           }
+          upsertSpeciesGalleryEntry(galleryMap, sp.id, keyVariants, {
+            index: photoIndex,
+            src: slotKey,
+            sourceUrl: cand.url,
+            source: cand.source,
+            photographer: cand.photographer,
+            license: cand.license,
+            angleTag: cand.angleTag
+          });
         }
 
         const canonicalLower = sp.id.toLowerCase();
-        if (!installedIdsSet.has(canonicalLower)) {
-          installedIdsSet.add(canonicalLower);
-          newIdsAdded += 1;
-        }
+        installedIdsSet.add(canonicalLower);
         savedBytes += fetched.bytes.byteLength;
-        savedNow += 1;
-        break;
+        savedImagesNow += 1;
       }
 
       processed += 1;
-      if (processed % 15 === 0) {
+      if (processed % 8 === 0) {
         persistCheckpoint();
       }
 
@@ -1504,17 +1785,17 @@ async function downloadSpeciesPhotosDirectFallback(
         processedFiles: processed,
         totalFiles,
         currentFile: sp.marathiName,
-        messageMr: `थेट HD फोटो जतन व प्रजातींशी जोडले जात आहेत (${processed} / ${totalFiles})...`,
-        messageHi: `सीधे HD फ़ोटो सहेजे व प्रजातियों से जोड़े जा रहे हैं (${processed} / ${totalFiles})...`,
-        messageEn: `Saving & matching HD photos (${processed} / ${totalFiles})...`
+        messageMr: `प्रजाती ${processed}/${totalFiles} — ${savedForSpecies}/${TARGET_PER_SPECIES} HD फोटो जतन (${sp.marathiName})`,
+        messageHi: `प्रजाति ${processed}/${totalFiles} — ${savedForSpecies}/${TARGET_PER_SPECIES} HD फ़ोटो सहेजे (${sp.marathiName})`,
+        messageEn: `Packing species ${processed}/${totalFiles} — ${savedForSpecies}/${TARGET_PER_SPECIES} images saved`
       });
     }
   };
 
-  const workers = Math.min(4, Math.max(1, totalFiles));
+  const workers = Math.min(3, Math.max(1, totalFiles));
   await Promise.all(Array.from({ length: workers }, () => worker()));
 
-  if (savedNow === 0 && installedIdsSet.size === 0) {
+  if (savedImagesNow === 0 && installedIdsSet.size === 0) {
     throw new Error('Could not download photos. Check your internet connection and try again.');
   }
 
@@ -1528,11 +1809,11 @@ async function downloadSpeciesPhotosDirectFallback(
   onProgress?.({
     phase: 'complete',
     percent: 100,
-    processedFiles: savedNow,
+    processedFiles: savedImagesNow,
     totalFiles,
-    messageMr: `फोटो पॅक तयार! (${finalMeta.installedCount} फोटो सर्व प्रजातींशी जोडले गेले)`,
-    messageHi: `फ़ोटो पैक तैयार! (${finalMeta.installedCount} फ़ोटो सभी प्रजातियों से जुड़ गए)`,
-    messageEn: `Photo Pack ready! (${finalMeta.installedCount} photos auto-matched to species)`
+    messageMr: `फोटो पॅक तयार! (${finalMeta.installedCount} फोटो · ${installedIdsSet.size} प्रजातींसाठी ऑफलाईन तयार)`,
+    messageHi: `फ़ोटो पैक तैयार! (${finalMeta.installedCount} फ़ोटो · ${installedIdsSet.size} प्रजातियों के लिए ऑफ़लाइन तैयार)`,
+    messageEn: `Photo Pack ready! (${finalMeta.installedCount} HD photos across ${installedIdsSet.size} species)`
   });
 
   return finalMeta;
@@ -1693,6 +1974,24 @@ export async function importLocalMediaZipFile(
 }
 
 /**
+ * Synchronous 0ms check for whether an extracted native audio file exists in the hydrated index.
+ */
+export function hasNativeAudioFileSync(speciesId: string, lang: Language): boolean {
+  if (!speciesId || !isNativeFs()) return false;
+  if (audioPathByKey.size === 0) return false;
+  const variants = buildSpeciesKeyVariants(speciesId);
+  for (const v of variants) {
+    const indexedLang = audioPathByKey.get(`${v}::${lang}`);
+    if (indexedLang && !indexedLang.startsWith('idb://')) return true;
+    if (lang === 'mr') {
+      const indexedBase = audioPathByKey.get(v);
+      if (indexedBase && !indexedBase.startsWith('idb://')) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Reads an extracted native audio file from `GrassFieldNotebook/ai_audio/<species_id>.wav`
  * (or language-suffixed `<species_id>_hi.wav` / `<species_id>_en.wav`) and returns its raw Uint8Array bytes.
  * Enforces STRICT language isolation: Hindi/English NEVER fall back to Marathi audio.
@@ -1705,33 +2004,36 @@ export async function readNativeAudioFileBytes(
   if (!isNativeFs()) return null;
 
   const variants = buildSpeciesKeyVariants(speciesId);
-  const candidatePaths: string[] = [];
+  const indexedPaths: string[] = [];
 
   for (const v of variants) {
     const indexedLang = audioPathByKey.get(`${v}::${lang}`);
-    if (indexedLang && !indexedLang.startsWith('idb://')) candidatePaths.push(indexedLang);
+    if (indexedLang && !indexedLang.startsWith('idb://')) indexedPaths.push(indexedLang);
     if (lang === 'mr') {
       const indexedBase = audioPathByKey.get(v);
-      if (indexedBase && !indexedBase.startsWith('idb://')) candidatePaths.push(indexedBase);
+      if (indexedBase && !indexedBase.startsWith('idb://')) indexedPaths.push(indexedBase);
     }
   }
 
-  for (const v of variants) {
-    if (lang === 'mr') {
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.mp3`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.mp3`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.ogg`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.m4a`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.wav`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.wav`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.pcm`);
-    } else {
-      // Strict language isolation: never read unsuffixed Marathi audio for Hindi or English
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.mp3`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.ogg`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.m4a`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.wav`);
-      candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.pcm`);
+  // Fast 0ms exit when folders were already scanned and no native audio files exist at all
+  if (indexedPaths.length === 0 && foldersInitialized && audioPathByKey.size === 0) {
+    return null;
+  }
+
+  const candidatePaths: string[] = [...indexedPaths];
+
+  if (indexedPaths.length === 0) {
+    for (const v of variants) {
+      if (lang === 'mr') {
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.mp3`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.mp3`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.wav`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.wav`);
+      } else {
+        // Strict language isolation: never read unsuffixed Marathi audio for Hindi or English
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.mp3`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.wav`);
+      }
     }
   }
 
@@ -1750,6 +2052,99 @@ export async function readNativeAudioFileBytes(
     }
   }
   return null;
+}
+
+/**
+ * Returns ALL bundled offline photos (1..5+) for a species from the hydrated multi-photo index
+ * (synchronous fast path — works both on Native Android Capacitor and Web/PWA).
+ */
+export function getOfflinePhotosForSpeciesSync(speciesId?: string): OfflineBundledPhoto[] {
+  if (!speciesId) return [];
+  for (const key of buildSpeciesKeyVariants(speciesId)) {
+    const list = photoGalleryBySpeciesId.get(key);
+    if (list && list.length > 0) {
+      return list;
+    }
+  }
+  const single = resolveNativePhotoSrcSync(speciesId);
+  if (single) {
+    return [{ index: 1, src: single }];
+  }
+  return [];
+}
+
+/**
+ * Async resolver returning ALL bundled offline photos (1..5+) for a species:
+ *  - On Native Android: reads `GrassFieldNotebook/species_images/<species_id>/1.jpg..5.jpg` if not yet cached
+ *  - On Web/PWA: hydrates `native-photo://<species_id>/<index>` blobs into ready ObjectURLs via IndexedDB
+ */
+export async function resolveOfflinePhotosForSpeciesAsync(
+  speciesId?: string
+): Promise<OfflineBundledPhoto[]> {
+  if (!speciesId) return [];
+  const variants = buildSpeciesKeyVariants(speciesId);
+  let entries = getOfflinePhotosForSpeciesSync(speciesId);
+
+  if (entries.length === 0 && isNativeFs()) {
+    const discovered: OfflineBundledPhoto[] = [];
+    for (const key of variants) {
+      try {
+        const subDir = await Filesystem.readdir({
+          path: `${NATIVE_IMAGES_DIR}/${key}`,
+          directory: Directory.Data
+        });
+        for (const subEntry of subDir.files || []) {
+          const subName = typeof subEntry === 'string' ? subEntry : subEntry.name;
+          if (!subName || !/\.(jpg|jpeg|png|webp)$/i.test(subName)) continue;
+          const numMatch = subName.match(/^(\d+)\./);
+          const photoIndex = numMatch ? Math.max(1, Number.parseInt(numMatch[1], 10)) : discovered.length + 1;
+          const uriRes = await Filesystem.getUri({
+            path: `${NATIVE_IMAGES_DIR}/${key}/${subName}`,
+            directory: Directory.Data
+          });
+          const src = Capacitor.convertFileSrc(uriRes.uri);
+          if (src) discovered.push({ index: photoIndex, src });
+        }
+        if (discovered.length > 0) break;
+      } catch {}
+    }
+    if (discovered.length > 0) {
+      discovered.sort((a, b) => a.index - b.index);
+      for (const v of variants) {
+        photoGalleryBySpeciesId.set(v, discovered);
+      }
+      entries = discovered;
+    }
+  }
+
+  if (entries.length === 0) {
+    const singleAsync = await resolveNativePhotoSrcAsync(speciesId);
+    if (singleAsync) {
+      return [{ index: 1, src: singleAsync }];
+    }
+    return [];
+  }
+
+  if (isNativeFs()) {
+    return entries;
+  }
+
+  // Web/PWA: resolve `native-photo://` keys to cached Blob ObjectURLs when available
+  const resolved: OfflineBundledPhoto[] = [];
+  for (const item of entries) {
+    if (item.src.startsWith('native-photo://')) {
+      const objUrl =
+        dbService.getCachedObjectUrlSync(item.src) ||
+        (await dbService.getOfflineImageObjectUrl(item.src).catch(() => null));
+      resolved.push({
+        ...item,
+        src: objUrl || item.src
+      });
+    } else {
+      resolved.push(item);
+    }
+  }
+  return resolved;
 }
 
 /**
@@ -1782,8 +2177,17 @@ export async function resolveNativePhotoSrcAsync(speciesId?: string): Promise<st
 
   if (isNativeFs()) {
     for (const key of variants) {
-      for (const ext of ['jpg', 'jpeg', 'png', 'webp']) {
-        const candidatePath = `${NATIVE_IMAGES_DIR}/${key}.${ext}`;
+      // Check new multi-photo folder first (`species_images/<id>/1.jpg`), then legacy flat file (`species_images/<id>.jpg`)
+      const candidatePaths = [
+        `${NATIVE_IMAGES_DIR}/${key}/1.jpg`,
+        `${NATIVE_IMAGES_DIR}/${key}/1.webp`,
+        `${NATIVE_IMAGES_DIR}/${key}/1.png`,
+        `${NATIVE_IMAGES_DIR}/${key}.jpg`,
+        `${NATIVE_IMAGES_DIR}/${key}.jpeg`,
+        `${NATIVE_IMAGES_DIR}/${key}.png`,
+        `${NATIVE_IMAGES_DIR}/${key}.webp`
+      ];
+      for (const candidatePath of candidatePaths) {
         try {
           await Filesystem.stat({ path: candidatePath, directory: Directory.Data });
           const uriRes = await Filesystem.getUri({ path: candidatePath, directory: Directory.Data });
@@ -1807,6 +2211,7 @@ export async function resolveNativePhotoSrcAsync(speciesId?: string): Promise<st
     if (mapped && mapped.startsWith('native-photo://')) {
       storedKeys.add(mapped);
     }
+    storedKeys.add(`native-photo://${key}/1`);
     storedKeys.add(`native-photo://${key}`);
   }
 
@@ -2082,7 +2487,9 @@ export async function deleteInstalledPhotoPack(): Promise<{ removedFiles: number
 
   await dbService.clearOfflineImageBlobs().catch(() => {});
   photoSrcBySpeciesId.clear();
+  photoGalleryBySpeciesId.clear();
   writeJsonStorage(PHOTO_INDEX_MAP_KEY, {});
+  writeJsonStorage(PHOTO_GALLERY_MAP_KEY, {});
   writeJsonStorage(PHOTO_INSTALLED_IDS_KEY, []);
   writeJsonStorage(PHOTO_PACK_META_KEY, { ...DEFAULT_META });
   try {

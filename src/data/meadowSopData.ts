@@ -199,7 +199,7 @@ export const meadowPhases: SopPhase[] = [
       en: 'Eliminate invasive competition and restore sunlight and soil nutrients for palatable grass species.'
     },
     summary: {
-      mr: 'घाणेरी (Lantana camara), गाजरगवत (Parthenium) व तरोटा (Cassia tora) यांचे "कट रूटस्टॉक मेथड" (CRM) वापरून जमिनीखाली ५-७ सेमी खोदून समूळ उच्चाटन करावे.',
+      mr: 'घाणेरी (Lantana camara), गाजरगवत (Parthenium) व तरोटा (Senna tora, syn. Cassia tora) यांचे "कट रूटस्टॉक मेथड" (CRM) वापरून जमिनीखाली ५-७ सेमी खोदून समूळ उच्चाटन करावे.',
       hi: 'घानेरी (लैंटाना) व गाजरघास को जड़ के ५-७ सेमी नीचे से काट-रूटस्टॉक विधि द्वारा उखाड़ें। रासायनिक दवाओं का प्रयोग न करें।',
       en: 'Apply Cut Rootstock Method (CRM) by severing roots 5-7 cm below root collar. Pile brushwood along contours as silt barriers.'
     },

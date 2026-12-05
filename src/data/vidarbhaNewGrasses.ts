@@ -654,6 +654,18 @@ const RAW_NEW_GRASSES: RawNewGrassInput[] = [
   }
 ];
 
+const POACEAE_TRIBE_TO_SUBFAMILY: Record<string, string> = {
+  Andropogoneae: 'Panicoideae',
+  Paniceae: 'Panicoideae',
+  Paspaleae: 'Panicoideae',
+  Arundinelleae: 'Panicoideae',
+  Eragrostideae: 'Chloridoideae',
+  Zoysieae: 'Chloridoideae',
+  Cynodonteae: 'Chloridoideae',
+  Oryzeae: 'Oryzoideae',
+  Aristideae: 'Aristidoideae'
+};
+
 export const VIDARBHA_NEW_GRASSES: GrassSpecies[] = RAW_NEW_GRASSES.map((g) => {
   const curated = curatedSpeciesPhotos[g.id];
   return {
@@ -663,6 +675,7 @@ export const VIDARBHA_NEW_GRASSES: GrassSpecies[] = RAW_NEW_GRASSES.map((g) => {
     englishName: g.englishName,
     localNames: g.localNames,
     family: 'Poaceae',
+    subfamily: POACEAE_TRIBE_TO_SUBFAMILY[g.tribe] || 'Panicoideae',
     tribe: g.tribe,
     plantType: 'grass',
     isLocalMaharashtra: true,

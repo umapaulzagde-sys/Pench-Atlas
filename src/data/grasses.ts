@@ -1786,7 +1786,7 @@ const baseGrassSpecies: GrassSpecies[] = [
     localNames: ['कोद्रा', 'हरिक', 'पाकोडी', 'Kodo', 'Harik'],
     family: 'Poaceae',
     subfamily: 'Panicoideae',
-    tribe: 'Paniceae',
+    tribe: 'Paspaleae',
     habit: 'Tufted annual or perennial with ascending stems',
     heightRange: '30 - 90 cm',
     palatability: 'Medium',
@@ -1845,9 +1845,9 @@ const baseGrassSpecies: GrassSpecies[] = [
   {
     id: 'brachiaria_ramosa',
     scientificName: 'Brachiaria ramosa',
-    marathiName: 'मुरट गवत (चाकवट)',
+    marathiName: 'मुरट गवत (चापडा / रान मुरुड)',
     englishName: 'Browntop Millet / Dixie Signalgrass',
-    localNames: ['मुरट गवत', 'मुरुड', 'Murat', 'Browntop'],
+    localNames: ['मुरट गवत', 'मुरुड', 'Murat', 'Browntop', 'Urochloa ramosa'],
     family: 'Poaceae',
     subfamily: 'Panicoideae',
     tribe: 'Paniceae',
@@ -1914,7 +1914,7 @@ const baseGrassSpecies: GrassSpecies[] = [
     localNames: ['गवळी गवत', 'खडक गवत', 'Tripogon'],
     family: 'Poaceae',
     subfamily: 'Chloridoideae',
-    tribe: 'Tripogoneae',
+    tribe: 'Cynodonteae',
     habit: 'Densely tufted resurrection perennial growing in rock crevices',
     heightRange: '15 - 40 cm',
     palatability: 'Low',
@@ -2302,14 +2302,14 @@ const PENCH_CORE_GRASS_TOKENS = [
   'bothriochloa_pertusa', 'bothriochloa_bladhii', 'ischaemum_rugosum', 'ischaemum_pilosum', 'ischaemum_molle',
   'saccharum_spontaneum', 'saccharum_bengalense', 'bambusa_bambos', 'coix_lacryma_jobi', 'coix_aquatica',
   'cymbopogon_caesius', 'vetiveria', 'chionachne_koenigii',
-  'thelepogon_elegans', 'sorghum_halepense', 'setaria_pumila', 'setaria_intermedia', 'setaria_glauca',
+  'thelepogon_elegans', 'sorghum_halepense', 'setaria_pumila', 'setaria_intermedia',
   'digitaria_ciliaris', 'digitaria_abludens', 'digitaria_stricta', 'digitaria_bicornis',
   'panicum', 'megathyrsus', 'echinochloa_colona', 'echinochloa_stagnina', 'echinochloa_crus_galli',
   'eragrostis_tenella', 'eragrostis_tremula', 'eragrostis_gangetica', 'eragrostis_unioloides', 'eragrostis_cilianensis',
   'chloris_barbata', 'chloris_dolichostachya', 'dactyloctenium_aegyptium', 'eleusine_indica',
   'hackelochloa_granularis', 'mnesithea_granularis', 'andropogon_pumilus', 'ophiuros_exaltatus',
   'rottboellia_cochinchinensis', 'urochloa_mutica', 'urochloa_distachya', 'brachiaria',
-  'paspalum', 'paspalidium', 'sporobolus', 'leersia_hexandra', 'hygroryza_aristata',
+  'paspalum_scrobiculatum', 'paspalum_distichum', 'paspalidium', 'sporobolus', 'leersia_hexandra', 'hygroryza_aristata',
   'oplismenus_burmannii', 'aristida_setacea', 'aristida_funiculata', 'desmostachya_bipinnata',
   'imperata_cylindrica', 'arundo_donax', 'melinis_repens', 'tetrapogon_tenellus', 'pseudoraphis'
 ];
@@ -2552,6 +2552,15 @@ export function getPenchLocalityTier(sp: GrassSpecies): 2 | 1 | 0 {
   const id = sp.id.toLowerCase();
   const sci = sp.scientificName.toLowerCase();
   const dist = `${sp.distributionInMH || ''} ${sp.habitat || ''}`.toLowerCase();
+
+  // Strictly non-Pench regional floras (Himalayan, coastal saline, Western Ghats / Kas Plateau endemics)
+  if (
+    /^(swertia_chirayita|bergenia_ciliata|paspalum_vaginatum|hubbardia_heptaneuron|bhidea_burnsiana|danthonidium_gammiei|glyphochloa_talbotii|glyphochloa_forficulata|arundinella_metzii|arundinella_mesophylla|garnotia_arborum|jansenella_neglecta|tripogon_lisboae|tripogon_capillatus)$/.test(
+      id
+    )
+  ) {
+    return 0;
+  }
 
   // Direct Pench / Nagpur / Satpura / All-Maharashtra distribution match
   if (/पेंच|pench|नागपूर|nagpur|सातपुडा|satpura|संपूर्ण महाराष्ट्र|all 36 districts|ubiquitous|widespread throughout maharashtra|throughout maharashtra/.test(dist)) {

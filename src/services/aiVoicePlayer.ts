@@ -19,9 +19,17 @@ import { Language } from '../types';
 import {
   getOfflineVoiceClip,
   saveOfflineVoiceClip,
-  hasOfflineVoiceClip
+  hasOfflineVoiceClip,
+  hydrateOfflineVoiceKeyIndex,
+  isOfflineVoiceKeyIndexHydrated,
+  hasOfflineVoiceClipSync,
+  clearOfflineVoiceKeyIndex
 } from './offlineVoiceVault';
-import { NATIVE_MEDIA_UPDATED_EVENT, readNativeAudioFileBytes } from './nativeStorage';
+import {
+  NATIVE_MEDIA_UPDATED_EVENT,
+  readNativeAudioFileBytes,
+  hasNativeAudioFileSync
+} from './nativeStorage';
 import {
   fetchCommunitySpeciesAudio,
   isDynamicOrCommunitySpeciesId,
@@ -80,6 +88,9 @@ class AiVoicePlayerService {
   } | null = null;
   private gestureHookAttached = false;
   private cloudTtsCooldownUntil = 0;
+  private activeLang: Language | null = null;
+  private isNativeTtsSpeaking = false;
+  private nativeStopPromise: Promise<void> | null = null;
 
   private state: AiVoiceSnapshot = {
     status: 'idle',
@@ -95,11 +106,32 @@ class AiVoicePlayerService {
 
   constructor() {
     if (typeof window !== 'undefined') {
+      // Pre-warm IndexedDB Kore key index + device TTS voices so first tile click plays at 0ms
+      void hydrateOfflineVoiceKeyIndex();
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.getVoices?.();
+        } catch {}
+      }
+      try {
+        if (Capacitor.isNativePlatform()) {
+          void TextToSpeech.getSupportedVoices()
+            .then((res) => {
+              if (Array.isArray(res?.voices)) {
+                this.nativeVoicesCache = res.voices;
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {}
+
       window.addEventListener(NATIVE_MEDIA_UPDATED_EVENT, (ev: Event) => {
         const detail = (ev as CustomEvent<{ kind?: string }>).detail;
         if (!detail?.kind || detail.kind === 'audio') {
           this.pcmMemoryCache.clear();
           this.bundledAudioMissCache.clear();
+          clearOfflineVoiceKeyIndex();
+          void hydrateOfflineVoiceKeyIndex();
         }
       });
     }
@@ -139,6 +171,14 @@ class AiVoicePlayerService {
 
   public getSnapshot(): AiVoiceSnapshot {
     return { ...this.state };
+  }
+
+  public isActiveFor(speciesId: string, lang: Language): boolean {
+    return (
+      this.state.activeSpeciesId === speciesId &&
+      this.activeLang === lang &&
+      (this.state.status === 'playing' || this.state.status === 'connecting')
+    );
   }
 
   public subscribe(listener: Listener): () => void {
@@ -214,6 +254,7 @@ class AiVoicePlayerService {
   public stop() {
     this.playbackToken += 1;
     this.pendingReplayArgs = null;
+    this.activeLang = null;
 
     if (this.offlinePauseTimer) {
       clearTimeout(this.offlinePauseTimer);
@@ -259,14 +300,24 @@ class AiVoicePlayerService {
     this.streamFinished = true;
 
     try {
-      if (Capacitor.isNativePlatform()) {
-        void TextToSpeech.stop().catch(() => {});
+      if (Capacitor.isNativePlatform() && this.isNativeTtsSpeaking) {
+        this.isNativeTtsSpeaking = false;
+        const stopTask = TextToSpeech.stop()
+          .catch(() => {})
+          .finally(() => {
+            if (this.nativeStopPromise === stopTask) {
+              this.nativeStopPromise = null;
+            }
+          });
+        this.nativeStopPromise = stopTask;
       }
     } catch {}
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
       } catch {}
     }
 
@@ -468,33 +519,33 @@ class AiVoicePlayerService {
     if (lang === 'mr') {
       candidates.push(`./bundled-media/audio/${safeId}.mp3`);
       candidates.push(`./bundled-media/audio/${safeId}_mr.mp3`);
-      candidates.push(`./bundled-media/audio/${safeId}.ogg`);
-      candidates.push(`./bundled-media/audio/${safeId}.m4a`);
       candidates.push(`./bundled-media/audio/${safeId}.wav`);
       candidates.push(`./bundled-media/audio/${safeId}_mr.wav`);
-      candidates.push(`./bundled-media/audio/${safeId}.pcm`);
     } else {
       // Strict language isolation: Hindi and English NEVER fall back to Marathi audio
       candidates.push(`./bundled-media/audio/${safeId}_${lang}.mp3`);
-      candidates.push(`./bundled-media/audio/${safeId}_${lang}.ogg`);
-      candidates.push(`./bundled-media/audio/${safeId}_${lang}.m4a`);
       candidates.push(`./bundled-media/audio/${safeId}_${lang}.wav`);
-      candidates.push(`./bundled-media/audio/${safeId}_${lang}.pcm`);
     }
 
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        // Reject HTML SPA fallback responses
-        if (ct.includes('text/html')) continue;
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength > 200) {
-          return new Uint8Array(buf);
+    const results = await Promise.all(
+      candidates.map(async (url) => {
+        try {
+          const res = await fetch(url, {
+            signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(400) : undefined
+          });
+          if (!res.ok) return null;
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html')) return null;
+          const buf = await res.arrayBuffer();
+          return buf.byteLength > 200 ? new Uint8Array(buf) : null;
+        } catch {
+          return null;
         }
-      } catch {}
-    }
+      })
+    );
+
+    const hit = results.find((r) => r !== null) ?? null;
+    if (hit) return hit;
 
     this.bundledAudioMissCache.add(cacheKey);
     return null;
@@ -675,7 +726,12 @@ class AiVoicePlayerService {
     text: string,
     lang: Language,
     token: number,
-    options?: { snippetId?: string | null; isBotanicalName?: boolean; isAutoStart?: boolean }
+    options?: {
+      snippetId?: string | null;
+      isBotanicalName?: boolean;
+      isAutoStart?: boolean;
+      deferAfterCancel?: boolean;
+    }
   ): Promise<void> {
     const isBotanicalName = Boolean(options?.isBotanicalName);
     const snippetId = options?.snippetId ?? null;
@@ -703,6 +759,14 @@ class AiVoicePlayerService {
         return;
       }
 
+      if (this.nativeStopPromise) {
+        await Promise.race([
+          this.nativeStopPromise,
+          new Promise<void>((resolve) => setTimeout(resolve, 100))
+        ]);
+        if (token !== this.playbackToken) return;
+      }
+
       const pickedVoice = await this.pickBestNativeVoice(lang, isBotanicalName);
       if (token !== this.playbackToken) return;
 
@@ -715,6 +779,7 @@ class AiVoicePlayerService {
         errorMessage: null
       });
 
+      this.isNativeTtsSpeaking = true;
       try {
         for (let i = 0; i < paragraphChunks.length; i++) {
           if (token !== this.playbackToken) return;
@@ -770,13 +835,19 @@ class AiVoicePlayerService {
       } catch {
         // If native TTS fails completely, fall back cleanly to WebView speechSynthesis
         if (token === this.playbackToken) {
+          this.isNativeTtsSpeaking = false;
           this.speakWebSpeechChunked(speciesId, smoothText, lang, token, {
             snippetId,
             isBotanicalName,
-            isAutoStart: options?.isAutoStart
+            isAutoStart: options?.isAutoStart,
+            deferAfterCancel: options?.deferAfterCancel
           });
         }
         return;
+      } finally {
+        if (token === this.playbackToken) {
+          this.isNativeTtsSpeaking = false;
+        }
       }
       if (token === this.playbackToken) {
         this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
@@ -787,7 +858,8 @@ class AiVoicePlayerService {
     this.speakWebSpeechChunked(speciesId, smoothText, lang, token, {
       snippetId,
       isBotanicalName,
-      isAutoStart: options?.isAutoStart
+      isAutoStart: options?.isAutoStart,
+      deferAfterCancel: options?.deferAfterCancel
     });
   }
 
@@ -796,7 +868,12 @@ class AiVoicePlayerService {
     smoothText: string,
     lang: Language,
     token: number,
-    options?: { snippetId?: string | null; isBotanicalName?: boolean; isAutoStart?: boolean }
+    options?: {
+      snippetId?: string | null;
+      isBotanicalName?: boolean;
+      isAutoStart?: boolean;
+      deferAfterCancel?: boolean;
+    }
   ) {
     const isBotanicalName = Boolean(options?.isBotanicalName);
     const snippetId = options?.snippetId ?? null;
@@ -816,7 +893,16 @@ class AiVoicePlayerService {
     const startSpeaking = () => {
       if (token !== this.playbackToken) return;
       try {
-        window.speechSynthesis.cancel();
+        const stillBusy =
+          window.speechSynthesis.speaking || window.speechSynthesis.pending;
+        if (stillBusy) {
+          window.speechSynthesis.cancel();
+        }
+        if (window.speechSynthesis.paused) {
+          try {
+            window.speechSynthesis.resume();
+          } catch {}
+        }
         const phrases = splitIntoFluentParagraphChunks(smoothText, 'web_sentence', isBotanicalName);
 
         if (phrases.length === 0) {
@@ -929,7 +1015,15 @@ class AiVoicePlayerService {
           isCurrentSavedOffline: false,
           errorMessage: null
         });
-        speakNext();
+        // Avoid Chrome/WebView bug where cancel() + speak() on the same tick silently drops the new utterance
+        if (options?.deferAfterCancel || stillBusy) {
+          this.offlinePauseTimer = setTimeout(() => {
+            this.offlinePauseTimer = null;
+            speakNext();
+          }, 35);
+        } else {
+          speakNext();
+        }
       } catch {
         clearKeepAlive();
         if (token === this.playbackToken) {
@@ -983,6 +1077,11 @@ class AiVoicePlayerService {
       return;
     }
 
+    const wasWebSpeechActive =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+
     this.stop();
     const token = this.playbackToken;
     const voice: AiVoicePersona = FAVOURITE_VOICE;
@@ -1028,7 +1127,8 @@ class AiVoicePlayerService {
     // ZERO-QUOTA PROTECTION: Never hit live Gemini TTS for snippets — use instant 100% offline warm voice!
     void this.speakNativeOrDeviceOffline(null, rawText, params.lang, token, {
       snippetId: params.snippetId,
-      isBotanicalName
+      isBotanicalName,
+      deferAfterCancel: wasWebSpeechActive
     });
   }
 
@@ -1101,30 +1201,24 @@ class AiVoicePlayerService {
     const cleanText = String(params.text || '').trim();
     if (!cleanText) return;
 
+    const wasWebSpeechActive =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+
     this.stop();
     const token = this.playbackToken;
+    this.activeLang = params.lang;
     const voice: AiVoicePersona = FAVOURITE_VOICE;
-    const standaloneApk = isStandaloneApkMode();
 
     const isOfflineOnly =
       typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
-    const isOnline =
-      !standaloneApk &&
-      (typeof navigator !== 'undefined' ? navigator.onLine && !isOfflineOnly : false);
+    const hasNetwork = typeof navigator !== 'undefined' ? navigator.onLine && !isOfflineOnly : false;
 
     const ctx = this.unlockAudio();
-
-    if (ctx && ctx.state === 'suspended') {
-      try {
-        await Promise.race([
-          ctx.resume(),
-          new Promise((resolve) => setTimeout(resolve, 180))
-        ]);
-      } catch {}
-    }
-    if (token !== this.playbackToken) return;
-
     const memKey = `${params.speciesId}_${params.lang}_${voice}`;
+
+    // FAST PATH 0 (0ms Synchronous): Already decoded/cached in memory
     const memPcm = this.pcmMemoryCache.get(memKey);
     if (ctx && memPcm && memPcm.byteLength > 200) {
       if (ctx.state === 'suspended' && params.isAutoStart) {
@@ -1137,19 +1231,81 @@ class AiVoicePlayerService {
       return;
     }
 
-    // PRIORITY 1A: Extracted Native Android Audio File (`GrassFieldNotebook/ai_audio/<species_id>.wav`)
-    const nativeAudioBytes = await readNativeAudioFileBytes(params.speciesId, params.lang).catch(() => null);
+    // FAST PATH 1 (0ms Synchronous): If no local Kore clip is installed on device/vault,
+    // start Native Android / Browser TTS IMMEDIATELY inside the user's click gesture (zero await, zero network stall!)
+    const hasNativeSync = hasNativeAudioFileSync(params.speciesId, params.lang);
+    const vaultHydrated = isOfflineVoiceKeyIndexHydrated();
+    const hasVaultSync = vaultHydrated
+      ? hasOfflineVoiceClipSync(params.speciesId, params.lang, voice)
+      : false;
+
+    if (!hasNativeSync && vaultHydrated && !hasVaultSync) {
+      // Mark active immediately so SpeciesDetail handoff knows playback has already started
+      this.setState({
+        status: 'playing',
+        activeSpeciesId: params.speciesId,
+        activeSnippetId: null,
+        engine: 'offline_speech',
+        isCurrentSavedOffline: false,
+        errorMessage: null
+      });
+      void this.speakNativeOrDeviceOffline(params.speciesId, cleanText, params.lang, token, {
+        isAutoStart: params.isAutoStart,
+        deferAfterCancel: wasWebSpeechActive
+      });
+
+      // Non-blocking background check: cache any bundled or cloud Kore clip for instant Kore voice on next open
+      void this.tryReadBundledStaticAudio(params.speciesId, params.lang).then((bundled) => {
+        if (bundled && bundled.byteLength > 200) {
+          this.pcmMemoryCache.set(memKey, bundled);
+          void saveOfflineVoiceClip(params.speciesId, params.lang, voice, bundled).catch(() => {});
+        } else if (hasNetwork) {
+          void fetchCommunitySpeciesAudio(params.speciesId, params.lang)
+            .then((cloudKoreWav) => {
+              if (cloudKoreWav && cloudKoreWav.byteLength > 200) {
+                this.pcmMemoryCache.set(memKey, cloudKoreWav);
+              }
+            })
+            .catch(() => {});
+        }
+      });
+      return;
+    }
+
+    // Mark connecting immediately while local Kore bytes load (~5-15ms)
+    this.setState({
+      status: 'connecting',
+      activeSpeciesId: params.speciesId,
+      activeSnippetId: null,
+      engine: 'offline_ai_vault',
+      errorMessage: null
+    });
+
+    if (ctx && ctx.state === 'suspended') {
+      try {
+        await Promise.race([
+          ctx.resume(),
+          new Promise((resolve) => setTimeout(resolve, 120))
+        ]);
+      } catch {}
+    }
     if (token !== this.playbackToken) return;
-    if (ctx && nativeAudioBytes && nativeAudioBytes.byteLength > 200) {
-      this.pcmMemoryCache.set(memKey, nativeAudioBytes);
-      if (ctx.state === 'suspended' && params.isAutoStart) {
-        this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
-        this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
-        this.attachOneTimeGestureResume();
+
+    // PRIORITY 1A: Extracted Native Android Audio File (`GrassFieldNotebook/ai_audio/<species_id>.wav`)
+    if (hasNativeSync) {
+      const nativeAudioBytes = await readNativeAudioFileBytes(params.speciesId, params.lang).catch(() => null);
+      if (token !== this.playbackToken) return;
+      if (ctx && nativeAudioBytes && nativeAudioBytes.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, nativeAudioBytes);
+        if (ctx.state === 'suspended' && params.isAutoStart) {
+          this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
+          this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
+          this.attachOneTimeGestureResume();
+          return;
+        }
+        this.playCachedPcm(params.speciesId, nativeAudioBytes, ctx, token, 'offline_ai_vault');
         return;
       }
-      this.playCachedPcm(params.speciesId, nativeAudioBytes, ctx, token, 'offline_ai_vault');
-      return;
     }
 
     // PRIORITY 1B: IndexedDB Offline AI Voice Vault (strictly Kore persona)
@@ -1167,45 +1323,22 @@ class AiVoicePlayerService {
       return;
     }
 
-    // PRIORITY 2: Bundled Static Audio in `public/bundled-media/audio/<species_id>.wav` (or `.pcm`)
-    const bundledAudioBytes = await this.tryReadBundledStaticAudio(params.speciesId, params.lang);
-    if (token !== this.playbackToken) return;
-    if (ctx && bundledAudioBytes && bundledAudioBytes.byteLength > 200) {
-      this.pcmMemoryCache.set(memKey, bundledAudioBytes);
-      if (ctx.state === 'suspended' && params.isAutoStart) {
-        this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
-        this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
-        this.attachOneTimeGestureResume();
-        return;
-      }
-      this.playCachedPcm(params.speciesId, bundledAudioBytes, ctx, token, 'offline_ai_vault');
-      return;
-    }
-
-    // PRIORITY 2B: Cloud Community Kore Audio (Firestore — works in BOTH Web AND Standalone APK with zero Gemini keys!)
-    // Delivers the exact favourite Kore voice for newly added species & caches permanently offline.
-    const hasNetwork = typeof navigator !== 'undefined' ? navigator.onLine && !isOfflineOnly : false;
-    if (ctx && hasNetwork) {
-      const cloudKoreWav = await fetchCommunitySpeciesAudio(params.speciesId, params.lang).catch(() => null);
-      if (token !== this.playbackToken) return;
-      if (cloudKoreWav && cloudKoreWav.byteLength > 200) {
-        this.pcmMemoryCache.set(memKey, cloudKoreWav);
-        if (ctx.state === 'suspended' && params.isAutoStart) {
-          this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
-          this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
-          this.attachOneTimeGestureResume();
-          return;
-        }
-        this.playCachedPcm(params.speciesId, cloudKoreWav, ctx, token, 'offline_ai_vault');
-        return;
-      }
-    }
-
-    // PRIORITY 3 (100% Offline, ZERO Gemini Quota): Native Android Offline TTS / Browser SpeechSynthesis
-    // Never calls live Gemini cloud TTS during normal user playback — protects owner API quota completely!
+    // PRIORITY 2: Instant Offline Native Android TTS / Browser SpeechSynthesis (never block on Firestore!)
     void this.speakNativeOrDeviceOffline(params.speciesId, cleanText, params.lang, token, {
-      isAutoStart: params.isAutoStart
+      isAutoStart: params.isAutoStart,
+      deferAfterCancel: wasWebSpeechActive
     });
+
+    // Background prefetch for next tap
+    if (hasNetwork) {
+      void fetchCommunitySpeciesAudio(params.speciesId, params.lang)
+        .then((cloudKoreWav) => {
+          if (cloudKoreWav && cloudKoreWav.byteLength > 200) {
+            this.pcmMemoryCache.set(memKey, cloudKoreWav);
+          }
+        })
+        .catch(() => {});
+    }
   }
 }
 

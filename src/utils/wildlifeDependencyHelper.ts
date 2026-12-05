@@ -376,7 +376,7 @@ export function getSpeciesWildlifeProfile(sp: GrassSpecies): SpeciesWildlifeProf
         reptilesEn: ['Oriental Garden Lizard (hunts bees/bugs around blossoms)', 'Common Grass Skink', 'Saw-scaled Viper (dry rocky base shelter)'],
         reptilesMr: ['सरडा (फुलांजवळ कीटक शिकार)', 'सापसुरळी / स्किंक', 'फुरसे साप (खडकाळ कोरड्या बुंध्याशी आश्रय)'],
         reptilesHi: ['बगीचा गिरगिट', 'स्किंक', 'सॉ-स्केल्ड वाइपर (सूखे पथरीले आधार में आश्रय)'],
-        insectsEn: ['Plain Tiger Butterfly (Danaus chrysippus — OBLICATE larval host!)', 'Painted Grasshopper (Poekilocerus pictus)', 'Carpenter Bees'],
+        insectsEn: ['Plain Tiger Butterfly (Danaus chrysippus — OBLIGATE larval host!)', 'Painted Grasshopper (Poekilocerus pictus)', 'Carpenter Bees'],
         insectsMr: ['प्लेन टायगर फुलपाखरू (अळ्यांचे मुख्य यजमान झाड!)', 'रंगीबेरंगी नाकतोडा (अक्का नाकतोडा)', 'भुंगेरे (Carpenter Bees)'],
         insectsHi: ['प्लेन टाइगर तितली (लार्वा का प्रमुख मेजबान पौधा!)', 'रंगीन टिड्डा (आक टिड्डा)', 'भौंरे'],
         howUsefulEn: 'Essential larval host plant for the iconic Plain Tiger butterfly and Painted Grasshopper; provides nectar for carpenter bees and sunbirds while its toxic latex protects it from overgrazing.',
@@ -452,6 +452,142 @@ export function getSpeciesWildlifeProfile(sp: GrassSpecies): SpeciesWildlifeProf
         ? [ROLE_LABELS.nectar, ROLE_LABELS.herp_habitat, ROLE_LABELS.toxic_caution]
         : [ROLE_LABELS.nectar, ROLE_LABELS.seed_fruit, ROLE_LABELS.herp_habitat],
       isCautionNote: isToxicMed
+    };
+  }
+
+  // 4b. EPIPHYTES, PARASITES & WOODY FOREST CLIMBERS / LIANAS
+  if (pt === 'climber_parasite') {
+    const isOrchid = (sp.family || '').toLowerCase().includes('orchid') || /vanda|aerides/i.test(sci);
+    const isParasite = /dendrophthoe|viscum|scurrula|cassytha|striga|cuscuta|orobanche/i.test(sci);
+
+    if (isOrchid) {
+      return {
+        animalsEn: ['Indian Giant Squirrel & Palm Squirrel (share canopy branches — foliage not grazed)', 'Tree-dwelling Bats (roost nearby)'],
+        animalsMr: ['शेकरू व खार (झाडांच्या फांद्यांवर सहवास — पाने चरत नाहीत)', 'वटवाघुळ (वृक्ष छत्र)'],
+        animalsHi: ['भारतीय विशाल गिलहरी व गिलहरी (वृक्ष शाखा सहवास)', 'चमगादड़ (कैनोपी)'],
+        birdsEn: ['Purple & Purple-rumped Sunbirds (nectar visitors)', 'Oriental White-eye', 'Common Iora (gleans insects around orchid roots)'],
+        birdsMr: ['सूर्यपक्षी (मकरंद)', 'चष्मेवाला पक्षी', 'सुभग / Iora (ऑर्किडच्या मुळांवरील कीटक टिपतात)'],
+        birdsHi: ['शकरखोरा (मकरंद)', 'व्हाइट-आई पक्षी', 'आयोरा (ऑर्किड जड़ों पर कीट शिकार)'],
+        reptilesEn: ['Common Indian Tree Frog (hides in moist orchid leaf axils)', 'Indian Chameleon', 'Bark Gecko', 'Common Bronzeback Tree Snake'],
+        reptilesMr: ['वृक्ष बेडूक (ऑर्किडच्या ओलसर पानांत निवारा)', 'भारतीय गिरगिट', 'साल पाली', 'रुखई वृक्ष साप'],
+        reptilesHi: ['वृक्ष मेंढक (ऑर्किड पत्तियों में आश्रय)', 'भारतीय गिरगिट', 'छाल छिपकली', 'वृक्ष साँप'],
+        insectsEn: ['Carpenter Bees (Xylocopa — key orchid pollinators)', 'Orchid-visiting Native Bees & Hawkmoths', 'Canopy Ants & Tree Spiders'],
+        insectsMr: ['भुंगेरे (Carpenter Bees — प्रमुख परागीभवन)', 'जंगली मधमाश्या व पतंग', 'वृक्ष मुंग्या व कोळी'],
+        insectsHi: ['भौंरे (कार्पेंटर बी — मुख्य परागणक)', 'जंगली मधुमक्खियाँ व पतंगे', 'वृक्ष चींटियाँ व मकड़ियाँ'],
+        howUsefulEn: 'Non-parasitic canopy epiphyte that enriches Pench treetop biodiversity — its fragrant blossoms feed carpenter bees and sunbirds while moisture-holding leaf bases shelter tree frogs, geckos, and canopy insects without harming host trees.',
+        howUsefulMr: 'यजमान वृक्षाला इजा न करता फांद्यांवर वाढणारे हे ऑर्किड भुंगेरे व सूर्यपक्ष्यांना मकरंद पुरवते आणि ओलसर पानांमध्ये वृक्ष बेडूक, पाली व कीटकांना सुरक्षित अधिवास देते.',
+        howUsefulHi: 'मेजबान पेड़ को नुकसान पहुँचाए बिना शाखाओं पर उगने वाला यह ऑर्किड भौंरों व शकरखोरा को मकरंद तथा वृक्ष मेंढकों व छिपकलियों को सूक्ष्म आवास देता है।',
+        dependencyRoles: [ROLE_LABELS.nectar, ROLE_LABELS.cover, ROLE_LABELS.herp_habitat]
+      };
+    }
+
+    if (isParasite) {
+      return {
+        animalsEn: ['Hanuman Langur & Giant Squirrel (occasionally eat ripe mistletoe berries)', 'Avoided by ground herbivores'],
+        animalsMr: ['लंगूर व शेकरू (बांडगुळाची पिकलेली फळे क्वचित खातात)', 'जमिनीवरील तृणभक्षी टाळतात'],
+        animalsHi: ['लंगूर व गिलहरी (बांदा के पके फल कभी-कभी खाते हैं)', 'जमीनी शाकाहारी नहीं खाते'],
+        birdsEn: ['Tickell’s & Thick-billed Flowerpeckers (primary seed dispersers!)', 'Purple Sunbird (nectar)', 'Oriental White-eye', 'Red-vented Bulbul'],
+        birdsMr: ['फुलटोचा / Flowerpecker (बियांचा प्रमुख प्रसारक!)', 'सूर्यपक्षी (फुलांचा मकरंद)', 'चष्मेवाला पक्षी', 'बुलबुल'],
+        birdsHi: ['फूलचुही / फ्लावरपेकर (मुख्य बीज प्रसारक!)', 'शकरखोरा (मकरंद)', 'व्हाइट-आई', 'बुलबुल'],
+        reptilesEn: ['Indian Chameleon (hunts nectar insects in dense mistletoe clumps)', 'Common Bronzeback Tree Snake', 'Bark Gecko'],
+        reptilesMr: ['भारतीय गिरगिट (दाट बांडगुळात कीटक शिकार)', 'रुखई वृक्ष साप', 'साल पाली'],
+        reptilesHi: ['भारतीय गिरगिट (घने झुरमुट में कीट शिकार)', 'वृक्ष साँप', 'छाल छिपकली'],
+        insectsEn: ['Common Jezebel & Painted Jezebel Butterflies (OBLIGATE mistletoe larval hosts!)', 'Sunbird-pollinated flowers & Native Bees'],
+        insectsMr: ['जेझेबेल फुलपाखरे (Common & Painted Jezebel — प्रमुख अळी यजमान!)', 'मधमाश्या व परागीभवन कीटक'],
+        insectsHi: ['कॉमन व पेंटेड जेज़ेबेल तितलियाँ (प्रमुख लार्वा मेजबान!)', 'मधुमक्खियाँ व परागणक'],
+        howUsefulEn: 'While heavy infestation can weaken individual host branches, forest mistletoes are ecological keystone resources for Flowerpeckers, Sunbirds, and Jezebel butterflies (whose caterpillars depend almost exclusively on mistletoe leaves).',
+        howUsefulMr: 'अतिवाढ झाल्यास यजमान फांदी कमजोर होते; तरीही बांडगूळ हे फुलटोचा पक्षी, सूर्यपक्षी आणि जेझेबेल फुलपाखरांच्या अळ्यांसाठी जंगलातील अत्यंत महत्त्वाचे अन्नस्रोत आहे.',
+        howUsefulHi: 'अधिक फैलाव से मेजबान शाखा कमजोर हो सकती है, फिर भी बांदा फ्लावरपेकर पक्षियों, शकरखोरा और जेज़ेबेल तितलियों के लार्वा का मुख्य आधार है।',
+        dependencyRoles: [ROLE_LABELS.nectar, ROLE_LABELS.seed_fruit, ROLE_LABELS.host_plant]
+      };
+    }
+
+    // Woody forest lianas & climbers (Phanera vahlii, Ziziphus oenopolia, Combretum albidum, Cocculus, Smilax, etc.)
+    return {
+      animalsEn: ['Hanuman Langur & Giant Squirrel (use lianas as aerial canopy bridges)', 'Sambar & Chital (browse tender leaves/pods)', 'Sloth Bear & Jackal (eat ripe berries of Ziziphus oenopolia)'],
+      animalsMr: ['हनुमान लंगूर व शेकरू (झाडांवरून जाण्यासाठी नैसर्गिक वेलींचे पूल)', 'सांबर व चितळ (कोवळी पाने व शेंगा)', 'अस्वल व कोल्हा (बुरगुंडी/चुरणा फळे)'],
+      animalsHi: ['हनुमान लंगूर व गिलहरी (वृक्षों के बीच प्राकृतिक पुल)', 'सांभर व चीतल (कोमल पत्तियाँ)', 'भालू व सियार (पके फल)'],
+      birdsEn: ['Red-vented Bulbul', 'Asian Koel', 'Common Tailorbird & Warblers (nest in dense climber curtains)', 'Purple Sunbird'],
+      birdsMr: ['बुलबुल', 'कोकीळ', 'शिंपी पक्षी व वटवट्या (दाट वेलींत घरटी)', 'सूर्यपक्षी'],
+      birdsHi: ['बुलबुल', 'कोयल', 'दर्जी चिड़िया व वार्बलर (लताओं में घोंसले)', 'शकरखोरा'],
+      reptilesEn: ['Common Vine Snake (Ahaetulla — camouflaged in climbing vines)', 'Indian Chameleon', 'Common Bronzeback Tree Snake', 'Common Indian Tree Frog'],
+      reptilesMr: ['हरणटोळ / वेल साप (हिरव्या वेलींत छद्मावरण)', 'भारतीय गिरगिट', 'रुखई वृक्ष साप', 'वृक्ष बेडूक'],
+      reptilesHi: ['हरा बेल साँप', 'भारतीय गिरगिट', 'वृक्ष साँप', 'वृक्ष मेंढक'],
+      insectsEn: ['Rock & Indian Honeybees', 'Carpenter Bees', 'Forest Butterflies & Skippers (larval host vines)', 'Praying Mantis'],
+      insectsMr: ['आग्या व सातेरी मधमाश्या', 'भुंगेरे', 'वन फुलपाखरे (अळी यजमान वेली)', 'प्रार्थना कीटक'],
+      insectsHi: ['मधुमक्खियाँ', 'भौंरे', 'वन तितलियाँ (लार्वा मेजबान)', 'प्रेइंग मैंटिस'],
+      howUsefulEn: 'Woody forest lianas knit Pench tree canopies together into arboreal highways for langurs and squirrels, provide shade curtains for nesting birds and vine snakes, and supply seasonal fruits, seeds, and tender browse.',
+      howUsefulMr: 'मोठ्या वनवेली जंगलातील झाडांचे छत्र एकत्र जोडतात — लंगूर व शेकरूंना झाडांवरून जाण्याचा मार्ग, पक्षी व हरणटोळ सापांना निवारा आणि अस्वल-हरणांना हंगामी फळे व पाला पुरवतात.',
+      howUsefulHi: 'बड़ी वन लताएँ वृक्ष छत्र को जोड़कर लंगूरों व गिलहरियों को सुरक्षित मार्ग, पक्षियों व बेल साँपों को आश्रय तथा भालू-हिरणों को मौसमी फल व पत्तियाँ देती हैं।',
+      dependencyRoles: [ROLE_LABELS.cover, ROLE_LABELS.seed_fruit, ROLE_LABELS.herp_habitat, ROLE_LABELS.host_plant]
+    };
+  }
+
+  // 4c. FUNGI, ALGAE & LICHENS (Decomposers, Bio-Indicators & Aquatic Primary Producers)
+  if (pt === 'fungi_algae_lichen') {
+    const isAlga = /spirogyra|nostoc|trentepohlia|chara|oscillatoria/i.test(sci) || /algae|cyanobacter/i.test(`${sp.englishName} ${sp.habit}`);
+    const isLichen = /parmotrema|usnea|pyxine|graphis|heterodermia/i.test(sci) || /lichen/i.test(`${sp.englishName} ${sp.habit}`);
+
+    if (isAlga) {
+      return {
+        animalsEn: ['Freshwater Fish & Tadpoles (graze algal filaments)', 'Aquatic Snails & Freshwater Prawns'],
+        animalsMr: ['गोड्या पाण्यातील मासे व बेडकाच्या अळ्या (बेंबट्या)', 'पाणगोगलगायी व कोळंबी'],
+        animalsHi: ['मीठे पानी की मछलियाँ व टैडपोल', 'जलीय घोंघे व झींगे'],
+        birdsEn: ['Indian Spot-billed Duck', 'Cotton Pygmy-Goose', 'Common Moorhen (forage in Chara & algal beds)'],
+        birdsMr: ['हळदी-कुंकू बदक', 'कापशी बदक', 'पाणकोंबडी (शेवाळातील अन्न व कीटक शोधतात)'],
+        birdsHi: ['स्पॉट-बिल्ड बत्तख', 'कपास बत्तख', 'जलमुर्गी'],
+        reptilesEn: ['Indian Roofed & Flap-shell Turtles', 'Indian Bullfrog & Pond Frog tadpoles (feed heavily on algae)', 'Checkered Keelback'],
+        reptilesMr: ['पाणकासव', 'बेडकाच्या अळ्या (शेवाळ हे मुख्य अन्न!)', 'दिवड साप'],
+        reptilesHi: ['भारतीय जलीय कछुए', 'मेंढक के टैडपोल (मुख्य भोजन)', 'धोरा जल साँप'],
+        insectsEn: ['Mayfly, Caddisfly & Dragonfly nymphs', 'Water Beetles & Aquatic Midges'],
+        insectsMr: ['चतुर (Dragonfly) व पाणकीटकांच्या अळ्या', 'जलभुंगेरे'],
+        insectsHi: ['ड्रैगनफ्लाई व मेफ्लाई लार्वा', 'जलीय भृंग'],
+        howUsefulEn: 'Forms the microscopic oxygenating base of Pench stream and wetland food webs — feeding tadpoles, juvenile fish, snails, and waterfowl while cyanobacteria like Nostoc naturally fix nitrogen in wet forest soils.',
+        howUsefulMr: 'पेंचमधील ओढे व तळ्यांतील अन्नसाखळीचा पाया! शेवाळ पाण्यात प्राणवायू तयार करते आणि बेडकाच्या अळ्या, छोटे मासे व जलपक्ष्यांना अन्न पुरवते; नॉटॉकसारखे शेवाळ जमिनीत नत्र स्थिरीकरण करते.',
+        howUsefulHi: 'पेंच की जलधाराओं व तालाबों की खाद्य श्रृंखला का आधार — यह पानी में ऑक्सीजन बढ़ाता है और टैडपोल, मछलियों व जलपक्षियों का भोजन बनता है।',
+        dependencyRoles: [ROLE_LABELS.forage, ROLE_LABELS.herp_habitat]
+      };
+    }
+
+    if (isLichen) {
+      return {
+        animalsEn: ['Bark-foraging Squirrels & Langurs (share clean-air canopy)', 'Not grazed by large herbivores (slow-growing bio-indicator)'],
+        animalsMr: ['स्वच्छ हवेतील वृक्ष छत्रातील खारी व वन्यजीव (मोठे प्राणी खात नाहीत — शुद्ध हवेचे निदर्शक)'],
+        animalsHi: ['शुद्ध वायु वन के जीव (बड़े शाकाहारी नहीं खाते — स्वच्छ हवा के जैव-सूचक)'],
+        birdsEn: ['Purple Sunbird, Paradise Flycatcher, Common Iora & Fantail (collect lichen flakes to camouflage nests!)', 'Woodpeckers & Nuthatches'],
+        birdsMr: ['सूर्यपक्षी, नंदनवन स्वर्गीय नर्तक (Paradise Flycatcher) व सुभग (घरटी लपवण्यासाठी दगडफुलाचे तुकडे वापरतात!)', 'सुतारपक्षी'],
+        birdsHi: ['शकरखोरा, दूधराज (पैराडाइज़ फ्लाईकैचर) व आयोरा (घोंसलों के छलावरण हेतु लाइकेन उपयोग करते हैं!)', 'कठफोड़वा'],
+        reptilesEn: ['Bark Gecko (Hemidactylus — camouflaged directly on lichen-crusted bark!)', 'Indian Chameleon', 'Common Indian Tree Frog'],
+        reptilesMr: ['साल पाली (दगडफुल असलेल्या सालीवर अचूक छद्मावरण!)', 'भारतीय गिरगिट', 'वृक्ष बेडूक'],
+        reptilesHi: ['छाल छिपकली (लाइकेन वाली छाल पर अद्भुत छलावरण!)', 'भारतीय गिरगिट', 'वृक्ष मेंढक'],
+        insectsEn: ['Footman Moths (Lithosiini — caterpillars feed strictly on lichens!)', 'Bark-lice, Springtails & Lichen-mimic Spiders'],
+        insectsMr: ['लायकेन-भक्षक पतंग (अळ्या दगडफुलावर वाढतात)', 'सालीवरील सूक्ष्म कीटक व छद्मावरणी कोळी'],
+        insectsHi: ['लाइकेन-भक्षक पतंगे (लार्वा मेजबान)', 'छाल के सूक्ष्म कीट व छलावरणी मकड़ियाँ'],
+        howUsefulEn: 'Living air-purity bio-indicator of undisturbed Pench forest: songbirds weave lichen patches onto nest exteriors for camouflage, bark geckos blend seamlessly into lichen crusts, and specialized moth larvae feed on the thallus.',
+        howUsefulMr: 'प्रदूषणमुक्त शुद्ध जंगलाचे जिवंत निदर्शक! स्वर्गीय नर्तक व सुभग पक्षी घरटी लपवण्यासाठी दगडफूल वापरतात, साल पाली त्यात सहज मिसळून जातात आणि काही पतंगांच्या अळ्या यावर पोसल्या जातात.',
+        howUsefulHi: 'शुद्ध प्रदूषण-मुक्त जंगल का जीवित सूचक: दूधराज व आयोरा पक्षी घोंसलों को छिपाने के लिए लाइकेन लगाते हैं और छाल छिपकलियाँ इसमें सहज छिप जाती हैं।',
+        dependencyRoles: [ROLE_LABELS.cover, ROLE_LABELS.herp_habitat, ROLE_LABELS.host_plant]
+      };
+    }
+
+    // Forest Mushrooms & Wood-decaying Fungi (Termitomyces, Ganoderma, Pycnoporus, Astraeus, Auricularia, etc.)
+    return {
+      animalsEn: ['Wild Boar, Indian Giant Squirrel, Sambar & Porcupine (forage select seasonal mushrooms like Termitomyces)', 'Termites (Odontotermes — symbiotic fungal farmers!)'],
+      animalsMr: ['रानडुक्कर, शेकरू, सांबर व साळिंदर (अळंबी/टेकूडसारख्या निवडक बुरशी खातात)', 'वाळवी (Termitomyces सोबत सहजीवन!)'],
+      animalsHi: ['जंगली सूअर, गिलहरी, सांभर व साही (टर्मिटोमाइसीज़ जैसी चुनिंदा मशरूम खाते हैं)', 'दीमक (सहजीवी कवक कृषि!)'],
+      birdsEn: ['Indian Pitta, Jungle Babbler & Woodpeckers (hunt beetles & fly larvae breeding on decaying fungal brackets)'],
+      birdsMr: ['नवरंग पक्षी (Indian Pitta), सातभाई व सुतारपक्षी (बुरशीवरील भुंगेरे व कीटक टिपतात)'],
+      birdsHi: ['नवरंग (इंडियन पिट्टा), सातभाई व कठफोड़वा (कवक पर पनपने वाले कीट खाते हैं)'],
+      reptilesEn: ['Common Grass Skink & Forest Toads (forage on fungus gnats and springtails around damp logs)', 'Checkered Keelback (monsoon leaf litter)'],
+      reptilesMr: ['सापसुरळी / स्किंक व वन बेडूक (ओलसर लाकडावरील बुरशीच्या कीटकांची शिकार)'],
+      reptilesHi: ['स्किंक व वन टोड (गीली लकड़ी के कवक कीटों का शिकार)'],
+      insectsEn: ['Fungus-growing Termites (Odontotermes)', 'Pleasing Fungus Beetles (Erotylidae)', 'Fungus Gnats, Springtails & Forest Snails'],
+      insectsMr: ['वाळवी (Odontotermes)', 'बुरशी-भक्षक भुंगेरे (Fungus Beetles)', 'सूक्ष्म माश्या व गोगलगायी'],
+      insectsHi: ['कवक-पालक दीमक', 'फंगस बीटल (भृंग)', 'मक्खियाँ व वन घोंघे'],
+      howUsefulEn: 'Master recyclers of Pench forest ecosystems: wood-decaying brackets and soil fungi break down dead timber into rich humus, sustain symbiotic termite colonies (Termitomyces), and fuel insect food webs for pittas, babblers, and skinks.',
+      howUsefulMr: 'पेंच जंगलाचे नैसर्गिक विघटक! वाळलेले लाकूड व पालापाचोळा कुजवून सुपीक माती तयार करतात, वाळवीसोबत सहजीवन टिकवतात आणि भुंगेरे-कीटकांद्वारे नवरंग पक्षी व सापसुरळींना अन्न पुरवतात.',
+      howUsefulHi: 'पेंच वन के प्रमुख अपघटक: ये मृत लकड़ी को उपजाऊ ह्यूमस में बदलते हैं, दीमकों के साथ सहजीवन निभाते हैं और कीटों के माध्यम से पक्षियों व छिपकलियों का पोषण करते हैं।',
+      dependencyRoles: [ROLE_LABELS.forage, ROLE_LABELS.herp_habitat]
     };
   }
 

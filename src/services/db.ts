@@ -61,7 +61,11 @@ class GrassDB {
       !lower.startsWith('data:image/jpeg') &&
       !lower.startsWith('data:image/png') &&
       !lower.startsWith('data:image/webp') &&
-      !lower.startsWith('blob:')
+      !lower.startsWith('blob:') &&
+      !lower.startsWith('native-photo://') &&
+      !lower.startsWith('capacitor://') &&
+      !lower.startsWith('http://localhost/_capacitor_file_/') &&
+      !lower.startsWith('http://127.0.0.1/_capacitor_file_/')
     ) {
       return true;
     }

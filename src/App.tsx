@@ -51,6 +51,7 @@ import {
   flushPendingCommunitySpecies
 } from './services/communitySpecies';
 import { aiVoicePlayer } from './services/aiVoicePlayer';
+import { buildDetailedSpeciesVoiceScript } from './utils/speciesVoiceScript';
 import { offlineImageQueue } from './services/offlineImageQueue';
 import { subscribeToCommunityObservations, CommunityObservation } from './services/communityObservations';
 import { mapObservationsToSpeciesPhotos } from './utils/speciesResolver';
@@ -616,9 +617,27 @@ export default function App() {
               cachedPhotos={mergedSpeciesPhotos}
               currentLang={settings.language}
               communityPhotos={[]}
-              onBack={() => setInspectedSpecies(null)}
+              onBack={() => {
+                aiVoicePlayer.stop();
+                setInspectedSpecies(null);
+              }}
               onCompareWith={(sp, lookAlike) => setComparingPair({ first: sp, second: lookAlike })}
               onSelectSpecies={(nextSp) => {
+                aiVoicePlayer.unlockAudio();
+                const vSnap = aiVoicePlayer.getSnapshot();
+                if (vSnap.autoPlayEnabled) {
+                  const target = allSpecies.find((s) => s.id === nextSp.id) || nextSp;
+                  const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
+                  if (briefing.fullScript) {
+                    void aiVoicePlayer.speak({
+                      speciesId: target.id,
+                      text: briefing.fullScript,
+                      lang: settings.language,
+                      voiceName: vSnap.voicePersona,
+                      isAutoStart: false
+                    });
+                  }
+                }
                 setLastViewedSpeciesId(nextSp.id);
                 setInspectedSpecies(nextSp);
                 window.scrollTo({ top: 0, behavior: 'instant' });
@@ -653,6 +672,21 @@ export default function App() {
                   }}
                   onSelectSpecies={(sp) => {
                     savedScrollPos.current = window.scrollY;
+                    aiVoicePlayer.unlockAudio();
+                    const vSnap = aiVoicePlayer.getSnapshot();
+                    if (vSnap.autoPlayEnabled) {
+                      const target = allSpecies.find((s) => s.id === sp.id) || sp;
+                      const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
+                      if (briefing.fullScript) {
+                        void aiVoicePlayer.speak({
+                          speciesId: target.id,
+                          text: briefing.fullScript,
+                          lang: settings.language,
+                          voiceName: vSnap.voicePersona,
+                          isAutoStart: false
+                        });
+                      }
+                    }
                     setLastViewedSpeciesId(sp.id);
                     setInspectedSpecies(sp);
                     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -710,6 +744,21 @@ export default function App() {
                   onSelectedMonthIdChange={setSelectedMonthId}
                   onSelectSpecies={(sp) => {
                     savedScrollPos.current = window.scrollY;
+                    aiVoicePlayer.unlockAudio();
+                    const vSnap = aiVoicePlayer.getSnapshot();
+                    if (vSnap.autoPlayEnabled) {
+                      const target = allSpecies.find((s) => s.id === sp.id) || sp;
+                      const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
+                      if (briefing.fullScript) {
+                        void aiVoicePlayer.speak({
+                          speciesId: target.id,
+                          text: briefing.fullScript,
+                          lang: settings.language,
+                          voiceName: vSnap.voicePersona,
+                          isAutoStart: false
+                        });
+                      }
+                    }
                     setLastViewedSpeciesId(sp.id);
                     setInspectedSpecies(sp);
                     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -729,6 +778,21 @@ export default function App() {
                 currentLang={settings.language}
                 onSelectSpecies={(sp) => {
                   savedScrollPos.current = window.scrollY;
+                  aiVoicePlayer.unlockAudio();
+                  const vSnap = aiVoicePlayer.getSnapshot();
+                  if (vSnap.autoPlayEnabled) {
+                    const target = allSpecies.find((s) => s.id === sp.id) || sp;
+                    const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
+                    if (briefing.fullScript) {
+                      void aiVoicePlayer.speak({
+                        speciesId: target.id,
+                        text: briefing.fullScript,
+                        lang: settings.language,
+                        voiceName: vSnap.voicePersona,
+                        isAutoStart: false
+                      });
+                    }
+                  }
                   setLastViewedSpeciesId(sp.id);
                   setInspectedSpecies(sp);
                   window.scrollTo({ top: 0, behavior: 'instant' });
@@ -745,6 +809,21 @@ export default function App() {
                 observerName={settings.defaultObserverName}
                 onSelectSpecies={(sp) => {
                   savedScrollPos.current = window.scrollY;
+                  aiVoicePlayer.unlockAudio();
+                  const vSnap = aiVoicePlayer.getSnapshot();
+                  if (vSnap.autoPlayEnabled) {
+                    const target = allSpecies.find((s) => s.id === sp.id) || sp;
+                    const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
+                    if (briefing.fullScript) {
+                      void aiVoicePlayer.speak({
+                        speciesId: target.id,
+                        text: briefing.fullScript,
+                        lang: settings.language,
+                        voiceName: vSnap.voicePersona,
+                        isAutoStart: false
+                      });
+                    }
+                  }
                   setLastViewedSpeciesId(sp.id);
                   setInspectedSpecies(sp);
                   window.scrollTo({ top: 0, behavior: 'instant' });

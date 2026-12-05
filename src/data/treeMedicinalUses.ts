@@ -181,16 +181,6 @@ export const TREE_MEDICINAL_PROFILES: Record<string, TreeMedicinalProfile> = {
     ailmentsTreated: ['संधिवात व गुडघेदुखी (Osteoarthritis)', 'सांध्यांची सूज व कडकपणा', 'दमा व श्वसन सूज', 'जखमा व स्नायू वेदना'],
     therapeuticActions: ['प्रभावी शोथहर (Anti-inflammatory)', 'वेदनाशामक', 'वातहर (Anti-arthritic)']
   },
-  lagerstroemia_parvifolia: {
-    partsUsed: 'Stem bark, leaves, roots',
-    partsUsedMr: 'खोडाची साल, पाने, मुळे',
-    medicinalUses: 'Astringent bark decoction is traditionally used in central Indian forest belts to clean septic wounds, ease diarrhea, and soothe mouth inflammation; leaf extract is studied for antioxidant and blood-sugar support.',
-    medicinalUsesMr: 'लेण्डीयाच्या तुरट सालीचा काढा जुन्या जखमा धुण्यासाठी, तोंडाची सूज व जुलाबावर पारंपरिकरीत्या वापरला जातो; पानांमध्ये उपयुक्त अँटीऑक्सिडंट गुणधर्म असतात.',
-    preparationMethod: 'Prepare a mild wash by boiling 10 g crushed bark in 2 cups water for external wound cleansing.',
-    preparationMethodMr: '१० ग्रॅम सालीचा काढा करून स्वच्छ जखमा धुण्यासाठी बाह्य वापर करावा.',
-    ailmentsTreated: ['जखमा स्वच्छ करणे', 'जुलाब (पारंपरिक)', 'तोंडाची सूज'],
-    therapeuticActions: ['स्तंभक (Astringent)', 'जंतुनाशक (Antiseptic)', 'व्रणशोधक']
-  },
   dalbergia_latifolia: {
     partsUsed: 'Heartwood, stem bark, leaves',
     partsUsedMr: 'गाभ्याचे लाकूड, साल, पाने',

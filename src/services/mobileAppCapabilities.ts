@@ -21,7 +21,7 @@ export interface AppFolderStatus {
 }
 
 export const APP_VERSION = '2.4.0';
-export const APP_PACKAGE_ID = 'in.pench.flora.atlas';
+export const APP_PACKAGE_ID = 'com.gomen.grassfieldnotebook';
 export const APP_ROOT_FOLDER = 'PenchFloraAtlas';
 export const APP_SUBFOLDERS = ['catalog', 'photos', 'observations', 'exports', 'translations'] as const;
 

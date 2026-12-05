@@ -62,7 +62,6 @@ const CANONICAL_HARVEST_WINDOWS: Record<string, number[]> = {
   cynodon_dactylon: [10, 11, 12, 1, 2],
   ischaemum_indicum: [11, 12, 1],
   ischaemum_pilosa: [11, 12, 1],
-  apluuda_mutica: [11, 12, 1],
   apluda_mutica: [11, 12, 1],
   cymbopogon_martinii: [11, 12, 1],
   vetiveria_zizanioides: [11, 12, 1],
@@ -89,6 +88,7 @@ const CANONICAL_HARVEST_WINDOWS: Record<string, number[]> = {
   sesbania_bispinosa: [11, 12],
   vigna_trilobata: [10, 11, 12],
   abrus_precatorius: [12, 1, 2],
+  abrus_precatorius_med: [12, 1, 2],
 
   // Signature Satpura & Pench Forest Trees (Vanvruksha)
   tectona_grandis: [11, 12, 1, 2], // Teak papery balloon fruits ripen Nov–Feb

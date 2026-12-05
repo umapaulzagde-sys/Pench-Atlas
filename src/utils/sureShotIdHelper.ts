@@ -651,6 +651,15 @@ const CURATED_SURE_SHOTS: Record<string, CuratedSureShotEntry> = {
     fieldTestHi: 'सुर्ख लाल चमकदार बीज पर काला धब्बा देखते ही १००% रत्ती — कभी मुँह में न डालें!',
     fieldTestEn: 'Instant ID by scarlet seeds with black eye-spot; NEVER chew or swallow (lethal toxin).'
   },
+  abrus_precatorius_med: {
+    partType: 'seed',
+    sureShotMr: 'चकाकणारी लालभडक गोल गुंजा ज्याच्या एका टोकावर काळा ठिपका असतो (गुंज) — ही सुंदर बी अत्यंत विषारी आहे!',
+    sureShotHi: 'चमकदार सुर्ख लाल गोल बीज जिसके एक सिरे पर काला निशान होता है (रत्ती / गुंजा) — यह सुंदर बीज बेहद जहरीला होता है!',
+    sureShotEn: 'Glossy scarlet-red round seeds stamped with a jet-black spot at one end (Rosary Pea / Gunj) inside bursting pods — DEADLY POISONOUS if chewed!',
+    fieldTestMr: 'लाल रंगाच्या चमकदार बियावर काळा ठिपका पाहताच १००% गुंज — चुकूनही तोंडात टाकू नका!',
+    fieldTestHi: 'सुर्ख लाल चमकदार बीज पर काला धब्बा देखते ही १००% रत्ती — कभी मुँह में न डालें!',
+    fieldTestEn: 'Instant ID by scarlet seeds with black eye-spot; NEVER chew or swallow (lethal toxin).'
+  },
   mucuna_pruriens: {
     partType: 'fruit',
     sureShotMr: 'इंग्रजी S आकाराच्या जाड वाकड्या शेंगा ज्यावर चमकदार सोनेरी-तपकिरी कडक लव असते — हात लावताच अंगावर प्रचंड खाज सुटते (खाजकुइली)!',

@@ -65,6 +65,10 @@ import { SpeciesSafetyBanner } from './SpeciesSafetyBanner';
 import { SpeakSectionButton } from './SpeakSectionButton';
 import { ReportSpeciesImageModal } from './ReportSpeciesImageModal';
 import {
+  SpeciesFieldSpotterStrip,
+  SpeciesManagementAndReferencesSection
+} from './SpeciesEnhancedProfileSection';
+import {
   OnlineEncyclopediaPhoto,
   getCachedEncyclopediaGallery,
   buildOfflineEncyclopediaGallery
@@ -76,6 +80,12 @@ import {
   resumeAndroidBanner
 } from '../services/admobService';
 import { offlineImageQueue } from '../services/offlineImageQueue';
+import {
+  NATIVE_MEDIA_UPDATED_EVENT,
+  OfflineBundledPhoto,
+  getOfflinePhotosForSpeciesSync,
+  resolveOfflinePhotosForSpeciesAsync
+} from '../services/nativeStorage';
 import { buildDetailedSpeciesVoiceScript } from '../utils/speciesVoiceScript';
 import { GrassSpecies, GrassPhoto, Language } from '../types';
 import { fetchMultiSourceSpeciesPhotos } from '../services/wikimedia';
@@ -95,6 +105,7 @@ import { translateOfflineTextQuick } from '../services/translatorService';
 import { rescanGoogleTranslate } from '../utils/googleTranslateHelper';
 import { getSeedHarvestMonths } from '../utils/seedHarvestHelper';
 import { formatBotanicalHeight, normalizeBotanicalText } from '../utils/botanicalFormatter';
+import { buildCompleteSpeciesSharePayload } from '../utils/speciesShareFormatter';
 import { t } from '../utils/strings';
 import {
   uiSectionLabels,
@@ -129,6 +140,9 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
   onPhotosUpdated
 }) => {
   const [photos, setPhotos] = useState<GrassPhoto[]>([]);
+  const [bundledOfflinePhotos, setBundledOfflinePhotos] = useState<OfflineBundledPhoto[]>(() =>
+    getOfflinePhotosForSpeciesSync(species.id)
+  );
   const [encyclopediaUniquePhotos, setEncyclopediaUniquePhotos] = useState<OnlineEncyclopediaPhoto[]>(() => {
     const cached = getCachedEncyclopediaGallery(species.id);
     if (cached && cached.photos.length > 0) return cached.photos;
@@ -142,6 +156,33 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
   const [thumbFallbackUrls, setThumbFallbackUrls] = useState<Record<string, string>>({});
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
   const [shareToast, setShareToast] = useState(false);
+
+  // Hydrate all 5+ bundled offline ZIP photos for this species and refresh live when a Photo Pack installs
+  useEffect(() => {
+    let active = true;
+    const syncList = getOfflinePhotosForSpeciesSync(species.id);
+    setBundledOfflinePhotos(syncList);
+
+    const refreshBundled = async () => {
+      const resolved = await resolveOfflinePhotosForSpeciesAsync(species.id).catch(() => []);
+      if (active) {
+        setBundledOfflinePhotos(resolved);
+      }
+    };
+    void refreshBundled();
+
+    const handlePackUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ kind?: string }>)?.detail;
+      if (!detail?.kind || detail.kind === 'photos') {
+        void refreshBundled();
+      }
+    };
+    window.addEventListener(NATIVE_MEDIA_UPDATED_EVENT, handlePackUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(NATIVE_MEDIA_UPDATED_EVENT, handlePackUpdated);
+    };
+  }, [species.id]);
 
   const isOfflineTranslateMode =
     typeof navigator !== 'undefined' &&
@@ -259,26 +300,30 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
   useEffect(() => {
     const snap = aiVoicePlayer.getSnapshot();
-    aiVoicePlayer.stop();
     if (!snap.autoPlayEnabled || !detailedVoiceBriefing.fullScript) {
+      aiVoicePlayer.stop();
       return;
     }
-    const timer = window.setTimeout(() => {
-      const latest = aiVoicePlayer.getSnapshot();
-      if (!latest.autoPlayEnabled) return;
-      void aiVoicePlayer.speak({
-        speciesId: species.id,
-        text: detailedVoiceBriefing.fullScript,
-        lang: currentLang,
-        voiceName: latest.voicePersona,
-        isAutoStart: true
-      });
-    }, 450);
+    // If clicking the species tile already started audio for this exact species & language,
+    // keep playing seamlessly with zero interruption!
+    if (aiVoicePlayer.isActiveFor(species.id, currentLang)) {
+      return;
+    }
+    void aiVoicePlayer.speak({
+      speciesId: species.id,
+      text: detailedVoiceBriefing.fullScript,
+      lang: currentLang,
+      voiceName: snap.voicePersona,
+      isAutoStart: true
+    });
+  }, [species.id, currentLang, detailedVoiceBriefing.fullScript]);
+
+  // Stop voice cleanly only when leaving the species detail screen entirely
+  useEffect(() => {
     return () => {
-      window.clearTimeout(timer);
       aiVoicePlayer.stop();
     };
-  }, [species.id, currentLang, detailedVoiceBriefing.fullScript]);
+  }, []);
 
   const isVoicePlaying = voiceSnap.activeSpeciesId === species.id && voiceSnap.status === 'playing';
   const isVoiceConnecting = voiceSnap.activeSpeciesId === species.id && voiceSnap.status === 'connecting';
@@ -588,7 +633,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     [uniquePhotoMetaByNormUrl]
   );
 
-  // Merge primary verified hero photo + ALL "दुर्मिळ फोटो" (Pench local, flower, bark, seed, close-up) + remaining gallery
+  // Merge bundled offline ZIP photos (all 5+ distinct angles) + primary verified hero photo + encyclopedia + remaining gallery
   const realPhotos = React.useMemo(() => {
     const isValid = (url?: string, thumb?: string) =>
       Boolean(
@@ -599,24 +644,58 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       );
 
     const seen = new Set<string>();
+    const bundledSourceUrls = new Set<string>();
     const merged: GrassPhoto[] = [];
     const pushPhoto = (p: GrassPhoto) => {
       if (!isValid(p.url, p.thumbnailUrl)) return;
       const norm = p.url.split('?')[0].trim();
-      if (!norm || seen.has(norm)) return;
+      if (!norm || seen.has(norm) || bundledSourceUrls.has(norm)) return;
       seen.add(norm);
       merged.push(p);
     };
 
+    // 0. Bundled Offline Photo Pack images (images/<species_id>/1.jpg..5.jpg+) — instant 0ms multi-photo gallery offline & online
+    for (const bp of bundledOfflinePhotos) {
+      if (!bp?.src || !isValid(bp.src, bp.src)) continue;
+      if (bp.sourceUrl) {
+        bundledSourceUrls.add(bp.sourceUrl.split('?')[0].trim());
+      }
+      const normLocal = bp.src.split('?')[0].trim();
+      if (seen.has(normLocal)) continue;
+      seen.add(normLocal);
+      merged.push({
+        id: `bundled_offline_${species.id}_${bp.index}`,
+        speciesId: species.id,
+        url: bp.src,
+        thumbnailUrl: bp.src,
+        attribution: {
+          photographer: bp.photographer || 'Verified Botanical Archive',
+          license: bp.license || 'CC BY-SA 4.0',
+          source: bp.source || 'Offline HD Photo Pack',
+          caption: `${species.marathiName} (${species.scientificName}) — #${bp.index}`
+        },
+        isManualUpload: false,
+        addedAt: Date.now()
+      });
+    }
+
     const validCore = photos.filter((p) => isValid(p.url, p.thumbnailUrl));
-    // 1. Keep primary lead hero photo (or manual member upload) at index 0
-    if (validCore.length > 0) {
+    const offlineWithFullBundle = isOfflineTranslateMode && bundledOfflinePhotos.length >= 5;
+    const isLocallyAvailable = (url?: string) => {
+      if (!url) return false;
+      if (!url.startsWith('http')) return true;
+      return Boolean(dbService.getCachedObjectUrlSync(url));
+    };
+
+    // 1. Keep primary lead hero photo at front when no bundled offline photos exist, otherwise append after bundled set
+    if (validCore.length > 0 && (!offlineWithFullBundle || isLocallyAvailable(validCore[0].url))) {
       pushPhoto(validCore[0]);
     }
 
-    // 2. Immediately showcase "दुर्मिळ फोटो" right in the top slideshow (Pench local + flowers + bark + seeds + close-ups)
+    // 2. Immediately showcase encyclopedia photos (flowers + bark + seeds + close-ups)
     for (const up of encyclopediaUniquePhotos) {
       if (!isValid(up.url, up.thumbnailUrl)) continue;
+      if (offlineWithFullBundle && !isLocallyAvailable(up.url)) continue;
       pushPhoto({
         id: `enc_unique_${up.category}_${up.isPenchLocal ? 'pench_' : ''}${up.id}`,
         speciesId: species.id,
@@ -635,11 +714,12 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
     // 3. Append any remaining core curated/cached gallery photos
     for (let i = 1; i < validCore.length; i++) {
+      if (offlineWithFullBundle && !isLocallyAvailable(validCore[i].url)) continue;
       pushPhoto(validCore[i]);
     }
 
     return merged.slice(0, 30);
-  }, [photos, encyclopediaUniquePhotos, failedUrls, species.id, species.marathiName, species.scientificName]);
+  }, [photos, bundledOfflinePhotos, encyclopediaUniquePhotos, failedUrls, isOfflineTranslateMode, species.id, species.marathiName, species.scientificName]);
 
   const safeSelectedIndex = realPhotos.length > 0 ? Math.min(selectedPhotoIndex, realPhotos.length - 1) : 0;
   const activePhoto = realPhotos[safeSelectedIndex] || realPhotos[0] || null;
@@ -689,9 +769,13 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     (p: GrassPhoto | undefined) => {
       if (!p) return false;
       return Boolean(
+        p.id?.startsWith('bundled_offline_') ||
         (p.url && loadedPhotoUrls.has(p.url)) ||
         (p.thumbnailUrl && loadedPhotoUrls.has(p.thumbnailUrl)) ||
-        p.url.startsWith('data:')
+        p.url.startsWith('data:') ||
+        p.url.startsWith('blob:') ||
+        p.url.startsWith('native-photo://') ||
+        p.url.includes('_capacitor_file_')
       );
     },
     [loadedPhotoUrls]
@@ -843,49 +927,39 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       };
 
   const handleShareSpecies = async () => {
-    const primaryName = currentLang === 'en' ? species.englishName : species.marathiName;
-    const title = `${primaryName} (${species.scientificName})`;
-    const seedDesc = normalizeBotanicalText(translateSeedDescription(species.seedAppearance, currentLang));
-    const heightFormatted = formatBotanicalHeight(species.heightRange, currentLang);
-    const famName =
-      isTree || isMedicinal || isWeed
-        ? species.family
-        : species.plantType === 'legume' || species.family.includes('Fabaceae')
-        ? 'Fabaceae'
-        : 'Poaceae';
-    const atlasHeader = 'Flora and Grassland (Pench)';
-    const atlasCredit = '\n\n— Compiled by Govind Mendhe (govind.mendhe@gmail.com)';
-    const text =
-      (currentLang === 'en'
-        ? isTree
-          ? `${atlasHeader}\n${title}\nFamily: ${famName} | Stature: ${heightFormatted}\nSpot It Fast: ${normalizeBotanicalText(species.treeIdentification?.fieldQuickCheckEn || species.keyDiagnosticFeatures)}\nValue to Pench Wildlife: ${normalizeBotanicalText(species.treeWildlife?.howUsefulToAnimalsEn || species.ecologicalRole)}\nFruit & Seed: ${seedDesc}`
-          : isMedicinal
-          ? `${atlasHeader}\n${title}\nFamily: ${famName} | Parts Used: ${species.partsUsed || ''}\nUses: ${normalizeBotanicalText(species.medicinalUses || '')}\nPhenology: ${species.floweringSeason}\nSeed Morphology: ${seedDesc}`
-          : `${atlasHeader}\n${title}\nFamily: ${famName}${species.tribe ? ` (${species.tribe})` : ''} | Height: ${heightFormatted}\nForage Grade: ${palatabilityTranslations[species.palatability]?.en || species.palatability}\nPhenology: ${species.floweringSeason}\nSeed Morphology: ${seedDesc}`
-        : currentLang === 'hi'
-        ? isTree
-          ? `${atlasHeader}\n${title}\nकुल: ${famName} | ऊँचाई: ${heightFormatted}\nपहचान: ${normalizeBotanicalText(species.treeIdentification?.fieldQuickCheckEn || species.keyDiagnosticFeatures)}\nवन्यजीव उपयोग: ${normalizeBotanicalText(species.treeWildlife?.howUsefulToAnimalsEn || species.ecologicalRole)}\nफल व बीज: ${seedDesc}`
-          : isMedicinal
-          ? `${atlasHeader}\n${title}\nकुल: ${famName}\nउपयोगी भाग: ${species.partsUsed || ''}\nऔषधीय उपयोग: ${normalizeBotanicalText(species.medicinalUses || '')}\nफूल आने का समय: ${localizeSeason(species.floweringSeason, currentLang)}\nबीज विवरण: ${seedDesc}`
-          : `${atlasHeader}\n${title}\nकुल: ${famName}${species.tribe ? ` (${species.tribe})` : ''} | ऊँचाई: ${heightFormatted}\nचारा गुणवत्ता: ${palatabilityTranslations[species.palatability]?.hi || species.palatability}\nफूल आने का समय: ${localizeSeason(species.floweringSeason, currentLang)}\nबीज विवरण: ${seedDesc}`
-        : isTree
-        ? `${atlasHeader}\n${title}\nकुल: ${famName} | उंची: ${heightFormatted}\nक्षेत्रीय ओळख: ${normalizeBotanicalText(species.treeIdentification?.fieldQuickCheckMr || species.keyDiagnosticFeatures)}\nपेंच वन्यजीव उपयोग: ${normalizeBotanicalText(species.treeWildlife?.howUsefulToAnimalsMr || species.ecologicalRole)}\nफळ व बिया: ${seedDesc}`
-        : isMedicinal
-        ? `${atlasHeader}\n${title}\nकुल: ${famName}\nउपयोगी भाग: ${species.partsUsedMr || species.partsUsed || ''}\nप्रमुख औषधी उपयोग: ${normalizeBotanicalText(species.medicinalUsesMr || species.medicinalUses || '')}\nफुलोरा काळ: ${localizeSeason(species.floweringSeason, currentLang)}\nबीज आकारशास्त्र: ${seedDesc}`
-        : `${atlasHeader}\n${title}\nकुल: ${famName}${species.tribe ? ` (${species.tribe})` : ''} | उंची: ${heightFormatted}\nचारा प्रत: ${palatabilityTranslations[species.palatability]?.[currentLang] || species.palatability}\nफुलोरा काळ: ${localizeSeason(species.floweringSeason, currentLang)}\nबीज आकारशास्त्र: ${seedDesc}`) +
-      atlasCredit;
+    const { title, text } = buildCompleteSpeciesSharePayload(species, allSpecies, currentLang);
     try {
-      if (navigator.share) {
+      if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({ title, text });
         return;
       }
-    } catch {}
+    } catch (err) {
+      // If user explicitly cancelled the native share sheet, do not show a fallback copy toast
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+    }
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
         setShareToast(true);
         setTimeout(() => setShareToast(false), 3000);
+        return;
       }
+    } catch {}
+    // Legacy WebView fallback copy
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setShareToast(true);
+      setTimeout(() => setShareToast(false), 3000);
     } catch {}
   };
 
@@ -1200,7 +1274,11 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               key={`hero_${species.id}_${safeSelectedIndex}_${displayHeroUrl}`}
               src={displayHeroUrl}
               speciesId={species.id}
-              usePrimarySpeciesOverride={safeSelectedIndex === 0 && !activePhoto?.isManualUpload}
+              usePrimarySpeciesOverride={
+                safeSelectedIndex === 0 &&
+                !activePhoto?.isManualUpload &&
+                !activePhoto?.id?.startsWith('bundled_offline_')
+              }
               lowBandwidthMode="progressive"
               fallbackSrcs={
                 activePhoto?.thumbnailUrl && activePhoto.thumbnailUrl !== displayHeroUrl
@@ -1321,7 +1399,11 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                     <CachedImg
                       src={displayHeroUrl}
                       speciesId={species.id}
-                      usePrimarySpeciesOverride={safeSelectedIndex === 0 && !activePhoto?.isManualUpload}
+                      usePrimarySpeciesOverride={
+                        safeSelectedIndex === 0 &&
+                        !activePhoto?.isManualUpload &&
+                        !activePhoto?.id?.startsWith('bundled_offline_')
+                      }
                       lowBandwidthMode="progressive"
                       alt=""
                       referrerPolicy="no-referrer"
@@ -1660,7 +1742,12 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             <CachedImg
               src={customLightboxPhoto ? customLightboxPhoto.url : displayHeroUrl}
               speciesId={customLightboxPhoto ? undefined : species.id}
-              usePrimarySpeciesOverride={!customLightboxPhoto && safeSelectedIndex === 0 && !activePhoto?.isManualUpload}
+              usePrimarySpeciesOverride={
+                !customLightboxPhoto &&
+                safeSelectedIndex === 0 &&
+                !activePhoto?.isManualUpload &&
+                !activePhoto?.id?.startsWith('bundled_offline_')
+              }
               alt={customLightboxPhoto?.title || species.marathiName}
               referrerPolicy="no-referrer"
               draggable={false}
@@ -2294,6 +2381,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
         {/* Grass Grazing Stage Guide: Starting/Tender Phase vs. Matured Phase */}
         <GrassGrazingStageCard species={species} currentLang={currentLang} />
+
+        {/* Conservation Status, 5-Second Field Spotter, Sensory Clues, Fire/Grazing & 1-Point Look-Alike Diff */}
+        <SpeciesFieldSpotterStrip
+          species={species}
+          allSpecies={allSpecies}
+          currentLang={currentLang}
+          onCompareWith={onCompareWith}
+        />
 
         {/* 100% Sure-Shot Unique Identity Check + Zoomable Identifying Part Photo */}
         <SureShotIdentityCard
@@ -3924,61 +4019,15 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
           </div>
         )}
 
-        {/* Compact Botanical Reference Portals & Photo Credits Footer */}
-        <div className="border-t border-white/12 pt-4 mt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-200/85">
-              <Globe className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span>
-                {currentLang === 'mr'
-                  ? 'अधिक शास्त्रीय संदर्भ:'
-                  : 'Botanical references:'}
-              </span>
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <a
-                href={`https://www.inaturalist.org/taxa/search?q=${encodeURIComponent(species.scientificName)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-200 hover:bg-white/18 font-bold bg-white/10 px-2.5 py-1 rounded-lg border border-white/15 text-xs transition-colors"
-              >
-                iNaturalist ↗
-              </a>
-              <a
-                href={`https://www.gbif.org/species/search?q=${encodeURIComponent(species.scientificName)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-200 hover:bg-white/18 font-bold bg-white/10 px-2.5 py-1 rounded-lg border border-white/15 text-xs transition-colors"
-              >
-                GBIF ↗
-              </a>
-              <a
-                href={`https://indiabiodiversity.org/species/list?query=${encodeURIComponent(species.scientificName)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-200 hover:bg-white/18 font-bold bg-white/10 px-2.5 py-1 rounded-lg border border-white/15 text-xs transition-colors"
-              >
-                IBP ↗
-              </a>
-              <a
-                href={`https://powo.science.kew.org/results?q=${encodeURIComponent(species.scientificName)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-200 hover:bg-white/18 font-bold bg-white/10 px-2.5 py-1 rounded-lg border border-white/15 text-xs transition-colors"
-              >
-                Kew POWO ↗
-              </a>
-              <a
-                href={`https://commons.wikimedia.org/wiki/Special:Search?search=${encodeURIComponent(species.scientificName)}&ns0=0&ns6=1&ns14=1`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-200 hover:bg-white/18 font-bold bg-white/10 px-2.5 py-1 rounded-lg border border-white/15 text-xs transition-colors"
-              >
-                Wikimedia ↗
-              </a>
-            </div>
-          </div>
+        {/* Pench Micro-Habitat, Meadow Restoration/Propagation, Regional/Gondi Names, Synonyms & Verified References */}
+        <SpeciesManagementAndReferencesSection
+          species={species}
+          allSpecies={allSpecies}
+          currentLang={currentLang}
+        />
 
+        {/* Photo Credits Accordion */}
+        <div className="border-t border-white/12 pt-4 mt-4 space-y-3">
           <button
             type="button"
             onClick={() => setShowAttribution((prev) => !prev)}

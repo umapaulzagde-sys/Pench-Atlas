@@ -63,7 +63,43 @@ const TOXIC_GENERA_OR_SPECIES: Array<{
     lookAlikeEn: 'Easily confused with edible Termitomyces mushrooms; check for greenish spore print and scaly cap.'
   },
   {
-    pattern: /abrus\s+precatorius|gloriosa\s+superba|datura|cascabela|thevetia|nerium|ricinus|strychnos\s+nux|calotropis|argemone\s+mexicana|jatropha|euphorbia\s+tirucalli|euphorbia\s+neriifolia|lantana\s+camara/i,
+    pattern: /cleistanthus\s+collinus/i,
+    reasonMr: 'गरारी (Cleistanthus collinus) ही मध्य भारतातील अत्यंत प्राणघातक विषारी वनस्पती आहे — पानांचा काढा किंवा रस हृदयाची धडधड व मूत्रपिंड निकामी करू शकतो.',
+    reasonHi: 'गरारी (Cleistanthus collinus) मध्य भारत का अत्यंत प्राणघातक विषैला वृक्ष है — पत्तियों का रस हृदय व गुर्दे के लिए घातक है।',
+    reasonEn: 'Highly lethal toxic forest tree (Garari) — leaves contain cleistanthin glycosides causing fatal hypokalemia and cardiac arrhythmia.',
+    tipsMr: [
+      'पाने, साल किंवा फळे चुकूनही चाखू नका; गुरांना किंवा शेळ्यांना पाने खाऊ देऊ नका.',
+      'पाण्याचा स्रोत किंवा तलावात गरारीच्या फांद्या टाकणे टाळा.'
+    ],
+    tipsHi: [
+      'पत्तियाँ, छाल या फल कभी न चखें; मवेशियों को पत्तियाँ चरने से रोकें।',
+      'जलस्रोतों में इसकी टहनियाँ न डालें।'
+    ],
+    tipsEn: [
+      'Never taste leaves, bark, or fruits; keep livestock away from cut foliage.',
+      'Do not discard cut branches into streams or wildlife waterholes.'
+    ]
+  },
+  {
+    pattern: /semecarpus\s+anacardium/i,
+    reasonMr: 'बिब्ब्याच्या (Semecarpus anacardium) काळ्या फळातील तेल (Bhilawanol/Urushiol) त्वचेवर तीव्र फोड, जळजळ आणि काळे डाग पाडते.',
+    reasonHi: 'भिलावा (Semecarpus anacardium) के काले फल का तेल त्वचा पर गंभीर फफोले और जलन पैदा करता है।',
+    reasonEn: 'Black pericarp oil (bhilawanol/urushiol) is a potent vesicant causing severe blistering contact dermatitis.',
+    tipsMr: [
+      'कच्च्या किंवा काळ्या फळाचा रस उघड्या हाताने स्पर्श करू नका; फळाचा फक्त केशरी मांसल देठ (गोडंबीचा भाग) वेगळा असतो.',
+      'तेल लागल्यास लगेच भरपूर थंड पाणी व साबणाने धुवा.'
+    ],
+    tipsHi: [
+      'काले नट का तेल नंगे हाथों से न छुएं; आँखों व चेहरे से दूर रखें।',
+      'संपर्क होने पर तुरंत ठंडे पानी व साबुन से धो लें।'
+    ],
+    tipsEn: [
+      'Never crack the black nut bare-handed or allow oil near eyes or face.',
+      'Wash immediately with cool water and soap if sap contacts skin.'
+    ]
+  },
+  {
+    pattern: /abrus\s+precatorius|gloriosa\s+superba|datura|cascabela|thevetia|nerium|ricinus|strychnos\s+nux|calotropis|argemone\s+mexicana|jatropha|euphorbia\s+tirucalli|euphorbia\s+neriifolia|euphorbia\s+heterophylla|ipomoea\s+carnea|xanthium\s+strumarium|lantana\s+camara/i,
     reasonMr: 'या वनस्पतीमध्ये तीव्र विषारी अल्कलॉइड्स/रस (Latex/Toxins) असतात; अयोग्य सेवनाने किंवा डोळ्यांत रस गेल्यास धोका होऊ शकतो.',
     reasonHi: 'इस पौधे में तीव्र विषैले तत्व/दूध (लैटेक्स) होते हैं; गलत सेवन या आंखों के संपर्क से खतरा हो सकता है।',
     reasonEn: 'Contains potent toxic alkaloids or caustic sap/latex; ingestion or eye contact poses serious risk.',
@@ -78,6 +114,24 @@ const TOXIC_GENERA_OR_SPECIES: Array<{
     tipsEn: [
       'Keep seeds, tubers, and milky latex strictly away from mouth, eyes, and broken skin.',
       'Hazardous to grazing livestock; handle carefully during field documentation.'
+    ]
+  },
+  {
+    pattern: /sorghum\s+halepense/i,
+    reasonMr: 'बारू गवताच्या (Sorghum halepense) दुष्काळग्रस्त कोवळ्या कोंबांमध्ये सायनाइड (HCN / Prussic acid) तयार होऊ शकते, ज्यामुळे गुरांना विषबाधा होऊ शकते.',
+    reasonHi: 'जॉनसन घास (Sorghum halepense) के सूखा-प्रभावित कोमल अंकुरों में प्रूसिक एसिड (HCN) बन सकता है, जो पशुओं के लिए विषाक्त है।',
+    reasonEn: 'Young, drought-stressed, or wilted shoots accumulate cyanogenic glycosides (prussic acid / HCN) hazardous to grazing cattle.',
+    tipsMr: [
+      'दुष्काळानंतर लगेच आलेले कोवळे फुटवे (५० सेमीपेक्षा कमी उंचीचे) थेट गुरांना चारू नका.',
+      'पूर्ण परिपक्व झालेले किंवा सुकवलेले वाळलेले गवत तुलनेने सुरक्षित असते.'
+    ],
+    tipsHi: [
+      'सूखे के बाद निकले छोटे कोमल अंकुर (<50 cm) सीधे मवेशियों को न चराएं।',
+      'पूर्ण विकसित या अच्छी तरह सूखी घास अपेक्षाकृत सुरक्षित होती है।'
+    ],
+    tipsEn: [
+      'Avoid grazing livestock on young (<50 cm), drought-stressed, or frost-damaged regrowth.',
+      'Mature flowering culms or properly cured dry hay have much lower HCN risk.'
     ]
   },
   {

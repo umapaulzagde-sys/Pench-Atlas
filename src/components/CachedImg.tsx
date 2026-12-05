@@ -200,6 +200,25 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
       return;
     }
 
+    if (currentCandidate.startsWith('native-photo://')) {
+      (async () => {
+        const blobUrl = await dbService.getOfflineImageObjectUrl(currentCandidate).catch(() => null);
+        if (!active) return;
+        if (blobUrl) {
+          setResolvedSrc(blobUrl);
+          setIsShowingPlaceholderThumb(false);
+          setFailedCompletely(false);
+        } else if (candidateIndex + 1 < candidates.length) {
+          setCandidateIndex((idx) => idx + 1);
+        } else {
+          setFailedCompletely(true);
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }
+
     if (!currentCandidate.startsWith('http')) {
       setResolvedSrc(currentCandidate);
       setIsShowingPlaceholderThumb(false);

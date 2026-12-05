@@ -1,11 +1,17 @@
 /**
- * Automated HD Species Photo Pack ZIP Builder (Node / GitHub Actions)
+ * Automated Multi-Photo HD Species Pack ZIP Builder (Node / GitHub Actions)
  *
- * Builds `grass-hd-photos-pack.zip` (or `grass-hd-photos-update.zip`) directly from the
- * verified species dataset and curated botanical photo index so the admin never has to
- * manually download or upload 400+ photos from a browser.
+ * Fetches at least 5 distinct, verified, high-resolution reference photos per species
+ * from iNaturalist (research-grade observations + taxon photos) with automatic fallback
+ * to Wikimedia Commons and Wikipedia whenever a primary source returns fewer than 5 images.
  *
- * Output ZIP format is 100% compatible with `extractPhotoZipBuffer` in `src/services/nativeStorage.ts`.
+ * ZIP Layout (100% compatible with `extractPhotoZipBuffer` in `src/services/nativeStorage.ts`):
+ *  - images/<species_id>/1.jpg
+ *  - images/<species_id>/2.jpg
+ *  - images/<species_id>/3.jpg
+ *  - images/<species_id>/4.jpg
+ *  - images/<species_id>/5.jpg
+ *  - photo-manifest.json
  */
 
 import fs from 'node:fs';
@@ -17,26 +23,40 @@ import {
   getCuratedPhotoForSpecies,
   getCuratedPhotoGalleryForSpecies
 } from '../src/data/speciesPhotoIndex';
+import {
+  BotanicalAngleTag,
+  fetchMultiSourceCandidatesForSpecies
+} from '../src/services/multiPhotoFetcher';
 
 interface ManifestFileEntry {
   speciesId: string;
   scientificName: string;
   marathiName: string;
+  index: number;
   fileName: string;
   bytes: number;
+  width?: number;
+  height?: number;
   sourceUrl: string;
+  source: string;
+  photographer: string;
+  license: string;
+  angleTag: BotanicalAngleTag;
 }
 
 const OUT_DIR = path.resolve(process.cwd(), 'dist-packs');
 const SAFE_ZIP_NAME_RE = /^[a-zA-Z0-9._-]+\.zip$/;
-const MIN_IMAGE_BYTES = 512;
+const MIN_IMAGE_BYTES = 5_000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MIN_IMAGE_WIDTH = 360;
+const MIN_IMAGE_HEIGHT = 260;
 const REQUEST_TIMEOUT_MS = 16_000;
 
 function parseCliArgs(argv: string[]) {
   let outFile = 'grass-hd-photos-pack.zip';
   let limit = 0;
-  let concurrency = 4;
+  let concurrency = 3;
+  let minPhotos = 5;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -47,7 +67,10 @@ function parseCliArgs(argv: string[]) {
       if (Number.isFinite(parsed) && parsed > 0) limit = parsed;
     } else if (arg === '--concurrency' && argv[i + 1]) {
       const parsed = Number.parseInt(argv[++i], 10);
-      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 8) concurrency = parsed;
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 6) concurrency = parsed;
+    } else if (arg === '--min-photos' && argv[i + 1]) {
+      const parsed = Number.parseInt(argv[++i], 10);
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10) minPhotos = parsed;
     }
   }
 
@@ -55,7 +78,7 @@ function parseCliArgs(argv: string[]) {
     throw new Error(`Invalid output filename "${outFile}". Only safe .zip filenames are permitted.`);
   }
 
-  return { outFile, limit, concurrency };
+  return { outFile, limit, concurrency, minPhotos };
 }
 
 function isSafePublicHttpUrl(rawUrl: string): boolean {
@@ -99,11 +122,8 @@ function isSafePublicHttpUrl(rawUrl: string): boolean {
 
 function detectImageExtension(buf: Uint8Array): 'jpg' | 'png' | 'webp' | null {
   if (buf.byteLength < 12) return null;
-  // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
-  // WebP: RIFF....WEBP
   if (
     buf[0] === 0x52 &&
     buf[1] === 0x49 &&
@@ -119,9 +139,98 @@ function detectImageExtension(buf: Uint8Array): 'jpg' | 'png' | 'webp' | null {
   return null;
 }
 
+/**
+ * Pure-JS image dimension reader for JPEG, PNG, and WebP headers so blurry/tiny
+ * thumbnails (< 360x260px) are rejected even without native image libraries.
+ */
+function readImageDimensions(
+  buf: Uint8Array,
+  ext: 'jpg' | 'png' | 'webp'
+): { width: number; height: number } | null {
+  try {
+    if (ext === 'png' && buf.byteLength >= 24) {
+      const width =
+        ((buf[16] << 24) | (buf[17] << 16) | (buf[18] << 8) | buf[19]) >>> 0;
+      const height =
+        ((buf[20] << 24) | (buf[21] << 16) | (buf[22] << 8) | buf[23]) >>> 0;
+      if (width > 0 && height > 0) return { width, height };
+    }
+
+    if (ext === 'jpg') {
+      let offset = 2;
+      while (offset + 9 < buf.byteLength) {
+        if (buf[offset] !== 0xff) {
+          offset += 1;
+          continue;
+        }
+        const marker = buf[offset + 1];
+        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
+        if (
+          (marker >= 0xc0 && marker <= 0xc3) ||
+          (marker >= 0xc5 && marker <= 0xc7) ||
+          (marker >= 0xc9 && marker <= 0xcb) ||
+          (marker >= 0xcd && marker <= 0xcf)
+        ) {
+          const height = (buf[offset + 5] << 8) | buf[offset + 6];
+          const width = (buf[offset + 7] << 8) | buf[offset + 8];
+          if (width > 0 && height > 0) return { width, height };
+          break;
+        }
+        if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) {
+          offset += 2;
+          continue;
+        }
+        const segLen = (buf[offset + 2] << 8) | buf[offset + 3];
+        if (segLen < 2) break;
+        offset += 2 + segLen;
+      }
+    }
+
+    if (ext === 'webp' && buf.byteLength >= 30) {
+      const chunk = String.fromCharCode(buf[12], buf[13], buf[14], buf[15]);
+      if (chunk === 'VP8X') {
+        const width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+        const height = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+        return { width, height };
+      }
+      if (chunk === 'VP8 ' && buf.byteLength >= 30) {
+        const width = (buf[26] | (buf[27] << 8)) & 0x3fff;
+        const height = (buf[28] | (buf[29] << 8)) & 0x3fff;
+        if (width > 0 && height > 0) return { width, height };
+      }
+      if (chunk === 'VP8L' && buf.byteLength >= 25) {
+        const b0 = buf[21];
+        const b1 = buf[22];
+        const b2 = buf[23];
+        const b3 = buf[24];
+        const width = 1 + (((b1 & 0x3f) << 8) | b0);
+        const height = 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6));
+        return { width, height };
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function computeByteFingerprint(bytes: Uint8Array): string {
+  const len = bytes.byteLength;
+  const sampleCount = 24;
+  let hash = 2166136261 >>> 0;
+  for (let i = 0; i < sampleCount; i++) {
+    const pos = Math.min(len - 1, Math.floor((i * len) / sampleCount));
+    hash = Math.imul(hash ^ bytes[pos], 16777619) >>> 0;
+  }
+  return `${len}:${hash.toString(16)}`;
+}
+
 async function fetchValidatedImage(
   url: string
-): Promise<{ bytes: Uint8Array; ext: 'jpg' | 'png' | 'webp' } | null> {
+): Promise<{
+  bytes: Uint8Array;
+  ext: 'jpg' | 'png' | 'webp';
+  width?: number;
+  height?: number;
+} | null> {
   if (!isSafePublicHttpUrl(url)) return null;
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -129,14 +238,14 @@ async function fetchValidatedImage(
       const resp = await fetch(url, {
         redirect: 'follow',
         headers: {
-          'User-Agent': 'FloraGrasslandPench-PackBuilder/1.0 (Botanical Field Atlas)',
+          'User-Agent': 'FloraGrasslandPench-PackBuilder/2.0 (Botanical Field Atlas)',
           Accept: 'image/jpeg,image/webp,image/png,image/*;q=0.8'
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
       if (!resp.ok) {
         if (resp.status === 429 || resp.status >= 500) {
-          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
           continue;
         }
         return null;
@@ -147,7 +256,17 @@ async function fetchValidatedImage(
       }
       const ext = detectImageExtension(arr);
       if (!ext) return null;
-      return { bytes: arr, ext };
+
+      const dims = readImageDimensions(arr, ext);
+      if (dims) {
+        if (dims.width < MIN_IMAGE_WIDTH || dims.height < MIN_IMAGE_HEIGHT) {
+          return null;
+        }
+        const ratio = Math.max(dims.width / dims.height, dims.height / dims.width);
+        if (ratio > 4.2) return null;
+      }
+
+      return { bytes: arr, ext, width: dims?.width, height: dims?.height };
     } catch {
       if (attempt === 0) {
         await new Promise((r) => setTimeout(r, 600));
@@ -170,7 +289,7 @@ function loadOptionalCuratedJson(): Record<string, { photoUrl?: string }> {
 }
 
 async function main() {
-  const { outFile, limit, concurrency } = parseCliArgs(process.argv.slice(2));
+  const { outFile, limit, concurrency, minPhotos } = parseCliArgs(process.argv.slice(2));
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const outputPath = path.resolve(OUT_DIR, outFile);
@@ -182,13 +301,17 @@ async function main() {
   const speciesList = limit > 0 ? coreGrassSpecies.slice(0, limit) : coreGrassSpecies;
   const total = speciesList.length;
 
-  console.log(`[PhotoPack] Building ${outFile} for ${total} species (concurrency=${concurrency})...`);
+  console.log(
+    `[PhotoPack] Building ${outFile} for ${total} species (target=${minPhotos} photos/species, concurrency=${concurrency})...`
+  );
 
   const zip = new JSZip();
   const manifestEntries: ManifestFileEntry[] = [];
+  const speciesSummary: Record<string, { scientificName: string; count: number; files: string[] }> = {};
   let completed = 0;
-  let succeeded = 0;
-  let skipped = 0;
+  let speciesWithFullSet = 0;
+  let totalImagesSaved = 0;
+  let skippedSpecies = 0;
   let cursor = 0;
 
   const worker = async () => {
@@ -202,72 +325,150 @@ async function main() {
       const gallery = getCuratedPhotoGalleryForSpecies(sp.id, sp.scientificName);
       const jsonHit = extraCurated[sp.id]?.photoUrl;
 
-      const candidateUrls = Array.from(
-        new Set(
-          [
-            curated?.photoUrl,
-            sp.defaultPhotoUrl,
-            jsonHit,
-            ...gallery.slice(0, 2).map((g) => g.photoUrl)
-          ].filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)))
-        )
-      );
+      const seeds: Array<{
+        url: string;
+        source?: string;
+        photographer?: string;
+        license?: string;
+        caption?: string;
+      }> = [];
 
-      let written = false;
-      for (const candidateUrl of candidateUrls) {
-        const fetched = await fetchValidatedImage(candidateUrl);
+      if (curated?.photoUrl) {
+        seeds.push({
+          url: curated.photoUrl,
+          source: curated.source,
+          photographer: curated.photographer,
+          license: curated.license,
+          caption: curated.caption
+        });
+      }
+      if (sp.defaultPhotoUrl) {
+        seeds.push({
+          url: sp.defaultPhotoUrl,
+          source: sp.photoAttribution?.source,
+          photographer: sp.photoAttribution?.photographer,
+          license: sp.photoAttribution?.license,
+          caption: sp.photoAttribution?.caption
+        });
+      }
+      if (jsonHit) {
+        seeds.push({ url: jsonHit, source: 'Curated Botanical Archive' });
+      }
+      for (const g of gallery) {
+        if (g.photoUrl) {
+          seeds.push({
+            url: g.photoUrl,
+            source: g.source,
+            photographer: g.photographer,
+            license: g.license,
+            caption: g.caption
+          });
+        }
+      }
+
+      const candidates = await fetchMultiSourceCandidatesForSpecies({
+        speciesId: sp.id,
+        scientificName: sp.scientificName,
+        plantType: sp.plantType,
+        minPhotos,
+        desiredCandidates: minPhotos + 7,
+        seedUrls: seeds,
+        timeoutMs: REQUEST_TIMEOUT_MS
+      });
+
+      const seenFingerprints = new Set<string>();
+      const savedFiles: string[] = [];
+
+      for (const cand of candidates) {
+        if (savedFiles.length >= minPhotos) break;
+        const fetched = await fetchValidatedImage(cand.url);
         if (!fetched) continue;
 
-        const fileName = `${safeId}.${fetched.ext}`;
+        const fp = computeByteFingerprint(fetched.bytes);
+        if (seenFingerprints.has(fp)) continue;
+        seenFingerprints.add(fp);
+
+        const photoIdx = savedFiles.length + 1;
+        // Standard indexed naming convention: images/<species_id>/1.jpg, 2.jpg, 3.jpg, 4.jpg, 5.jpg
+        const fileExt = fetched.ext === 'jpg' ? 'jpg' : fetched.ext;
+        const fileName = `images/${safeId}/${photoIdx}.${fileExt}`;
+
         zip.file(fileName, fetched.bytes);
+        savedFiles.push(fileName);
+        totalImagesSaved += 1;
+
         manifestEntries.push({
           speciesId: sp.id,
           scientificName: sp.scientificName,
           marathiName: sp.marathiName,
+          index: photoIdx,
           fileName,
           bytes: fetched.bytes.byteLength,
-          sourceUrl: candidateUrl
+          width: fetched.width ?? cand.width,
+          height: fetched.height ?? cand.height,
+          sourceUrl: cand.url,
+          source: cand.source,
+          photographer: cand.photographer,
+          license: cand.license,
+          angleTag: cand.angleTag
         });
-        succeeded += 1;
-        written = true;
-        break;
       }
 
-      if (!written) {
-        skipped += 1;
+      if (savedFiles.length > 0) {
+        speciesSummary[sp.id] = {
+          scientificName: sp.scientificName,
+          count: savedFiles.length,
+          files: savedFiles
+        };
+        if (savedFiles.length >= minPhotos) {
+          speciesWithFullSet += 1;
+        }
+      } else {
+        skippedSpecies += 1;
       }
 
       completed += 1;
-      if (completed % 25 === 0 || completed === total) {
-        console.log(
-          `[PhotoPack] Progress: ${completed}/${total} (${succeeded} packed, ${skipped} skipped)`
-        );
-      }
+      console.log(
+        `[PhotoPack] Packing species ${completed}/${total} — ${savedFiles.length}/${minPhotos} images saved (${sp.scientificName})`
+      );
+
+      // Gentle delay to stay well within iNaturalist/Wikimedia public API rate limits
+      await new Promise((r) => setTimeout(r, 120));
     }
   };
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, total)) }, () => worker()));
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, Math.max(1, total)) }, () => worker())
+  );
 
   if (manifestEntries.length === 0) {
     throw new Error('No species photos could be fetched. Aborting ZIP generation.');
   }
 
-  // Sort manifest deterministically by speciesId
-  manifestEntries.sort((a, b) => a.speciesId.localeCompare(b.speciesId));
+  // Sort manifest deterministically by speciesId then image index
+  manifestEntries.sort((a, b) =>
+    a.speciesId !== b.speciesId ? a.speciesId.localeCompare(b.speciesId) : a.index - b.index
+  );
 
   const isPartial = outFile.includes('update');
   const manifest = {
+    version: 2,
     generatedAt: new Date().toISOString(),
     mode: isPartial ? 'partial' : 'full',
     isPartialUpdate: isPartial,
     scope: limit > 0 ? `limit_${limit}` : 'all',
+    photosPerSpeciesTarget: minPhotos,
+    totalSpecies: Object.keys(speciesSummary).length,
     totalFiles: manifestEntries.length,
+    speciesSummary,
     files: manifestEntries
   };
 
   zip.file('photo-manifest.json', JSON.stringify(manifest, null, 2));
 
-  console.log(`[PhotoPack] Packing ${manifestEntries.length} verified photos into ${outputPath}...`);
+  console.log(
+    `[PhotoPack] Packing ${manifestEntries.length} verified photos (${Object.keys(speciesSummary).length} species, ${speciesWithFullSet} with ${minPhotos}/${minPhotos}) into ${outputPath}...`
+  );
   const zipBuffer = await zip.generateAsync({
     type: 'nodebuffer',
     compression: 'STORE'
@@ -276,7 +477,7 @@ async function main() {
   fs.writeFileSync(outputPath, zipBuffer);
   const mb = (zipBuffer.byteLength / (1024 * 1024)).toFixed(2);
   console.log(
-    `[PhotoPack] Done! Wrote ${outFile} (${mb} MB, ${manifestEntries.length} photos, ${skipped} skipped).`
+    `[PhotoPack] Done! Wrote ${outFile} (${mb} MB, ${manifestEntries.length} photos across ${Object.keys(speciesSummary).length} species, ${skippedSpecies} skipped).`
   );
 }
 

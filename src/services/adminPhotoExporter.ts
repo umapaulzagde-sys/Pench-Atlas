@@ -1,30 +1,44 @@
 /**
- * Admin Batch HD Species Photo ZIP Exporter (Web / AI Studio Preview ONLY)
+ * Admin Multi-Photo HD Species ZIP Generator (Browser / Desktop Web Preview)
  *
- * - Runs as a resilient module-level singleton so React re-renders or closing the About dialog
- *   NEVER cancel an active export mid-run!
- * - Uses memory-safe STORE ZIP mode (JPEGs are already compressed; DEFLATE wastes RAM/CPU and
- *   causes browser OOM failures on 300+ photos) and a 60s blob URL retention window.
- * - Supports Full Pack AND Partial Update ZIP export (New/Missing Only, Community Added Only,
- *   or By Category) + Batch Limit + Download Partial Anytime.
- * - Reuses locally cached IndexedDB photo blobs first (0ms), then fetches through the
- *   expanded `/api/offline-image-proxy` with clean timeouts.
+ * Fetches at least 5 distinct, verified, high-resolution reference photos per species
+ * from iNaturalist (research-grade observations + taxon photos) with automatic fallback
+ * to Wikimedia Commons and Wikipedia when needed.
  *
- * NEVER runs inside the standalone Android APK.
+ * ZIP Layout:
+ *  - images/<species_id>/1.jpg
+ *  - images/<species_id>/2.jpg
+ *  - images/<species_id>/3.jpg
+ *  - images/<species_id>/4.jpg
+ *  - images/<species_id>/5.jpg
+ *  - photo-manifest.json
+ *
+ * Features:
+ *  - Strict filtering of blurry/low-res thumbnails (< 360x260px or < 5 KB), non-plant images, and duplicates
+ *  - Live per-species & per-image progress: "Packing species 12/80 — 5/5 images saved"
+ *  - Full vs Partial Update mode (All, New/Missing only, Community-Added only, Category, Batch)
+ *  - Pause / Resume / Cancel / Download Partial ZIP at any time
+ *  - Permanently stores generated ZIP into in-app Vault (`exportedZipVault`)
  */
 
 import JSZip from 'jszip';
-import { coreGrassSpecies } from '../data/grasses';
+import { GrassSpecies } from '../types';
 import {
   curatedSpeciesPhotos,
   getCuratedPhotoForSpecies,
   getCuratedPhotoGalleryForSpecies
 } from '../data/speciesPhotoIndex';
-import { GrassSpecies } from '../types';
-import { isAdminWebPreviewMode } from '../config/offlineMediaConfig';
 import { dbService } from './db';
-import { saveExportedZipToVault } from './exportedZipVault';
-import { extractPhotoZipBuffer } from './nativeStorage';
+import {
+  downloadZipBlobNow,
+  ExportedZipSlot,
+  saveExportedZipToVault
+} from './exportedZipVault';
+import {
+  BotanicalAngleTag,
+  fetchMultiSourceCandidatesForSpecies,
+  MultiPhotoCandidate
+} from './multiPhotoFetcher';
 
 export type PhotoExportScope =
   | 'all'
@@ -38,18 +52,33 @@ export type PhotoExportScope =
   | 'climber_parasite'
   | 'fungi_algae_lichen';
 
+export interface AdminPhotoExportOptions {
+  speciesList: GrassSpecies[];
+  scope?: PhotoExportScope;
+  /** Minimum distinct HD reference photos to bundle per species (default: 5) */
+  photosPerSpecies?: number;
+  maxDimension?: number;
+  jpegQuality?: number;
+  maxCount?: number;
+  onProgress?: (progress: AdminPhotoExportProgress) => void;
+}
+
 export interface AdminPhotoExportProgress {
   status: 'idle' | 'running' | 'paused' | 'packing' | 'done' | 'cancelled' | 'error';
-  scope: PhotoExportScope;
   packed: number;
-  succeeded: number;
-  skipped: number;
   total: number;
-  currentSpeciesName: string;
+  succeeded: number;
+  failed: number;
+  totalImagesSaved: number;
+  currentSpeciesSaved: number;
+  targetPhotosPerSpecies: number;
   percent: number;
+  currentSpeciesName: string;
   message: string;
-  zipFilename: string;
   hasBufferedFiles: boolean;
+  savedVaultSlot?: ExportedZipSlot;
+  savedZipBytes?: number;
+  savedZipFilename?: string;
 }
 
 export interface AdminPhotoExportController {
@@ -59,42 +88,47 @@ export interface AdminPhotoExportController {
   downloadCurrentZip: () => Promise<boolean>;
 }
 
-export interface PhotoManifestEntry {
+interface PhotoManifestEntry {
   speciesId: string;
   scientificName: string;
   marathiName: string;
+  index: number;
   fileName: string;
+  bytes: number;
   width: number;
   height: number;
-  bytes: number;
   sourceUrl: string;
+  source: string;
+  photographer: string;
+  license: string;
+  angleTag: BotanicalAngleTag;
 }
 
-const MAX_WIDTH_PX = 1200;
-const JPEG_QUALITY = 0.82;
-const EXPORTED_PHOTO_HISTORY_KEY = 'pench_exported_photo_ids_v1';
+const EXPORTED_PHOTO_HISTORY_KEY = 'pench_admin_exported_photos_v2';
+const MIN_DECODED_WIDTH = 360;
+const MIN_DECODED_HEIGHT = 260;
+const MIN_JPEG_BYTES = 5_000;
+const DEFAULT_PHOTOS_PER_SPECIES = 5;
 
-type ProgressListener = (progress: AdminPhotoExportProgress | null) => void;
-
-function readExportedPhotoIds(): Set<string> {
+function readExportedPhotoHistory(): Set<string> {
   try {
     const raw = localStorage.getItem(EXPORTED_PHOTO_HISTORY_KEY);
     if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    return new Set(Array.isArray(parsed) ? parsed : []);
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr : []);
   } catch {
     return new Set();
   }
 }
 
-function saveExportedPhotoIds(ids: Set<string>): void {
+function saveExportedPhotoHistory(keys: Set<string>): void {
   try {
-    localStorage.setItem(EXPORTED_PHOTO_HISTORY_KEY, JSON.stringify(Array.from(ids)));
+    localStorage.setItem(EXPORTED_PHOTO_HISTORY_KEY, JSON.stringify(Array.from(keys)));
   } catch {}
 }
 
 export function getExportedPhotoHistoryCount(): number {
-  return readExportedPhotoIds().size;
+  return readExportedPhotoHistory().size;
 }
 
 export function clearExportedPhotoHistory(): void {
@@ -103,472 +137,560 @@ export function clearExportedPhotoHistory(): void {
   } catch {}
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // Keep ObjectURL alive for 60s so large ZIP downloads never abort mid-save
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+function sanitizeSpeciesId(id: string): string {
+  return id.trim().replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
 }
 
-async function fetchImageBlobWithProxyFallback(url: string): Promise<Blob | null> {
+function computeBlobFingerprint(bytes: Uint8Array): string {
+  const len = bytes.byteLength;
+  const sampleCount = 24;
+  let hash = 2166136261 >>> 0;
+  for (let i = 0; i < sampleCount; i++) {
+    const pos = Math.min(len - 1, Math.floor((i * len) / sampleCount));
+    hash = Math.imul(hash ^ bytes[pos], 16777619) >>> 0;
+  }
+  return `${len}:${hash.toString(16)}`;
+}
+
+async function fetchImageBlobForExport(url: string, signal?: AbortSignal): Promise<Blob | null> {
   if (!url || !/^https?:\/\//i.test(url)) return null;
 
-  // 1. Check local IndexedDB offline image cache first (0ms, zero network errors)
+  // 1. Try IndexedDB offline cache first (0ms)
   try {
-    const cachedBlob = await dbService.getOfflineImageBlob(url);
-    if (cachedBlob && cachedBlob.size > 512 && cachedBlob.type.startsWith('image/')) {
-      return cachedBlob;
-    }
+    const cached = await dbService.getOfflineImageBlob(url);
+    if (cached && cached.size >= MIN_JPEG_BYTES) return cached;
   } catch {}
 
-  // 2. Preview server proxy (guarantees clean CORS canvas draw for all botanical hosts)
+  // 2. Try local server proxy (bypasses CORS reliably for iNaturalist / Wikimedia)
   try {
-    const proxied = await fetch(`/api/offline-image-proxy?url=${encodeURIComponent(url)}`, {
-      signal: AbortSignal.timeout(14_000)
+    const resp = await fetch(`/api/offline-image-proxy?url=${encodeURIComponent(url)}`, {
+      signal
     });
-    if (proxied.ok) {
-      const blob = await proxied.blob();
-      if (blob.size > 512 && blob.type.startsWith('image/')) {
-        return blob;
+    if (resp.ok) {
+      const ct = resp.headers.get('content-type') || '';
+      if (ct.startsWith('image/')) {
+        const blob = await resp.blob();
+        if (blob.size >= MIN_JPEG_BYTES) return blob;
       }
     }
   } catch {}
 
-  // 3. Direct CORS fetch fallback (e.g., Wikimedia / iNaturalist CDN)
+  // 3. Direct CORS fallback
   try {
-    const direct = await fetch(url, {
-      mode: 'cors',
-      signal: AbortSignal.timeout(12_000)
-    });
+    const direct = await fetch(url, { mode: 'cors', signal });
     if (direct.ok) {
       const blob = await direct.blob();
-      if (blob.size > 512 && blob.type.startsWith('image/')) {
-        return blob;
-      }
+      if (blob.size >= MIN_JPEG_BYTES) return blob;
     }
   } catch {}
 
   return null;
 }
 
-async function optimizeBlobOnCanvas(
-  sourceBlob: Blob
-): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
-  const objectUrl = URL.createObjectURL(sourceBlob);
+/**
+ * Decodes image, strictly rejects blurry/low-res thumbnails (< 360x260px) or extreme banners,
+ * and encodes a sharp high-resolution JPEG capped at `maxDimension`.
+ */
+async function validateAndCompressToHdJpeg(
+  blob: Blob,
+  maxDimension: number,
+  jpegQuality: number
+): Promise<{ blob: Blob; width: number; height: number } | null> {
+  if (blob.size < MIN_JPEG_BYTES) return null;
+
+  let natW = 0;
+  let natH = 0;
+  let drawable: CanvasImageSource | null = null;
+  let cleanup: (() => void) | null = null;
+
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      const timeout = setTimeout(() => reject(new Error('Image decode timeout')), 10_000);
-      el.onload = () => {
-        clearTimeout(timeout);
-        resolve(el);
+    if (typeof createImageBitmap === 'function') {
+      const bmp = await createImageBitmap(blob);
+      natW = bmp.width;
+      natH = bmp.height;
+      drawable = bmp;
+      cleanup = () => {
+        try {
+          bmp.close();
+        } catch {}
       };
-      el.onerror = () => {
-        clearTimeout(timeout);
-        reject(new Error('Image decode error'));
-      };
-      el.src = objectUrl;
-    });
+    } else {
+      const objectUrl = URL.createObjectURL(blob);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      });
+      natW = img.naturalWidth || img.width;
+      natH = img.naturalHeight || img.height;
+      drawable = img;
+      cleanup = () => URL.revokeObjectURL(objectUrl);
+    }
 
-    const natW = img.naturalWidth || img.width;
-    const natH = img.naturalHeight || img.height;
-    if (!natW || !natH) return null;
+    // Strict quality check: filter out blurry/low-resolution thumbnails and odd banner graphics
+    if (natW < MIN_DECODED_WIDTH || natH < MIN_DECODED_HEIGHT) {
+      return null;
+    }
+    const aspect = Math.max(natW / natH, natH / natW);
+    if (aspect > 4.2) {
+      return null;
+    }
 
-    const scale = natW > MAX_WIDTH_PX ? MAX_WIDTH_PX / natW : 1;
-    const outW = Math.max(1, Math.round(natW * scale));
-    const outH = Math.max(1, Math.round(natH * scale));
+    const scale = Math.min(1, maxDimension / Math.max(natW, natH));
+    const targetW = Math.max(MIN_DECODED_WIDTH, Math.round(natW * scale));
+    const targetH = Math.max(MIN_DECODED_HEIGHT, Math.round(natH * scale));
 
     const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
+    canvas.width = targetW;
+    canvas.height = targetH;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0, outW, outH);
+    if (!ctx || !drawable) return null;
 
-    const jpegBlob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', JPEG_QUALITY)
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(drawable, 0, 0, targetW, targetH);
+
+    const outBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', jpegQuality)
     );
-    // Explicitly free canvas backing store immediately to keep RAM low
-    canvas.width = 0;
-    canvas.height = 0;
-
-    if (!jpegBlob || jpegBlob.size < 400) return null;
-    const buf = await jpegBlob.arrayBuffer();
-    return { bytes: new Uint8Array(buf), width: outW, height: outH };
+    if (!outBlob || outBlob.size < MIN_JPEG_BYTES) {
+      return null;
+    }
+    return { blob: outBlob, width: targetW, height: targetH };
   } catch {
     return null;
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    if (cleanup) cleanup();
   }
 }
 
-async function loadOptionalCuratedJson(): Promise<Record<string, { photoUrl?: string }>> {
-  try {
-    const res = await fetch('/all_curated_photos.json', { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && typeof data === 'object') return data;
-    }
-  } catch {}
-  return {};
+function triggerBrowserDownload(blob: Blob, filename: string): void {
+  downloadZipBlobNow(blob, filename);
 }
 
 function filterSpeciesByScope(
-  allTaxa: GrassSpecies[],
+  all: GrassSpecies[],
   scope: PhotoExportScope,
-  exportedIds: Set<string>
+  history: Set<string>,
+  maxCount?: number
 ): GrassSpecies[] {
-  return allTaxa.filter((sp) => {
-    if (scope === 'missing_or_new') {
-      return !exportedIds.has(sp.id);
-    }
-    if (scope === 'community_only') {
-      return Boolean(sp.addedByUserId || sp.createdAt || sp.isDynamicallyLoaded);
-    }
-    if (scope !== 'all') {
-      return (sp.plantType || 'grass') === scope;
-    }
-    return true;
-  });
-}
-
-// Persistent module-level singleton state so closing/re-rendering modals NEVER cancels exports
-let activeController: AdminPhotoExportController | null = null;
-let currentSnapshot: AdminPhotoExportProgress | null = null;
-const listeners = new Set<ProgressListener>();
-
-function emitSnapshot(snap: AdminPhotoExportProgress | null): void {
-  currentSnapshot = snap;
-  listeners.forEach((fn) => {
-    try {
-      fn(snap);
-    } catch {}
-  });
-}
-
-export function getAdminPhotoExportSnapshot(): AdminPhotoExportProgress | null {
-  return currentSnapshot;
-}
-
-export function getActiveAdminPhotoExportController(): AdminPhotoExportController | null {
-  return activeController;
-}
-
-export function subscribeAdminPhotoExport(listener: ProgressListener): () => void {
-  listeners.add(listener);
-  listener(currentSnapshot);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function startAdminPhotoZipExport(options: {
-  speciesList?: GrassSpecies[];
-  scope?: PhotoExportScope;
-  maxCount?: number;
-  onProgress?: (progress: AdminPhotoExportProgress) => void;
-}): AdminPhotoExportController {
-  // Cancel any prior run cleanly before starting a fresh run
-  activeController?.cancel();
-
-  const scope: PhotoExportScope = options.scope || 'all';
-  const allTaxa = options.speciesList?.length ? options.speciesList : coreGrassSpecies;
-  const exportedIds = readExportedPhotoIds();
-
-  let targetTaxa = filterSpeciesByScope(allTaxa, scope, exportedIds);
-  if (options.maxCount && options.maxCount > 0 && targetTaxa.length > options.maxCount) {
-    targetTaxa = targetTaxa.slice(0, options.maxCount);
+  let list = all;
+  if (scope === 'missing_or_new') {
+    list = all.filter((sp) => !history.has(sp.id));
+  } else if (scope === 'community_only') {
+    list = all.filter((sp) => Boolean(sp.addedByUserId || sp.createdAt || sp.isDynamicallyLoaded));
+  } else if (scope !== 'all') {
+    list = all.filter((sp) => (sp.plantType || 'grass') === scope);
   }
+  if (maxCount && maxCount > 0) {
+    list = list.slice(0, maxCount);
+  }
+  return list;
+}
 
-  const isPartial = scope !== 'all' || Boolean(options.maxCount && options.maxCount > 0);
-  const zipFilename = isPartial ? 'grass-hd-photos-update.zip' : 'grass-hd-photos-pack.zip';
+function buildSeedCandidatesForSpecies(
+  sp: GrassSpecies,
+  extraCurated: Record<string, { photoUrl?: string }>
+): Array<{ url: string; source?: string; photographer?: string; license?: string; caption?: string }> {
+  const curated = getCuratedPhotoForSpecies(sp.id, sp.scientificName) || curatedSpeciesPhotos[sp.id];
+  const gallery = getCuratedPhotoGalleryForSpecies(sp.id, sp.scientificName);
+  const jsonHit = extraCurated[sp.id]?.photoUrl;
+
+  const seeds: Array<{
+    url: string;
+    source?: string;
+    photographer?: string;
+    license?: string;
+    caption?: string;
+  }> = [];
+
+  if (curated?.photoUrl) {
+    seeds.push({
+      url: curated.photoUrl,
+      source: curated.source,
+      photographer: curated.photographer,
+      license: curated.license,
+      caption: curated.caption
+    });
+  }
+  if (sp.defaultPhotoUrl) {
+    seeds.push({
+      url: sp.defaultPhotoUrl,
+      source: sp.photoAttribution?.source,
+      photographer: sp.photoAttribution?.photographer,
+      license: sp.photoAttribution?.license,
+      caption: sp.photoAttribution?.caption
+    });
+  }
+  if (jsonHit) {
+    seeds.push({ url: jsonHit, source: 'Curated Botanical Archive' });
+  }
+  for (const g of gallery) {
+    if (g.photoUrl) {
+      seeds.push({
+        url: g.photoUrl,
+        source: g.source,
+        photographer: g.photographer,
+        license: g.license,
+        caption: g.caption
+      });
+    }
+  }
+  return seeds;
+}
+
+export function exportAllSpeciesPhotosZip(
+  options: AdminPhotoExportOptions
+): AdminPhotoExportController {
+  const {
+    speciesList,
+    scope = 'all',
+    photosPerSpecies = DEFAULT_PHOTOS_PER_SPECIES,
+    maxDimension = 1200,
+    jpegQuality = 0.84,
+    maxCount,
+    onProgress
+  } = options;
+
+  const targetPhotos = Math.max(5, photosPerSpecies);
+  const history = readExportedPhotoHistory();
+  const filteredSpecies = filterSpeciesByScope(speciesList, scope, history, maxCount);
+  const isPartial = scope !== 'all' || Boolean(maxCount && maxCount > 0);
+  const zip = new JSZip();
+  const manifest: PhotoManifestEntry[] = [];
+  const speciesSummary: Record<string, { scientificName: string; count: number; files: string[] }> = {};
+  const newlyExportedIds: string[] = [];
 
   let paused = false;
   let cancelled = false;
-  let resumeResolver: (() => void) | null = null;
+  const abortController = new AbortController();
   let packed = 0;
   let succeeded = 0;
-  let skipped = 0;
+  let failed = 0;
+  let totalImagesSaved = 0;
+  let currentSpeciesSaved = 0;
+  let currentSpeciesName = '';
+  const total = filteredSpecies.length;
 
-  const zip = new JSZip();
-  const manifestEntries: PhotoManifestEntry[] = [];
-  const total = targetTaxa.length;
-
-  const publish = (partial: Omit<AdminPhotoExportProgress, 'scope' | 'zipFilename' | 'hasBufferedFiles'>) => {
-    const snap: AdminPhotoExportProgress = {
-      ...partial,
-      scope,
-      zipFilename,
-      hasBufferedFiles: manifestEntries.length > 0
-    };
-    emitSnapshot(snap);
-    options.onProgress?.(snap);
+  const emit = (
+    status: AdminPhotoExportProgress['status'],
+    message: string,
+    extra?: { savedVaultSlot?: ExportedZipSlot; savedZipBytes?: number; savedZipFilename?: string }
+  ) => {
+    const percent = total > 0 ? Math.round((packed / total) * 100) : 0;
+    onProgress?.({
+      status,
+      packed,
+      total,
+      succeeded,
+      failed,
+      totalImagesSaved,
+      currentSpeciesSaved,
+      targetPhotosPerSpecies: targetPhotos,
+      percent: Math.min(100, percent),
+      currentSpeciesName,
+      message,
+      hasBufferedFiles: manifest.length > 0,
+      ...extra
+    });
   };
 
-  const waitIfPaused = async () => {
-    while (paused && !cancelled) {
-      await new Promise<void>((resolve) => {
-        resumeResolver = resolve;
-      });
-    }
+  const buildZipBlob = async (partialOverride?: boolean): Promise<{
+    blob: Blob;
+    filename: string;
+    slot: ExportedZipSlot;
+  }> => {
+    const partialFlag = partialOverride ?? isPartial;
+    zip.file(
+      'photo-manifest.json',
+      JSON.stringify(
+        {
+          version: 2,
+          generatedAt: new Date().toISOString(),
+          mode: partialFlag ? 'partial' : 'full',
+          isPartialUpdate: partialFlag,
+          scope,
+          photosPerSpeciesTarget: targetPhotos,
+          totalSpecies: Object.keys(speciesSummary).length,
+          totalFiles: manifest.length,
+          speciesSummary,
+          files: manifest
+        },
+        null,
+        2
+      )
+    );
+    const blob = await zip.generateAsync({
+      type: 'blob',
+      compression: 'STORE'
+    });
+    const slot: ExportedZipSlot = partialFlag ? 'photos_update' : 'photos_full';
+    const filename = partialFlag
+      ? 'grass-hd-photos-update.zip'
+      : 'grass-hd-photos-pack.zip';
+    return { blob, filename, slot };
   };
 
-  const buildAndDownloadZip = async (): Promise<boolean> => {
-    if (manifestEntries.length === 0) return false;
+  const saveAndDownloadZip = async (partialOverride?: boolean): Promise<boolean> => {
+    if (manifest.length === 0) return false;
+    const partialFlag = partialOverride ?? isPartial;
+    emit('packing', `Packing ${manifest.length} HD photos into ZIP...`);
+    const { blob, filename, slot } = await buildZipBlob(partialFlag);
     try {
-      const manifest = {
-        generatedAt: new Date().toISOString(),
-        mode: isPartial ? 'partial' : 'full',
-        isPartialUpdate: isPartial,
-        scope,
-        maxWidthPx: MAX_WIDTH_PX,
-        jpegQuality: JPEG_QUALITY,
-        totalFiles: manifestEntries.length,
-        files: manifestEntries
-      };
-      zip.file('photo-manifest.json', JSON.stringify(manifest, null, 2));
-      // STORE mode: JPEGs are already compressed; avoids massive DEFLATE RAM spikes & browser crashes
-      const zipBlob = await zip.generateAsync({
-        type: 'blob',
-        compression: 'STORE'
-      });
-      if (!zipBlob || zipBlob.size < 100) {
-        throw new Error('Generated photo ZIP was unexpectedly empty.');
-      }
-      // 1. Permanently store finished ZIP in the app's IndexedDB ZIP Vault (export once only!)
-      const vaultSlot = isPartial ? 'photos_update' : 'photos_full';
-      await saveExportedZipToVault(vaultSlot, zipBlob, manifestEntries.length).catch(() => {});
-      // 2. Auto-install into the app's offline photo pack immediately so it is ready offline
-      try {
-        const ab = await zipBlob.arrayBuffer();
-        await extractPhotoZipBuffer(ab, `vault://${zipFilename}`, undefined, {
-          isPartialUpdate: isPartial
-        });
-      } catch {}
-      // 3. Also download a local copy to the computer
-      triggerBlobDownload(zipBlob, zipFilename);
-      saveExportedPhotoIds(exportedIds);
-      return true;
-    } catch (err: any) {
-      publish({
-        status: 'error',
-        packed,
-        succeeded,
-        skipped,
-        total,
-        currentSpeciesName: '',
-        percent: Math.round((packed / Math.max(1, total)) * 100),
-        message: `ZIP packing error: ${err?.message || 'Memory limit — try a smaller partial batch.'}`
-      });
-      return false;
+      await saveExportedZipToVault(slot, blob, manifest.length);
+    } catch {}
+    triggerBrowserDownload(blob, filename);
+    emit('done', `Saved ${filename} (${manifest.length} HD photos across ${succeeded} species)`, {
+      savedVaultSlot: slot,
+      savedZipBytes: blob.size,
+      savedZipFilename: filename
+    });
+    return true;
+  };
+
+  const waitWhilePaused = async () => {
+    while (paused && !cancelled) {
+      await new Promise((r) => setTimeout(r, 250));
     }
   };
 
   const run = async () => {
-    if (!isAdminWebPreviewMode()) {
-      publish({
-        status: 'error',
-        packed: 0,
-        succeeded: 0,
-        skipped: 0,
-        total,
-        currentSpeciesName: '',
-        percent: 0,
-        message: 'Admin photo exporter is only available in desktop / AI Studio web preview mode.'
-      });
-      return;
-    }
-
     if (total === 0) {
-      publish({
-        status: 'done',
-        packed: 0,
-        succeeded: 0,
-        skipped: 0,
-        total: 0,
-        currentSpeciesName: '',
-        percent: 100,
-        message:
-          scope === 'missing_or_new'
-            ? 'All species photos are already exported! Switch scope to All or reset history to re-export.'
-            : 'No matching species found for this filter.'
-      });
+      emit('done', 'All species photos are already exported in history.');
       return;
     }
 
-    const extraCurated = await loadOptionalCuratedJson();
+    let extraCurated: Record<string, { photoUrl?: string }> = {};
+    try {
+      const resp = await fetch('./all_curated_photos.json', { cache: 'no-store' });
+      if (resp.ok) extraCurated = await resp.json();
+    } catch {}
 
-    for (const sp of targetTaxa) {
+    emit('running', `Packing species 0/${total} — 0/${targetPhotos} images saved`);
+
+    for (let i = 0; i < filteredSpecies.length; i++) {
       if (cancelled) break;
-      await waitIfPaused();
+      await waitWhilePaused();
       if (cancelled) break;
 
-      const safeId = sp.id.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
-      const fileName = `${safeId}.jpg`;
+      const sp = filteredSpecies[i];
+      const safeId = sanitizeSpeciesId(sp.id);
+      const speciesNum = i + 1;
+      currentSpeciesName = `${sp.marathiName} (${sp.scientificName})`;
+      currentSpeciesSaved = 0;
 
-      publish({
-        status: paused ? 'paused' : 'running',
-        packed,
-        succeeded,
-        skipped,
-        total,
-        currentSpeciesName: sp.marathiName,
-        percent: Math.round((packed / Math.max(1, total)) * 100),
-        message: `${packed + 1}/${total} · ${sp.marathiName} (${succeeded} packed)`
-      });
-
-      const curated = getCuratedPhotoForSpecies(sp.id, sp.scientificName) || curatedSpeciesPhotos[sp.id];
-      const gallery = getCuratedPhotoGalleryForSpecies(sp.id, sp.scientificName);
-      const jsonHit = extraCurated[sp.id]?.photoUrl;
-
-      const candidateUrls = Array.from(
-        new Set(
-          [
-            curated?.photoUrl,
-            sp.defaultPhotoUrl,
-            jsonHit,
-            ...gallery.slice(0, 2).map((g) => g.photoUrl)
-          ].filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)))
-        )
+      emit(
+        'running',
+        `Packing species ${speciesNum}/${total} — 0/${targetPhotos} images saved (${sp.marathiName})`
       );
 
-      let written = false;
-      for (const candidateUrl of candidateUrls) {
+      // Gather >= 5 verified distinct candidate URLs (iNaturalist Research Grade + Taxon + Wikimedia Commons + Wikipedia)
+      let candidates: MultiPhotoCandidate[] = [];
+      try {
+        const seeds = buildSeedCandidatesForSpecies(sp, extraCurated);
+        candidates = await fetchMultiSourceCandidatesForSpecies({
+          speciesId: sp.id,
+          scientificName: sp.scientificName,
+          plantType: sp.plantType,
+          minPhotos: targetPhotos,
+          desiredCandidates: targetPhotos + 7,
+          seedUrls: seeds,
+          isBlockedUrl: (u) => dbService.isBadOrBrokenImageUrl(u, sp.id),
+          signal: abortController.signal,
+          timeoutMs: 12_000
+        });
+      } catch {
+        candidates = [];
+      }
+
+      const seenFingerprints = new Set<string>();
+      const savedFilePaths: string[] = [];
+
+      for (const candidate of candidates) {
         if (cancelled) break;
-        const blob = await fetchImageBlobWithProxyFallback(candidateUrl);
-        if (!blob) continue;
-        const optimized = await optimizeBlobOnCanvas(blob);
-        if (optimized) {
-          zip.file(fileName, optimized.bytes);
-          manifestEntries.push({
-            speciesId: sp.id,
-            scientificName: sp.scientificName,
-            marathiName: sp.marathiName,
-            fileName,
-            width: optimized.width,
-            height: optimized.height,
-            bytes: optimized.bytes.byteLength,
-            sourceUrl: candidateUrl
-          });
-          exportedIds.add(sp.id);
-          succeeded += 1;
-          written = true;
-          break;
-        }
+        await waitWhilePaused();
+        if (cancelled) break;
+        if (currentSpeciesSaved >= targetPhotos) break;
 
-        // Raw fallback when canvas decoding fails (e.g., unusual WebP/PNG encoding) so valid photos are never dropped
-        if (blob.size > 512 && blob.size < 5 * 1024 * 1024) {
-          const rawBytes = new Uint8Array(await blob.arrayBuffer());
-          const mime = (blob.type || '').toLowerCase();
-          const fallbackExt = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
-          const rawFileName = `${safeId}.${fallbackExt}`;
-          zip.file(rawFileName, rawBytes);
-          manifestEntries.push({
-            speciesId: sp.id,
-            scientificName: sp.scientificName,
-            marathiName: sp.marathiName,
-            fileName: rawFileName,
-            width: 0,
-            height: 0,
-            bytes: rawBytes.byteLength,
-            sourceUrl: candidateUrl
-          });
-          exportedIds.add(sp.id);
-          succeeded += 1;
-          written = true;
-          break;
-        }
+        const rawBlob = await fetchImageBlobForExport(candidate.url, abortController.signal);
+        if (!rawBlob) continue;
+
+        const compressed = await validateAndCompressToHdJpeg(rawBlob, maxDimension, jpegQuality);
+        if (!compressed) continue;
+
+        const arrBuf = await compressed.blob.arrayBuffer();
+        const bytes = new Uint8Array(arrBuf);
+        const fp = computeBlobFingerprint(bytes);
+        if (seenFingerprints.has(fp)) continue;
+        seenFingerprints.add(fp);
+
+        currentSpeciesSaved += 1;
+        const photoIndex = currentSpeciesSaved;
+        const fileName = `images/${safeId}/${photoIndex}.jpg`;
+
+        zip.file(fileName, compressed.blob);
+        savedFilePaths.push(fileName);
+        totalImagesSaved += 1;
+
+        manifest.push({
+          speciesId: sp.id,
+          scientificName: sp.scientificName,
+          marathiName: sp.marathiName,
+          index: photoIndex,
+          fileName,
+          bytes: compressed.blob.size,
+          width: compressed.width,
+          height: compressed.height,
+          sourceUrl: candidate.url,
+          source: candidate.source,
+          photographer: candidate.photographer,
+          license: candidate.license,
+          angleTag: candidate.angleTag
+        });
+
+        emit(
+          'running',
+          `Packing species ${speciesNum}/${total} — ${currentSpeciesSaved}/${targetPhotos} images saved (${sp.marathiName})`
+        );
       }
 
-      if (!written) {
-        skipped += 1;
+      if (savedFilePaths.length > 0) {
+        succeeded += 1;
+        speciesSummary[sp.id] = {
+          scientificName: sp.scientificName,
+          count: savedFilePaths.length,
+          files: savedFilePaths
+        };
+        if (savedFilePaths.length >= targetPhotos) {
+          newlyExportedIds.push(sp.id);
+        }
+      } else {
+        failed += 1;
       }
+
       packed += 1;
-      // Yield briefly to keep UI responsive
-      await new Promise((r) => setTimeout(r, 20));
+      emit(
+        'running',
+        `Packing species ${packed}/${total} — ${savedFilePaths.length}/${targetPhotos} images saved (${sp.marathiName})`
+      );
+
+      // Polite pause so public botanical APIs never rate-limit
+      await new Promise((r) => setTimeout(r, 80));
     }
 
     if (cancelled) {
-      publish({
-        status: 'cancelled',
-        packed,
-        succeeded,
-        skipped,
-        total,
-        currentSpeciesName: '',
-        percent: Math.round((packed / Math.max(1, total)) * 100),
-        message: `Stopped at ${packed}/${total} (${succeeded} HD photos ready — tap Partial to save).`
-      });
+      emit(
+        'cancelled',
+        `Cancelled (${packed}/${total} species · ${totalImagesSaved} images ready in buffer)`
+      );
       return;
     }
 
-    publish({
-      status: 'packing',
-      packed,
-      succeeded,
-      skipped,
-      total,
-      currentSpeciesName: '',
-      percent: 98,
-      message: `Packing ${succeeded} HD photos into ${zipFilename}...`
-    });
+    if (manifest.length === 0) {
+      emit('error', 'No verified species photos could be packed. Check network connection.');
+      return;
+    }
 
-    const downloaded = await buildAndDownloadZip();
-    publish({
-      status: downloaded ? 'done' : 'error',
-      packed,
-      succeeded,
-      skipped,
-      total,
-      currentSpeciesName: '',
-      percent: 100,
-      message: downloaded
-        ? `Saved in App & Downloaded ${zipFilename} (${succeeded} HD photos, ${skipped} skipped).`
-        : 'No photos could be packed.'
-    });
+    for (const id of newlyExportedIds) history.add(id);
+    saveExportedPhotoHistory(history);
+
+    emit('packing', `Finalizing ZIP with ${manifest.length} HD photos across ${succeeded} species...`);
+    const { blob, filename, slot } = await buildZipBlob(isPartial);
+    try {
+      await saveExportedZipToVault(slot, blob, manifest.length);
+    } catch {}
+    triggerBrowserDownload(blob, filename);
+    emit(
+      'done',
+      `Done! ${manifest.length} HD photos across ${succeeded}/${total} species saved in ${filename}`,
+      {
+        savedVaultSlot: slot,
+        savedZipBytes: blob.size,
+        savedZipFilename: filename
+      }
+    );
   };
 
-  const controller: AdminPhotoExportController = {
+  run().catch((err) => {
+    emit('error', err?.message || 'HD Photo ZIP export failed.');
+  });
+
+  return {
     pause: () => {
       paused = true;
-      publish({
-        status: 'paused',
-        packed,
-        succeeded,
-        skipped,
-        total,
-        currentSpeciesName: '',
-        percent: Math.round((packed / Math.max(1, total)) * 100),
-        message: `Paused (${succeeded} HD photos buffered — Resume or download Partial ZIP).`
-      });
+      emit('paused', `Paused (${packed}/${total} species · ${totalImagesSaved} images)`);
     },
     resume: () => {
       paused = false;
-      if (resumeResolver) {
-        const fn = resumeResolver;
-        resumeResolver = null;
-        fn();
-      }
+      emit(
+        'running',
+        `Resumed — Packing species ${packed}/${total} — ${currentSpeciesSaved}/${targetPhotos} images saved`
+      );
     },
     cancel: () => {
       cancelled = true;
       paused = false;
-      if (resumeResolver) {
-        const fn = resumeResolver;
-        resumeResolver = null;
-        fn();
-      }
+      abortController.abort();
+      emit('cancelled', `Cancelling (${packed}/${total} species · ${totalImagesSaved} images)...`);
     },
-    downloadCurrentZip: buildAndDownloadZip
+    downloadCurrentZip: async () => saveAndDownloadZip(true)
   };
+}
 
-  activeController = controller;
-  void run();
-  return controller;
+// ============================================================================
+// Persistent Singleton Export Manager (survives modal close/reopen & re-renders!)
+// ============================================================================
+let activePhotoController: AdminPhotoExportController | null = null;
+let latestPhotoSnapshot: AdminPhotoExportProgress | null = null;
+const photoProgressListeners = new Set<(snap: AdminPhotoExportProgress | null) => void>();
+
+function broadcastPhotoSnapshot(snap: AdminPhotoExportProgress | null): void {
+  latestPhotoSnapshot = snap;
+  for (const listener of photoProgressListeners) {
+    try {
+      listener(snap);
+    } catch {}
+  }
+}
+
+export function subscribeAdminPhotoExport(
+  listener: (snap: AdminPhotoExportProgress | null) => void
+): () => void {
+  photoProgressListeners.add(listener);
+  listener(latestPhotoSnapshot);
+  return () => {
+    photoProgressListeners.delete(listener);
+  };
+}
+
+export function getActiveAdminPhotoExportController(): AdminPhotoExportController | null {
+  return activePhotoController;
+}
+
+export function startAdminPhotoZipExport(
+  options: Omit<AdminPhotoExportOptions, 'onProgress'>
+): AdminPhotoExportController {
+  if (
+    activePhotoController &&
+    latestPhotoSnapshot &&
+    ['running', 'paused', 'packing'].includes(latestPhotoSnapshot.status)
+  ) {
+    return activePhotoController;
+  }
+
+  activePhotoController = exportAllSpeciesPhotosZip({
+    ...options,
+    onProgress: (snap) => {
+      broadcastPhotoSnapshot(snap);
+      if (snap.status === 'done' || snap.status === 'cancelled' || snap.status === 'error') {
+        if (!snap.hasBufferedFiles) {
+          activePhotoController = null;
+        }
+      }
+    }
+  });
+  return activePhotoController;
 }

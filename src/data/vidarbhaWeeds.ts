@@ -679,7 +679,7 @@ export const vidarbhaWeedSpecies: GrassSpecies[] = [
     englishName: 'Horse Purslane / Giant Pigweed',
     localNames: ['वासू', 'साठ', 'घोलू', 'Patharchatta'],
     family: 'Aizoaceae',
-    tribe: 'Sesuvioideae',
+    subfamily: 'Sesuvioideae',
     plantType: 'weed',
     weedCategory: 'kharif_crop',
     isLocalMaharashtra: true,

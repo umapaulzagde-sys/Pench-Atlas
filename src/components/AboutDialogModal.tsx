@@ -1640,7 +1640,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
               <div className="space-y-3">
                 <div className="rounded-2xl bg-white/[0.05] border border-white/10 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-white">HD Photos ZIP (1200px JPEG)</span>
+                    <span className="text-sm font-bold text-white">HD Photos ZIP (5+ Photos / Species)</span>
                     <span className="text-xs font-mono text-emerald-300 tabular-nums">
                       {allSpecies.length} species
                     </span>
@@ -1648,7 +1648,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
 
                   {!canExportPacks ? (
                     <p className="text-xs text-amber-200/85">
-                      Run exporter in desktop web preview to build full or partial HD photo ZIPs.
+                      Run exporter in desktop web preview to build full or partial multi-photo HD ZIPs (5+ photos/species).
                     </p>
                   ) : (
                     <>
@@ -1690,11 +1690,11 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
 
                       {photoExportProgress && (
                         <div className="space-y-1.5 rounded-xl bg-black/35 border border-white/10 p-3 text-xs">
-                          <div className="flex items-center justify-between font-semibold">
-                            <span className="tabular-nums">
-                              {photoExportProgress.packed} / {photoExportProgress.total} · {photoExportProgress.succeeded} OK
+                          <div className="flex items-center justify-between font-semibold gap-2">
+                            <span className="tabular-nums truncate">
+                              Species {photoExportProgress.packed}/{photoExportProgress.total} · {photoExportProgress.totalImagesSaved} images saved
                             </span>
-                            <span className="font-mono text-emerald-300 tabular-nums">
+                            <span className="font-mono text-emerald-300 tabular-nums shrink-0">
                               {photoExportProgress.percent}%
                             </span>
                           </div>
@@ -1704,7 +1704,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
                               style={{ width: `${Math.max(3, Math.min(100, photoExportProgress.percent))}%` }}
                             />
                           </div>
-                          <p className="text-[11px] text-emerald-100/80 break-words">
+                          <p className="text-[11px] text-emerald-100/85 break-words">
                             {photoExportProgress.message}
                           </p>
                         </div>

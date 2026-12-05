@@ -113,11 +113,11 @@ const CURATED_LOOK_ALIKE_PAIRS: CuratedPair[] = [
     badgeType: 'weed_vs_native'
   },
   {
-    a: 'senna_tora',
+    a: 'cassia_tora',
     b: 'stylosanthes_hamata',
-    reasonEn: 'Invasive Tarota weed vs Nutritious native pasture legume',
-    reasonMr: 'तण तरोटा विरुद्ध पौष्टिक द्विदल चारा (स्टायलो)',
-    reasonHi: 'खरपतवार तरोटा बनाम पौष्टिक देसी दलहनी चारा',
+    reasonEn: 'Invasive Tarota weed vs Nutritious introduced pasture legume (Caribbean Stylo)',
+    reasonMr: 'तण तरोटा विरुद्ध पौष्टिक विदेशी द्विदल चारा (स्टायलो)',
+    reasonHi: 'खरपतवार तरोटा बनाम पौष्टिक दलहनी चारा (स्टाइलो)',
     badgeType: 'weed_vs_native'
   },
   {
@@ -131,10 +131,10 @@ const CURATED_LOOK_ALIKE_PAIRS: CuratedPair[] = [
   {
     a: 'echinochloa_colona',
     b: 'dichanthium_annulatum',
-    reasonEn: 'Weedy wetland grass vs valuable native Marvel fodder grass',
-    reasonMr: 'तण सावा गवत विरुद्ध उत्कृष्ट मारवेल चारा गवत',
-    reasonHi: 'खरपतवार सावा बनाम उत्तम मारवेल चारा घास',
-    badgeType: 'weed_vs_native'
+    reasonEn: 'Moist-soil Jungle Rice (Sawa) vs upland Marvel fodder grass',
+    reasonMr: 'पाणथळ सावा चारा गवत विरुद्ध माळरानावरील मारवेल गवत',
+    reasonHi: 'नम भूमि की सावा चारा घास बनाम ऊँची भूमि की मारवेल घास',
+    badgeType: 'field_twin'
   },
   {
     a: 'imperata_cylindrica',

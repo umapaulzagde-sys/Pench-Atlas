@@ -104,6 +104,72 @@ export async function hasOfflineVoiceClip(speciesId: string, lang: string): Prom
   return Boolean(clip && clip.byteLength > 200);
 }
 
+let vaultKeyIndexHydrated = false;
+const vaultKeyIndex = new Set<string>();
+
+function addSpeciesToVaultKeyIndex(speciesId: string, lang: string, voicePersona: string) {
+  for (const idVar of buildVaultIdVariants(speciesId)) {
+    vaultKeyIndex.add(`${idVar}::${lang}::${voicePersona}`);
+  }
+}
+
+export async function hydrateOfflineVoiceKeyIndex(): Promise<void> {
+  if (vaultKeyIndexHydrated) return;
+  const db = await openVaultDb();
+  if (!db) {
+    vaultKeyIndexHydrated = true;
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).openKeyCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const key = String(cursor.key || '');
+          const parts = key.split('::');
+          if (parts.length >= 3) {
+            addSpeciesToVaultKeyIndex(parts[0], parts[1], parts[2]);
+          }
+          cursor.continue();
+        } else {
+          vaultKeyIndexHydrated = true;
+          resolve();
+        }
+      };
+      req.onerror = () => {
+        vaultKeyIndexHydrated = true;
+        resolve();
+      };
+    } catch {
+      vaultKeyIndexHydrated = true;
+      resolve();
+    }
+  });
+}
+
+export function isOfflineVoiceKeyIndexHydrated(): boolean {
+  return vaultKeyIndexHydrated;
+}
+
+export function hasOfflineVoiceClipSync(
+  speciesId: string,
+  lang: string,
+  voicePersona: string = 'Kore'
+): boolean {
+  if (!vaultKeyIndexHydrated) return false;
+  for (const idVar of buildVaultIdVariants(speciesId)) {
+    if (vaultKeyIndex.has(`${idVar}::${lang}::${voicePersona}`)) return true;
+  }
+  return false;
+}
+
+export function clearOfflineVoiceKeyIndex(): void {
+  vaultKeyIndex.clear();
+  vaultKeyIndexHydrated = false;
+}
+
 export async function saveOfflineVoiceClip(
   speciesId: string,
   lang: string,
@@ -139,6 +205,7 @@ export async function saveOfflineVoiceClip(
   });
 
   if (saved) {
+    addSpeciesToVaultKeyIndex(speciesId, lang, voicePersona);
     void pruneOldClipsIfNeeded(db);
   }
   return saved;
@@ -315,7 +382,11 @@ export async function deleteOfflineVoiceClips(lang?: string): Promise<number> {
           }
         };
       }
-      tx.oncomplete = () => resolve(deleted);
+      tx.oncomplete = () => {
+        clearOfflineVoiceKeyIndex();
+        void hydrateOfflineVoiceKeyIndex();
+        resolve(deleted);
+      };
       tx.onerror = () => resolve(deleted);
     } catch {
       resolve(deleted);

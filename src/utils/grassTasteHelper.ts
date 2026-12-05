@@ -25,6 +25,116 @@ export interface GrassTasteProfile {
 export function getSpeciesTasteProfile(species: GrassSpecies): GrassTasteProfile {
   const id = species.id.toLowerCase();
   const sci = species.scientificName.toLowerCase();
+  const pt = species.plantType;
+
+  // 0. CRITICAL SAFETY GUARD: Toxic, blistering, or stinging species must NEVER be tasted or chewed
+  const isToxicOrHazardous =
+    species.palatability === 'Toxic' ||
+    /abrus|cleistanthus|strychnos\s+nux|gloriosa|datura|calotropis|argemone|semecarpus|lantana|parthenium|chromolaena|ipomoea\s+carnea|xanthium|euphorbia\s+heterophylla|croton\s+bonplandianus|solanum\s+americanum|ageratum\s+conyzoides|cascabela|thevetia|ricinus|nerium|jatropha/i.test(
+      `${id} ${sci}`
+    );
+
+  if (isToxicOrHazardous) {
+    return {
+      leafTaste: {
+        mr: '⚠️ कधीही चाखू किंवा चघळू नका — ही वनस्पती विषारी / हानिकारक आहे! पाने, चीक, साल किंवा फळे तोंडात घेणे प्राणघातक किंवा तीव्र विषबाधेस कारणीभूत ठरू शकते.',
+        en: '⚠️ DO NOT TASTE OR CHEW — TOXIC SPECIES! Leaves, sap, bark, or fruits contain harmful/lethal toxins and must never be placed in the mouth.'
+      },
+      seedTaste: {
+        mr: '⚠️ बिया व फळे अत्यंत विषारी / अखाद्य आहेत — तोंडात घेऊ नका किंवा लहान मुलांपासून दूर ठेवा.',
+        en: '⚠️ Seeds and fruits are strictly toxic/inedible — NEVER chew or ingest.'
+      },
+      diagnosticTip: {
+        mr: 'सुरक्षा सूचना: ही प्रजाती केवळ दृश्य लक्षणांवरून (पाने, फुले, फळे व खोड) ओळखावी; चव चाचणी पूर्णपणे निषिद्ध आहे.',
+        en: 'Safety Alert: Identify strictly by visual traits (leaves, flowers, bark, fruit) — never use taste testing.'
+      },
+      dominantNote: 'astringent'
+    };
+  }
+
+  // 0b. Stinging or rotenoid-bearing legumes (Mucuna pruriens / Tephrosia purpurea)
+  if (/mucuna|tephrosia/i.test(`${id} ${sci}`)) {
+    const isMucuna = /mucuna/i.test(`${id} ${sci}`);
+    return {
+      leafTaste: {
+        mr: isMucuna
+          ? '⚠️ शेंगांवर तीव्र खाज सुटणारे काटेरी लव (खाजकुइली) असतात — कच्च्या शेंगा किंवा पाने हाताळू/चाखू नका.'
+          : 'पानांमध्ये कडू रोटेनॉईड घटक (Tephrosia) असल्याने गुरे व वन्यप्राणी ही पाने टाळतात; चव चाचणी करू नये.',
+        en: isMucuna
+          ? '⚠️ Pods are covered in intensely irritating stinging hairs (mucunain) — never touch raw pods or taste unprocessed plant parts.'
+          : 'Leaves contain bitter rotenoids avoided by livestock and wildlife; not suitable for taste testing.'
+      },
+      seedTaste: {
+        mr: isMucuna
+          ? 'कच्च्या बियांमध्ये एल-डोपा (L-DOPA) व अँटी-न्यूट्रिएंट्स असतात — केवळ वैद्यकीय शुद्धीकरणानंतरच औषधी उपयोग केला जातो.'
+          : 'बिया कडू व अखाद्य असतात (रोटेनॉईड युक्त).',
+        en: isMucuna
+          ? 'Raw seeds contain active L-DOPA and antinutrients — never chew raw in the field.'
+          : 'Seeds are bitter and inedible (contain rotenoids).'
+      },
+      diagnosticTip: {
+        mr: 'कच्च्या अवस्थेत तोंडात घेऊ नये; ओळखीसाठी फुले, पाने व शेंगांची बाह्य रचना पहा.',
+        en: 'Identify visually by foliage, flowers, and pods rather than chewing.'
+      },
+      dominantNote: 'astringent'
+    };
+  }
+
+  // 0c. Cyanogenic grass caution: Sorghum halepense (Johnson Grass / Boru)
+  if (/sorghum\s+halepense|sorghum_halepense/i.test(`${id} ${sci}`)) {
+    return {
+      leafTaste: {
+        mr: '⚠️ सावधगिरी: दुष्काळात कोमेजलेल्या किंवा अगदी कोवळ्या कोंबांमध्ये प्रुसिक आम्ल (HCN / Dhurrin) असू शकते — कच्चे कोवळे कोंब चघळू नका. पूर्ण वाढलेली पाने जाड व थोडी गोडसर-तंतुमय असतात.',
+        en: '⚠️ Caution: Drought-stressed or wilted young shoots can accumulate prussic acid (HCN) — do not chew wilted young sprouts. Mature healthy blades are coarse and mildly sweet-fibrous.'
+      },
+      seedTaste: {
+        mr: 'पक्व दाणे ज्वारीसारखे लहान व पिठाळ असतात (पक्ष्यांचे अन्न), मात्र तण नियंत्रणाच्या दृष्टीने कच्चे कोंब टाळावेत.',
+        en: 'Mature grains are small and starchy like wild sorghum (eaten by birds), though young stressed shoots carry HCN risk.'
+      },
+      diagnosticTip: {
+        mr: 'दुष्काळग्रस्त किंवा कोमेजलेल्या बोरूवर चराई टाळावी; फुलोऱ्यानंतर किंवा वाळवल्यावर धोका कमी होतो.',
+        en: 'Avoid grazing wilted or frost/drought-stressed young Johnson grass; safe once mature or well-cured as hay.'
+      },
+      dominantNote: 'astringent'
+    };
+  }
+
+  // 0d. Non-forage groups (Fungi/Algae/Lichens & Epiphytic Orchids/Parasites/Lianas)
+  if (pt === 'fungi_algae_lichen') {
+    return {
+      leafTaste: {
+        mr: '⚠️ जंगली बुरशी, शेवाळ व दगडफूल कधीही कच्चे चाखून पाहू नका — अनेक वन्य बुरशी विषारी असू शकतात.',
+        en: '⚠️ Never taste raw wild fungi, algae, or lichens in the field — many wild mushrooms are toxic or easily misidentified.'
+      },
+      seedTaste: {
+        mr: 'हे बीजाणूद्वारे (Spores) पुनरुत्पादन करणारे जीव आहेत; यांचे चव परीक्षण केले जात नाही.',
+        en: 'Reproduces via microscopic spores rather than seeds; taste testing is not applicable.'
+      },
+      diagnosticTip: {
+        mr: 'ओळखीसाठी रंग, छत्रीचा आकार, खोड/आधार (लाकूड, वारूळ, खडक, पाणी) व सूक्ष्म रचना पहा.',
+        en: 'Identify strictly by fruiting body morphology, substrate (wood, termite mound, bark, water), and spore/thallus traits.'
+      },
+      dominantNote: 'astringent'
+    };
+  }
+
+  if (pt === 'climber_parasite') {
+    return {
+      leafTaste: {
+        mr: 'ऑर्किड्स, परजीवी बांडगूळ व वन्य वेलींची पाने चव चाचणीसाठी वापरू नयेत; अनेक वेलींत चिवट चिक किंवा कडू संयुगे असतात.',
+        en: 'Wild epiphytic orchids, parasitic mistletoes, and forest lianas should not be taste-tested; many contain bitter alkaloids or sticky sap.'
+      },
+      seedTaste: {
+        mr: 'ऑर्किड बिया धुळीसारख्या सूक्ष्म तर बांडगुळाच्या बिया चिकट असतात (पक्षी प्रसार करतात) — चाखण्यास अयोग्य.',
+        en: 'Dust-like orchid seeds or sticky bird-dispersed mistletoe berries are not meant for field taste testing.'
+      },
+      diagnosticTip: {
+        mr: 'यजमान वृक्ष, हवाई मुळे (Velamen), वेलीची पकड व फुलांच्या रचनेवरून अचूक ओळख करा.',
+        en: 'Identify by host tree attachment, aerial roots, climbing tendrils, and floral structure.'
+      },
+      dominantNote: 'astringent'
+    };
+  }
 
   // 1. मारवेल (Dichanthium annulatum & Dichanthium caricosum)
   if (id.includes('dichanthium') || sci.includes('dichanthium')) {
@@ -139,7 +249,7 @@ export function getSpeciesTasteProfile(species: GrassSpecies): GrassTasteProfile
       },
       diagnosticTip: {
         mr: 'हरणांचे पाडस व आजारी प्राणी दुर्वा आवडीने खातात, कारण ती पचनास अत्यंत हलकी व थंडावा देणारी असते.',
-        en: 'Fawns and convalescent herbivores selectively graze Bermuda grass for its cooling digestability.'
+        en: 'Fawns and convalescent herbivores selectively graze Bermuda grass for its cooling digestibility.'
       },
       dominantNote: 'sweet'
     };
@@ -164,13 +274,15 @@ export function getSpeciesTasteProfile(species: GrassSpecies): GrassTasteProfile
     };
   }
 
-  // 8. रानमूग, रानउडीद, रानतूर (Legumes - Vigna radiata, Vigna mungo, Cajanus cajanoides)
+  // 8. रानमूग, रानउडीद, रानतूर (Non-toxic Forage Legumes — Vigna, Cajanus cajanifolius, Stylosanthes, Desmodium, etc.)
   if (
-    id.includes('vigna') ||
-    id.includes('cajanus') ||
-    sci.includes('vigna') ||
-    sci.includes('cajanus') ||
-    species.family?.toLowerCase().includes('fabaceae')
+    (pt === 'legume' || (!pt && species.family?.toLowerCase().includes('fabaceae'))) &&
+    !/senna|cassia|prosopis|crotalaria/i.test(`${id} ${sci}`) &&
+    (id.includes('vigna') ||
+      id.includes('cajanus') ||
+      sci.includes('vigna') ||
+      sci.includes('cajanus') ||
+      species.family?.toLowerCase().includes('fabaceae'))
   ) {
     return {
       leafTaste: {

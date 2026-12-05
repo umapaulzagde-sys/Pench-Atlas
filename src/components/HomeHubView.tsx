@@ -1072,7 +1072,28 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         </div>
       </section>
 
-      {/* 6. Main Page Author Attribution Footer (End of main page only) */}
+      {/* 6. Medicinal Information Disclaimer (Main Page Bottom — Above Author Attribution) */}
+      <aside
+        aria-label="Medicinal Uses Disclaimer"
+        className="rounded-2xl bg-amber-950/25 border border-amber-300/20 px-4 py-3 text-xs text-amber-100/85 leading-relaxed"
+      >
+        <p>
+          <span className="font-bold text-amber-200">
+            {currentLang === 'mr'
+              ? 'औषधी उपयोग सूचना (Disclaimer): '
+              : currentLang === 'hi'
+              ? 'औषधीय उपयोग अस्वीकरण (Disclaimer): '
+              : 'Medicinal Uses Disclaimer: '}
+          </span>
+          {currentLang === 'mr'
+            ? 'या अ‍ॅपमधील वनौषधी व पारंपरिक उपयोगांची माहिती विविध ऑनलाइन व संदर्भ स्रोतांमधून केवळ शैक्षणिक अभ्यासासाठी संकलित केली आहे. योग्य वैद्यकीय सल्ल्याशिवाय स्वतः वापर करणे आरोग्यास धोकादायक ठरू शकते.'
+            : currentLang === 'hi'
+            ? 'इस ऐप में दी गई औषधीय एवं पारंपरिक उपयोगों की जानकारी ऑनलाइन व संदर्भ स्रोतों से केवल शैक्षणिक अध्ययन हेतु एकत्र की गई है। योग्य चिकित्सकीय सलाह के बिना इसका उपयोग स्वास्थ्य के लिए जोखिमपूर्ण हो सकता है।'
+            : 'Medicinal and traditional plant use information in this app is gathered from online and reference sources for educational study only. Self-use without qualified medical advice may involve health risks.'}
+        </p>
+      </aside>
+
+      {/* 7. Main Page Author Attribution Footer (End of main page only) */}
       <footer
         data-no-dom-translate="true"
         className="pt-3.5 pb-1 border-t border-white/12 flex flex-col sm:flex-row items-center justify-between gap-1.5 text-center sm:text-left px-1"
