@@ -24,6 +24,15 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package-lock.json', '.github/workflows/build-apk.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Setup Android SDK (API 35 target / API 36 compile — Google Play Store requirement)
         uses: android-actions/setup-android@v3
@@ -304,7 +313,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew bundleRelease assembleDebug --no-daemon
+          ./gradlew bundleRelease assembleDebug --no-daemon --max-workers=2
 
       - name: Prepare Play Store AAB artifact
         run: |
