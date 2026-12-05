@@ -53,6 +53,7 @@ let sdkInitialized = false;
 let consentChecked = false;
 let bannerMounted = false;
 let bannerHiddenCount = 0;
+let cachedBannerHeightPx = 0;
 
 /**
  * Checks Google UMP consent status on native Android before showing ads.
@@ -75,6 +76,34 @@ async function ensureGoogleUmpConsent(): Promise<void> {
 }
 
 /**
+ * Queries native Android AdMob plugin for the live Adaptive Banner height in dp/px.
+ */
+async function queryLiveBannerHeightPx(): Promise<number> {
+  if (!isNativeAndroidPlatform()) return 0;
+  try {
+    const admobAny = AdMob as unknown as {
+      getBannerSize?: () => Promise<AdMobBannerSize>;
+      getAdaptiveBannerSize?: () => Promise<AdMobBannerSize>;
+    };
+    if (typeof admobAny.getBannerSize === 'function') {
+      const size = await admobAny.getBannerSize();
+      if (size && typeof size.height === 'number' && size.height > 0) {
+        return Math.ceil(size.height);
+      }
+    }
+    if (typeof admobAny.getAdaptiveBannerSize === 'function') {
+      const size = await admobAny.getAdaptiveBannerSize();
+      if (size && typeof size.height === 'number' && size.height > 0) {
+        return Math.ceil(size.height);
+      }
+    }
+  } catch {
+    // Ignore if plugin method is unavailable on current runtime
+  }
+  return 0;
+}
+
+/**
  * Temporarily hides the native AdMob banner (e.g. during fullscreen photo lightbox)
  * and immediately resets `--ad-height` to 0px to prevent UI overlap or accidental clicks.
  */
@@ -91,14 +120,22 @@ export async function hideAndroidBanner(): Promise<void> {
 
 /**
  * Resumes the native AdMob banner after fullscreen overlays close.
- * Native SizeChanged event restores `--ad-height` automatically.
+ * Immediately restores the last known banner height and re-syncs with native size.
  */
 export async function resumeAndroidBanner(): Promise<void> {
   bannerHiddenCount = Math.max(0, bannerHiddenCount - 1);
   if (bannerHiddenCount > 0) return;
   if (!isNativeAndroidPlatform() || !bannerMounted) return;
+  if (cachedBannerHeightPx > 0) {
+    setDocumentAdHeight(cachedBannerHeightPx);
+  }
   try {
     await AdMob.resumeBanner();
+    const liveH = await queryLiveBannerHeightPx();
+    if (bannerHiddenCount === 0 && liveH > 0) {
+      cachedBannerHeightPx = liveH;
+      setDocumentAdHeight(liveH);
+    }
   } catch {
     // ignore if banner is not currently mounted
   }
@@ -110,6 +147,7 @@ export async function resumeAndroidBanner(): Promise<void> {
 export async function removeAndroidBanner(): Promise<void> {
   bannerMounted = false;
   bannerHiddenCount = 0;
+  cachedBannerHeightPx = 0;
   setDocumentAdHeight(0);
   if (!isNativeAndroidPlatform()) return;
   try {
@@ -122,9 +160,8 @@ export async function removeAndroidBanner(): Promise<void> {
 /**
  * Initializes Google Mobile Ads SDK, verifies UMP consent, and mounts a sticky
  * BOTTOM_CENTER adaptive banner on native Android only. Registers SizeChanged
- * listener BEFORE showBanner() so `--ad-height` tracks the exact Adaptive Banner
- * height on every device/Android version. Returns a cleanup function that removes
- * listeners and resets `--ad-height` to 0px.
+ * listener BEFORE showBanner() and verifies live height via getBannerSize() so
+ * `--ad-height` NEVER lags at 0px while an AdMob banner is visible on screen.
  */
 export function initAndroidAdaptiveBanner(
   onHeightChange?: (heightPx: number) => void
@@ -141,10 +178,29 @@ export function initAndroidAdaptiveBanner(
   const listenerHandles: Array<{ remove: () => Promise<void> }> = [];
 
   const applyAdHeight = (px: number) => {
-    const safePx = bannerHiddenCount > 0 ? 0 : Math.max(0, Math.ceil(px));
+    const cleanPx = Math.max(0, Math.ceil(px));
+    if (cleanPx > 0) {
+      cachedBannerHeightPx = cleanPx;
+    }
+    const safePx = bannerHiddenCount > 0 ? 0 : cleanPx;
     setDocumentAdHeight(safePx);
     if (!disposed) {
       onHeightChange?.(safePx);
+    }
+  };
+
+  const syncLiveHeight = async (fallbackWhenVisible: boolean) => {
+    if (disposed || !bannerActive) return;
+    const liveH = await queryLiveBannerHeightPx();
+    if (disposed || !bannerActive) return;
+    if (liveH > 0) {
+      lastKnownBannerHeight = liveH;
+      applyAdHeight(liveH);
+    } else if (lastKnownBannerHeight > 0) {
+      applyAdHeight(lastKnownBannerHeight);
+    } else if (fallbackWhenVisible) {
+      lastKnownBannerHeight = DEFAULT_ANDROID_BANNER_HEIGHT_PX;
+      applyAdHeight(DEFAULT_ANDROID_BANNER_HEIGHT_PX);
     }
   };
 
@@ -182,8 +238,8 @@ export function initAndroidAdaptiveBanner(
       if (bannerHiddenCount > 0) {
         await AdMob.hideBanner().catch(() => {});
         applyAdHeight(0);
-      } else if (lastKnownBannerHeight > 0) {
-        applyAdHeight(lastKnownBannerHeight);
+      } else {
+        await syncLiveHeight(false);
       }
     } catch {
       bannerActive = false;
@@ -206,9 +262,17 @@ export function initAndroidAdaptiveBanner(
     }
   };
 
+  const handleViewportResize = () => {
+    if (!disposed && bannerActive && bannerHiddenCount === 0) {
+      void syncLiveHeight(false);
+    }
+  };
+
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('resize', handleViewportResize);
+    window.addEventListener('orientationchange', handleViewportResize);
   }
 
   (async () => {
@@ -218,9 +282,10 @@ export function initAndroidAdaptiveBanner(
         BannerAdPluginEvents.SizeChanged,
         (size: AdMobBannerSize) => {
           if (disposed) return;
-          const nextHeight = size && typeof size.height === 'number' && size.height > 0
-            ? Math.ceil(size.height)
-            : 0;
+          const nextHeight =
+            size && typeof size.height === 'number' && size.height > 0
+              ? Math.ceil(size.height)
+              : 0;
           lastKnownBannerHeight = nextHeight;
           applyAdHeight(nextHeight);
         }
@@ -234,8 +299,9 @@ export function initAndroidAdaptiveBanner(
         if (bannerHiddenCount > 0) {
           void AdMob.hideBanner().catch(() => {});
           applyAdHeight(0);
-        } else if (lastKnownBannerHeight > 0) {
-          applyAdHeight(lastKnownBannerHeight);
+        } else {
+          // Guarantee `--ad-height` is immediately set when the banner finishes loading
+          void syncLiveHeight(true);
         }
       });
       listenerHandles.push(loadedHandle);
@@ -245,6 +311,7 @@ export function initAndroidAdaptiveBanner(
         bannerActive = false;
         bannerMounted = false;
         lastKnownBannerHeight = 0;
+        cachedBannerHeightPx = 0;
         applyAdHeight(0);
       });
       listenerHandles.push(failedHandle);
@@ -260,6 +327,8 @@ export function initAndroidAdaptiveBanner(
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('resize', handleViewportResize);
+      window.removeEventListener('orientationchange', handleViewportResize);
     }
     for (const handle of listenerHandles) {
       void handle.remove().catch(() => {});

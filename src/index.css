@@ -3,24 +3,40 @@
 :root {
   --ad-height: 0px;
   --android-ad-offset: 0px;
+  --app-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --app-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+  --app-bottom-chrome-offset: calc(var(--app-safe-bottom) + var(--ad-height, 0px));
 }
 
-/* Android 15/16 edge-to-edge safe-area & dynamic AdMob adaptive banner guards */
+/* Android 10-16 edge-to-edge safe-area & dynamic AdMob adaptive banner guards */
 .app-top-navbar {
-  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-top: var(--app-safe-top);
 }
 
+/* Sits strictly ABOVE both Android navigation keys (safe-area-inset-bottom) and the AdMob adaptive banner (--ad-height) */
 .app-bottom-nav {
-  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-  margin-bottom: var(--ad-height);
+  bottom: var(--app-bottom-chrome-offset) !important;
+  margin-bottom: 0 !important;
+  padding-bottom: 0.25rem;
+}
+
+/* Solid dark forest backdrop strip covering the exact combined area behind Android nav keys + AdMob banner */
+.app-bottom-backdrop {
+  height: var(--app-bottom-chrome-offset);
+}
+
+/* Fullscreen lightboxes / overlays stay clear of top status bar/notch and bottom navigation keys */
+.app-safe-overlay {
+  padding-top: max(0.75rem, var(--app-safe-top));
+  padding-bottom: max(0.75rem, var(--app-safe-bottom));
 }
 
 .app-main-content {
-  padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--ad-height) + 16px);
+  padding-bottom: calc(var(--app-bottom-chrome-offset) + 20px);
 }
 
 .app-main-content-with-nav {
-  padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--ad-height) + 84px);
+  padding-bottom: calc(var(--app-bottom-chrome-offset) + 88px);
 }
 
 @layer base {

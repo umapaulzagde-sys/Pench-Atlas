@@ -1094,13 +1094,11 @@ export default function App() {
         </nav>
       )}
 
-      {/* Matching deep-forest backdrop strip under the native Android AdMob banner slot */}
-      {isAndroidNative && (
-        <div
-          aria-hidden="true"
-          className="fixed bottom-0 left-0 right-0 h-[var(--ad-height,0px)] z-30 bg-[#061810] print:hidden pointer-events-none"
-        />
-      )}
+      {/* Solid deep-forest backdrop strip under the system navigation keys + native Android AdMob banner slot */}
+      <div
+        aria-hidden="true"
+        className="fixed bottom-0 left-0 right-0 z-30 bg-[#061810] print:hidden pointer-events-none app-bottom-backdrop"
+      />
     </div>
   );
 }

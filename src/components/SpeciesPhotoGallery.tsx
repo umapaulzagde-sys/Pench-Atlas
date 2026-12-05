@@ -607,7 +607,7 @@ export const SpeciesPhotoGallery: React.FC<SpeciesPhotoGalleryProps> = ({
     >
       {/* Top Bar Scrim Overlay (Title, Frame Counter, Zoom Controls, Close) */}
       <header
-        className={`absolute top-0 inset-x-0 z-30 pt-[max(0.75rem,env(safe-area-inset-top))] pb-8 px-3 sm:px-6 bg-gradient-to-b from-black/90 via-black/55 to-transparent transition-all duration-200 ease-out ${
+        className={`absolute top-0 inset-x-0 z-30 pt-[max(0.75rem,var(--app-safe-top,0px))] pb-8 px-3 sm:px-6 bg-gradient-to-b from-black/90 via-black/55 to-transparent transition-all duration-200 ease-out ${
           showOverlay ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-3 pointer-events-none'
         }`}
       >
@@ -849,7 +849,7 @@ export const SpeciesPhotoGallery: React.FC<SpeciesPhotoGalleryProps> = ({
         <button
           type="button"
           onClick={() => setShowOverlay(true)}
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--android-ad-offset,0px))] right-4 z-30 min-w-[44px] min-h-[44px] px-3 rounded-xl bg-black/65 hover:bg-black/85 border border-white/15 text-stone-100 text-xs font-medium inline-flex items-center gap-1.5 backdrop-blur-md cursor-pointer"
+          className="fixed bottom-[calc(1rem+var(--app-bottom-chrome-offset,0px))] right-4 z-30 min-w-[44px] min-h-[44px] px-3 rounded-xl bg-black/65 hover:bg-black/85 border border-white/15 text-stone-100 text-xs font-medium inline-flex items-center gap-1.5 backdrop-blur-md cursor-pointer"
           aria-label={labels.captionToggle}
         >
           <Info className="w-4 h-4 text-emerald-400" />
@@ -859,7 +859,7 @@ export const SpeciesPhotoGallery: React.FC<SpeciesPhotoGalleryProps> = ({
 
       {/* Bottom Scrim: Mobile Zoom Toolbar + Rich Botanical Caption Overlay + Filmstrip */}
       <footer
-        className={`absolute bottom-[var(--android-ad-offset,0px)] inset-x-0 z-30 pt-10 pb-[max(0.85rem,env(safe-area-inset-bottom))] px-3 sm:px-6 bg-gradient-to-t from-black/95 via-black/78 to-transparent transition-all duration-200 ease-out ${
+        className={`absolute bottom-[var(--app-bottom-chrome-offset,0px)] inset-x-0 z-30 pt-10 pb-3.5 px-3 sm:px-6 bg-gradient-to-t from-black/95 via-black/78 to-transparent transition-all duration-200 ease-out ${
           showOverlay ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'
         }`}
       >

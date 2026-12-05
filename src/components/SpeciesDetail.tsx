@@ -998,7 +998,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       }}
     >
       {shareToast && (
-        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom)+var(--android-ad-offset,0px))] left-1/2 -translate-x-1/2 z-50 glass-crystal-dark border border-emerald-400/45 text-white text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center space-x-2 shadow-xl whitespace-nowrap">
+        <div className="fixed bottom-[calc(4.75rem+var(--app-bottom-chrome-offset,0px))] left-1/2 -translate-x-1/2 z-50 glass-crystal-dark border border-emerald-400/45 text-white text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center space-x-2 shadow-xl whitespace-nowrap">
           <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
           <span>{currentLang === 'mr' ? 'प्रजाती माहिती क्लिपबोर्डवर कॉपी केली!' : currentLang === 'hi' ? 'प्रजाति जानकारी कॉपी हो गई!' : 'Species info copied to clipboard!'}</span>
         </div>
@@ -1597,7 +1597,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
       {/* Fullscreen High-Resolution Lightbox Modal (supports Hero gallery + Seasonal/Part tree cards) */}
       {showLightbox && (customLightboxPhoto || activePhoto) && (
-        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between p-3 sm:p-5 animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between px-3 sm:px-5 app-safe-overlay animate-in fade-in duration-150">
           {/* Lightbox Header */}
           <div className="flex items-center justify-between text-white z-10 py-2 border-b border-white/10">
             <div>

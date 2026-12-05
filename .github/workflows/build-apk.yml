@@ -213,6 +213,26 @@ jobs:
             cat "$STRINGS_XML"
           fi
 
+          # 2b. Configure dark forest window background & clean Android 15/16 edge-to-edge system bars in styles.xml
+          STYLES_XML="android/app/src/main/res/values/styles.xml"
+          if [ -f "$STYLES_XML" ]; then
+            python3 - "$STYLES_XML" <<'PYEOF'
+          import re, sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              xml = f.read()
+          if 'android:windowBackground' not in xml:
+              xml = xml.replace(
+                  '<item name="android:background">@null</item>',
+                  '<item name="android:background">@null</item>\n        <item name="android:windowBackground">#061810</item>\n        <item name="android:statusBarColor">@android:color/transparent</item>\n        <item name="android:navigationBarColor">@android:color/transparent</item>',
+                  1
+              )
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          PYEOF
+            cat "$STYLES_XML"
+          fi
+
           # 3. Configure AndroidManifest.xml (largeHeap, AD_ID permission, NETWORK_STATE, AdMob APPLICATION_ID)
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
