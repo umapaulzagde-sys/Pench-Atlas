@@ -1,0 +1,19 @@
+name: Generate Keystore
+on: workflow_dispatch
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Keystore
+        run: |
+          keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload -storepass Pench2026! -keypass Pench2026! -dname "CN=PenchFloraAtlas, OU=Dev, O=PenchFlora, L=Ramtek, ST=Maharashtra, C=IN"
+          base64 -w 0 upload-keystore.jks > keystore_base64.txt
+
+      - name: Upload Keystore Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-upload-keystore
+          path: |
+            upload-keystore.jks
+            keystore_base64.txt
