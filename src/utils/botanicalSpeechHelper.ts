@@ -11,9 +11,72 @@ import { Language } from '../types';
 export interface MelodicPhrase {
   text: string;
   pauseAfterMs: number;
+  prePauseMs?: number;
+  isSafetyAlert?: boolean;
+  paragraphIndex: number;
 }
 
 export type SpeechChunkMode = 'native_paragraph' | 'web_sentence';
+
+/**
+ * Offline phonetic pronunciation map for Pench botanical Latin names that
+ * offline TTS engines commonly mispronounce (silent letters / Greek-Latin clusters).
+ * Applied strictly to speech text — displayed scientific spelling is never modified.
+ */
+const BOTANICAL_PRONUNCIATION_OVERRIDES: Array<[RegExp, string]> = [
+  [/\bPterocarpus\b/g, 'Terrocarpus'],
+  [/\bWrightia\b/g, 'Rye-tee-a'],
+  [/\bSchleichera\b/g, 'Shly-kera'],
+  [/\bChloroxylon\b/g, 'Kloro-zy-lon'],
+  [/\bCleistanthus\b/g, 'Kly-stan-thus'],
+  [/\bBuchanania\b/g, 'Bu-ka-na-nee-a'],
+  [/\bCymbopogon\b/g, 'Simbo-po-gon'],
+  [/\bHolarrhena\b/g, 'Ho-la-ree-na'],
+  [/\bLagerstroemia\b/g, 'Lager-stree-mee-a'],
+  [/\bSyzygium\b/g, 'Si-zi-jee-um'],
+  [/\bAegle\b/g, 'Ee-glee'],
+  [/\bChrysopogon\b/g, 'Kry-so-po-gon'],
+  [/\bDichanthium\b/g, 'Dy-kan-thee-um'],
+  [/\bAnogeissus\b/g, 'A-no-gy-sus'],
+  [/\bPhyllanthus\b/g, 'Fy-lan-thus'],
+  [/\bRauvolfia\b/g, 'Raw-vol-fee-a'],
+  [/\bCyperus\b/g, 'Sy-pe-rus'],
+  [/\bZiziphus\b/g, 'Zi-zi-fus'],
+  [/\bThemeda\b/g, 'Thee-mee-da'],
+  [/\bButea\b/g, 'Byoo-tee-a'],
+  [/\bDiospyros\b/g, 'Dy-o-spy-ros'],
+  [/\bMitragyna\b/g, 'My-tra-jy-na'],
+  [/\bGmelina\b/g, 'Me-ly-na'],
+  [/\bEuphorbia\b/g, 'Yoo-for-bee-a'],
+  [/\bCynodon\b/g, 'Sy-no-don'],
+  [/\bAilanthus\b/g, 'Ay-lan-thus'],
+  [/\bSoymida\b/g, 'Soy-mee-da'],
+  [/\bCelastrus\b/g, 'Se-las-trus'],
+  [/\bCissus\b/g, 'Sis-sus'],
+  [/\bEulaliopsis\b/g, 'Yoo-la-lee-op-sis'],
+  [/\bOphiuros\b/g, 'O-fee-yoo-ros'],
+  [/\bSchima\b/g, 'Sky-ma'],
+  [/\bPhyla\b/g, 'Fy-la'],
+  [/\bPennisetum\b/g, 'Pen-ni-see-tum'],
+  [/\bPaspalidium\b/g, 'Pas-pa-lid-ee-um'],
+  [/\bEchinochloa\b/g, 'E-ky-no-klo-a']
+];
+
+export function applyBotanicalPronunciationOverrides(text: string): string {
+  let out = String(text || '');
+  if (!out || !/[A-Z]/.test(out)) return out;
+  for (const [rx, replacement] of BOTANICAL_PRONUNCIATION_OVERRIDES) {
+    out = out.replace(rx, replacement);
+  }
+  return out;
+}
+
+const SAFETY_ALERT_RE =
+  /(?:विषारी|धोकादायक|तीव्र\s*अ‍ॅलर्जी|सावधान|इशारा|काळजी\s*घ्या|खाऊ\s*नका|ज़हरील|विषैल|खतरनाक|चेतावनी|सावधान|एलर्जी|न\s*खाएँ|\btoxic\b|\bpoisonous\b|\bwarning\b|\bcaution\b|\bhazard\b|\bdo\s+not\s+(?:eat|consume|ingest)\b|\bsevere\s+allergy\b)/i;
+
+export function isSafetyAlertText(text: string): boolean {
+  return SAFETY_ALERT_RE.test(String(text || ''));
+}
 
 /**
  * Formats a Latin botanical / scientific name for poised, unhurried,
@@ -42,6 +105,9 @@ export function formatBotanicalNameForSpeech(scientificName: string): string {
 
   clean = clean.replace(/\s+/g, ' ').trim();
   if (!clean) return String(scientificName || '').trim();
+
+  // Apply offline phonetic polish for silent-letter / tricky botanical genera
+  clean = applyBotanicalPronunciationOverrides(clean);
 
   // Add a subtle, poised breath comma between Genus and species epithet
   const words = clean.split(' ').filter(Boolean);
@@ -135,6 +201,9 @@ function cleanSingleParagraphForSpeech(rawPara: string, lang: Language): string 
   // Remove stray leading/trailing comma
   text = text.replace(/^[,;:\s]+/, '').replace(/[,;:\s]+$/, '');
 
+  // Polish tricky Latin botanical genus pronunciations smoothly for offline TTS
+  text = applyBotanicalPronunciationOverrides(text);
+
   // Ensure graceful final cadence mark
   if (text && !/[.!?।]$/.test(text)) {
     text += lang === 'hi' ? '।': '.';
@@ -221,7 +290,7 @@ export function splitIntoFluentParagraphChunks(
   if (!clean) return [];
 
   if (isBotanicalName) {
-    return [{ text: clean, pauseAfterMs: 0 }];
+    return [{ text: clean, pauseAfterMs: 0, paragraphIndex: 0 }];
   }
 
   const maxChunkChars = mode === 'native_paragraph' ? 520 : 210;
@@ -239,11 +308,15 @@ export function splitIntoFluentParagraphChunks(
   for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
     const para = paragraphs[pIdx];
     const isLastPara = pIdx === paragraphs.length - 1;
+    const paraIsAlert = isSafetyAlertText(para);
 
     if (para.length <= maxChunkChars) {
       chunks.push({
         text: para,
-        pauseAfterMs: isLastPara ? 0 : interParagraphPauseMs
+        pauseAfterMs: isLastPara ? 0 : interParagraphPauseMs,
+        prePauseMs: paraIsAlert && chunks.length > 0 ? 220 : 0,
+        isSafetyAlert: paraIsAlert,
+        paragraphIndex: pIdx
       });
       continue;
     }
@@ -260,6 +333,7 @@ export function splitIntoFluentParagraphChunks(
     }
 
     let buffer = '';
+    let firstChunkOfPara = true;
     for (let sIdx = 0; sIdx < safeSentences.length; sIdx++) {
       const sent = safeSentences[sIdx];
       const isLastSentInPara = sIdx === safeSentences.length - 1;
@@ -269,19 +343,29 @@ export function splitIntoFluentParagraphChunks(
         buffer = candidate;
       } else {
         if (buffer) {
+          const chunkAlert = paraIsAlert || isSafetyAlertText(buffer);
           chunks.push({
             text: buffer,
-            pauseAfterMs: interSentencePauseMs
+            pauseAfterMs: interSentencePauseMs,
+            prePauseMs: firstChunkOfPara && chunkAlert && chunks.length > 0 ? 220 : 0,
+            isSafetyAlert: chunkAlert,
+            paragraphIndex: pIdx
           });
+          firstChunkOfPara = false;
         }
         buffer = sent;
       }
 
       if (isLastSentInPara && buffer) {
+        const chunkAlert = paraIsAlert || isSafetyAlertText(buffer);
         chunks.push({
           text: buffer,
-          pauseAfterMs: isLastPara ? 0 : interParagraphPauseMs
+          pauseAfterMs: isLastPara ? 0 : interParagraphPauseMs,
+          prePauseMs: firstChunkOfPara && chunkAlert && chunks.length > 0 ? 220 : 0,
+          isSafetyAlert: chunkAlert,
+          paragraphIndex: pIdx
         });
+        firstChunkOfPara = false;
         buffer = '';
       }
     }

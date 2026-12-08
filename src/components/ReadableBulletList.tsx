@@ -8,7 +8,7 @@ import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
 import { buildSnippetId } from '../utils/botanicalSpeechHelper';
 import { translateOfflineTextQuick } from '../services/translatorService';
 
-export type BulletTone = 'emerald' | 'amber' | 'teal' | 'rose' | 'dark';
+export type BulletTone = 'emerald' | 'amber' | 'teal' | 'rose' | 'dark' | 'auto';
 
 interface ReadableBulletListProps {
   text?: string | null;
@@ -34,6 +34,16 @@ const TONE_STYLES: Record<
     iconActive: string;
   }
 > = {
+  auto: {
+    dot: 'bg-[var(--brand-primary)]',
+    text: 'text-[var(--text-primary)]',
+    button:
+      'text-[var(--brand-primary)] bg-[var(--brand-primary-soft)] hover:bg-[var(--bg-surface-muted)] border-[var(--border-subtle)]',
+    rowHover: 'hover:bg-[var(--bg-surface-muted)]',
+    rowActive: 'bg-[var(--brand-primary-soft)] ring-1 ring-[var(--brand-primary)]/40',
+    iconIdle: 'text-[var(--text-secondary)]/55 group-hover/speak:text-[var(--brand-primary)]',
+    iconActive: 'text-[var(--brand-primary)]'
+  },
   emerald: {
     dot: 'bg-emerald-600',
     text: 'text-[#183123]',
@@ -71,13 +81,14 @@ const TONE_STYLES: Record<
     iconActive: 'text-rose-800'
   },
   dark: {
-    dot: 'bg-amber-300',
-    text: 'text-emerald-50',
-    button: 'text-amber-200 hover:text-white bg-white/10 hover:bg-white/18 border-white/20',
-    rowHover: 'hover:bg-white/[0.08]',
-    rowActive: 'bg-emerald-400/18 ring-1 ring-emerald-300/45',
-    iconIdle: 'text-emerald-200/40 group-hover/speak:text-emerald-300',
-    iconActive: 'text-amber-300'
+    dot: 'bg-[var(--brand-accent)]',
+    text: 'text-[var(--text-primary)]',
+    button:
+      'text-[var(--brand-primary)] bg-[var(--brand-primary-soft)] hover:bg-[var(--bg-surface-muted)] border-[var(--border-subtle)]',
+    rowHover: 'hover:bg-[var(--bg-surface-muted)]',
+    rowActive: 'bg-[var(--brand-primary-soft)] ring-1 ring-[var(--brand-primary)]/40',
+    iconIdle: 'text-[var(--text-secondary)]/55 group-hover/speak:text-[var(--brand-primary)]',
+    iconActive: 'text-[var(--brand-accent)]'
   }
 };
 

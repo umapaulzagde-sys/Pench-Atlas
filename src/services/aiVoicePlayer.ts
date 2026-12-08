@@ -41,18 +41,24 @@ import {
   formatExpressiveSpeechText,
   splitIntoFluentParagraphChunks
 } from '../utils/botanicalSpeechHelper';
+import { forestSoundscape } from './forestSoundscape';
 
 export type AiVoicePersona = 'Kore' | 'Puck' | 'Charon';
 export type AiVoiceStatus = 'idle' | 'connecting' | 'playing' | 'awaiting_gesture';
 export type AiVoiceEngine = 'ai_stream' | 'offline_ai_vault' | 'offline_speech' | null;
+export type AiSpeechSpeed = 0.85 | 1 | 1.15;
+export type AiBriefingMode = 'full' | 'quick';
 
 export interface AiVoiceSnapshot {
   status: AiVoiceStatus;
   activeSpeciesId: string | null;
   activeSnippetId: string | null;
+  activeParagraphIndex: number;
   engine: AiVoiceEngine;
   voicePersona: AiVoicePersona;
   autoPlayEnabled: boolean;
+  speechRateMultiplier: AiSpeechSpeed;
+  briefingMode: AiBriefingMode;
   isCurrentSavedOffline: boolean;
   quotaLimited: boolean;
   errorMessage: string | null;
@@ -62,6 +68,8 @@ type Listener = (snapshot: AiVoiceSnapshot) => void;
 
 const AUTO_PLAY_KEY = 'pench_auto_voice_guide_v1';
 const VOICE_PERSONA_KEY = 'pench_ai_voice_persona_v1';
+const SPEECH_SPEED_KEY = 'pench_voice_speed_mult_v1';
+const BRIEFING_MODE_KEY = 'pench_voice_briefing_mode_v1';
 const PCM_SAMPLE_RATE = AI_VOICE_PCM_SAMPLE_RATE;
 const FAVOURITE_VOICE: AiVoicePersona = 'Kore';
 
@@ -96,9 +104,12 @@ class AiVoicePlayerService {
     status: 'idle',
     activeSpeciesId: null,
     activeSnippetId: null,
+    activeParagraphIndex: -1,
     engine: null,
     voicePersona: this.readSavedPersona(),
     autoPlayEnabled: this.readSavedAutoPlay(),
+    speechRateMultiplier: this.readSavedSpeechSpeed(),
+    briefingMode: this.readSavedBriefingMode(),
     isCurrentSavedOffline: false,
     quotaLimited: false,
     errorMessage: null
@@ -134,6 +145,19 @@ class AiVoicePlayerService {
           void hydrateOfflineVoiceKeyIndex();
         }
       });
+
+      // Smart Auto-Pause: cleanly stop narration if app is minimized, screen locks, or phone call arrives
+      const handleAppBackground = () => {
+        if (this.state.status === 'playing' || this.state.status === 'connecting') {
+          this.stop();
+        }
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          handleAppBackground();
+        }
+      });
+      window.addEventListener('pagehide', handleAppBackground);
     }
   }
 
@@ -145,6 +169,22 @@ class AiVoicePlayerService {
     } catch {
       return true;
     }
+  }
+
+  private readSavedSpeechSpeed(): AiSpeechSpeed {
+    try {
+      const raw = Number(localStorage.getItem(SPEECH_SPEED_KEY));
+      if (raw === 0.85 || raw === 1 || raw === 1.15) return raw;
+    } catch {}
+    return 1;
+  }
+
+  private readSavedBriefingMode(): AiBriefingMode {
+    try {
+      const raw = localStorage.getItem(BRIEFING_MODE_KEY);
+      if (raw === 'quick' || raw === 'full') return raw;
+    } catch {}
+    return 'full';
   }
 
   private readSavedPersona(): AiVoicePersona {
@@ -165,12 +205,44 @@ class AiVoicePlayerService {
   }
 
   private setState(partial: Partial<AiVoiceSnapshot>) {
+    const prevPlaying = this.state.status === 'playing';
     this.state = { ...this.state, ...partial };
+    const nowPlaying = this.state.status === 'playing';
+    if (prevPlaying !== nowPlaying) {
+      forestSoundscape.setDucked(nowPlaying);
+    }
     this.emit();
   }
 
   public getSnapshot(): AiVoiceSnapshot {
     return { ...this.state };
+  }
+
+  public setSpeechRateMultiplier(mult: AiSpeechSpeed) {
+    const safe: AiSpeechSpeed = mult === 0.85 || mult === 1.15 ? mult : 1;
+    try {
+      localStorage.setItem(SPEECH_SPEED_KEY, String(safe));
+    } catch {}
+    // Live-update any active HTMLAudio / WebAudio BufferSource immediately
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.playbackRate = safe;
+      } catch {}
+    }
+    this.activeSources.forEach((src) => {
+      try {
+        src.playbackRate.value = safe;
+      } catch {}
+    });
+    this.setState({ speechRateMultiplier: safe });
+  }
+
+  public setBriefingMode(mode: AiBriefingMode) {
+    const safe: AiBriefingMode = mode === 'quick' ? 'quick' : 'full';
+    try {
+      localStorage.setItem(BRIEFING_MODE_KEY, safe);
+    } catch {}
+    this.setState({ briefingMode: safe });
   }
 
   public isActiveFor(speciesId: string, lang: Language): boolean {
@@ -325,6 +397,7 @@ class AiVoicePlayerService {
       status: 'idle',
       activeSpeciesId: null,
       activeSnippetId: null,
+      activeParagraphIndex: -1,
       engine: null,
       errorMessage: null
     });
@@ -350,11 +423,13 @@ class AiVoicePlayerService {
 
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
+    const rateMult = this.state.speechRateMultiplier || 1;
+    source.playbackRate.value = rateMult;
     source.connect(ctx.destination);
 
     const now = ctx.currentTime;
     const startAt = Math.max(now + 0.02, this.nextStartTime);
-    this.nextStartTime = startAt + audioBuffer.duration;
+    this.nextStartTime = startAt + audioBuffer.duration / rateMult;
 
     this.activeSources.add(source);
     source.onended = () => {
@@ -365,6 +440,7 @@ class AiVoicePlayerService {
           status: 'idle',
           activeSpeciesId: null,
           activeSnippetId: null,
+          activeParagraphIndex: -1,
           engine: null
         });
       }
@@ -455,19 +531,27 @@ class AiVoicePlayerService {
     });
 
     // Fast path: Web Audio decodeAudioData (works seamlessly across Android WebView & browsers)
+    const rateMult = this.state.speechRateMultiplier || 1;
     try {
       const standaloneBuf = audioBytes.slice().buffer;
       const decoded = await ctx.decodeAudioData(standaloneBuf);
       if (token !== this.playbackToken) return;
       const source = ctx.createBufferSource();
       source.buffer = decoded;
+      source.playbackRate.value = rateMult;
       source.connect(ctx.destination);
       this.activeSources.add(source);
       source.onended = () => {
         this.activeSources.delete(source);
         if (token !== this.playbackToken) return;
         if (this.activeSources.size === 0) {
-          this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+          this.setState({
+            status: 'idle',
+            activeSpeciesId: null,
+            activeSnippetId: null,
+            activeParagraphIndex: -1,
+            engine: null
+          });
         }
       };
       source.start(Math.max(ctx.currentTime + 0.02, 0));
@@ -481,6 +565,7 @@ class AiVoicePlayerService {
       const blob = new Blob([audioBytes.slice().buffer], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+      audio.playbackRate = rateMult;
       this.activeHtmlAudio = audio;
       this.activeHtmlAudioUrl = url;
       const cleanup = () => {
@@ -490,7 +575,13 @@ class AiVoicePlayerService {
           this.activeHtmlAudioUrl = null;
         }
         if (token === this.playbackToken) {
-          this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+          this.setState({
+            status: 'idle',
+            activeSpeciesId: null,
+            activeSnippetId: null,
+            activeParagraphIndex: -1,
+            engine: null
+          });
         }
       };
       audio.onended = cleanup;
@@ -498,7 +589,13 @@ class AiVoicePlayerService {
       await audio.play();
     } catch {
       if (token === this.playbackToken) {
-        this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+        this.setState({
+          status: 'idle',
+          activeSpeciesId: null,
+          activeSnippetId: null,
+          activeParagraphIndex: -1,
+          engine: null
+        });
       }
     }
   }
@@ -774,6 +871,7 @@ class AiVoicePlayerService {
         status: 'playing',
         activeSpeciesId: speciesId,
         activeSnippetId: snippetId,
+        activeParagraphIndex: paragraphChunks[0]?.paragraphIndex ?? 0,
         engine: 'offline_speech',
         isCurrentSavedOffline: false,
         errorMessage: null
@@ -784,6 +882,27 @@ class AiVoicePlayerService {
         for (let i = 0; i < paragraphChunks.length; i++) {
           if (token !== this.playbackToken) return;
           const chunk = paragraphChunks[i];
+
+          // Subtle pre-pause right before toxic/safety warnings so the caution stands out clearly
+          if (chunk.prePauseMs && chunk.prePauseMs > 0) {
+            await new Promise<void>((resolve) => {
+              this.offlinePauseTimer = setTimeout(() => {
+                this.offlinePauseTimer = null;
+                resolve();
+              }, chunk.prePauseMs);
+            });
+            if (token !== this.playbackToken) return;
+          }
+
+          if (this.state.activeParagraphIndex !== chunk.paragraphIndex) {
+            this.setState({ activeParagraphIndex: chunk.paragraphIndex });
+          }
+
+          const speedMult = this.state.speechRateMultiplier || 1;
+          const baseRate = isBotanicalName ? 0.85 : 0.95;
+          const alertFactor = !isBotanicalName && chunk.isSafetyAlert ? 0.94 : 1;
+          const effectiveRate = Math.max(0.65, Math.min(1.4, Number((baseRate * speedMult * alertFactor).toFixed(2))));
+
           const speakPayload: {
             text: string;
             lang: string;
@@ -795,7 +914,7 @@ class AiVoicePlayerService {
           } = {
             text: chunk.text,
             lang: pickedVoice.locale,
-            rate: isBotanicalName ? 0.85 : 0.95,
+            rate: effectiveRate,
             pitch: 1.0,
             volume: 1.0,
             category: 'ambient'
@@ -815,7 +934,7 @@ class AiVoicePlayerService {
             await TextToSpeech.speak({
               text: chunk.text,
               lang: fallbackLocale,
-              rate: isBotanicalName ? 0.85 : 0.95,
+              rate: effectiveRate,
               pitch: 1.0,
               volume: 1.0,
               category: 'ambient'
@@ -850,7 +969,13 @@ class AiVoicePlayerService {
         }
       }
       if (token === this.playbackToken) {
-        this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+        this.setState({
+          status: 'idle',
+          activeSpeciesId: null,
+          activeSnippetId: null,
+          activeParagraphIndex: -1,
+          engine: null
+        });
       }
       return;
     }
@@ -941,76 +1066,119 @@ class AiVoicePlayerService {
           }
           if (idx >= phrases.length) {
             clearKeepAlive();
-            this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+            this.setState({
+              status: 'idle',
+              activeSpeciesId: null,
+              activeSnippetId: null,
+              activeParagraphIndex: -1,
+              engine: null
+            });
             return;
           }
           const currentPhrase = phrases[idx];
-          const utter = new SpeechSynthesisUtterance(currentPhrase.text);
-          utter.lang = bestVoice?.lang || targetLocale;
-          utter.rate = isBotanicalName ? 0.86 : 0.95;
-          utter.pitch = 1.0;
-          utter.volume = 1.0;
-          if (bestVoice) utter.voice = bestVoice;
+          const launchUtterance = () => {
+            if (token !== this.playbackToken) {
+              clearKeepAlive();
+              return;
+            }
+            if (this.state.activeParagraphIndex !== currentPhrase.paragraphIndex) {
+              this.setState({ activeParagraphIndex: currentPhrase.paragraphIndex });
+            }
+            const speedMult = this.state.speechRateMultiplier || 1;
+            const baseRate = isBotanicalName ? 0.86 : 0.95;
+            const alertFactor = !isBotanicalName && currentPhrase.isSafetyAlert ? 0.94 : 1;
+            const effectiveRate = Math.max(0.65, Math.min(1.4, Number((baseRate * speedMult * alertFactor).toFixed(2))));
 
-          utter.onend = () => {
-            if (token !== this.playbackToken) return;
-            idx += 1;
-            if (idx >= phrases.length) {
-              clearKeepAlive();
-              this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
-              return;
-            }
-            const pauseMs = currentPhrase.pauseAfterMs || 95;
-            this.offlinePauseTimer = setTimeout(() => {
-              this.offlinePauseTimer = null;
-              speakNext();
-            }, pauseMs);
-          };
+            const utter = new SpeechSynthesisUtterance(currentPhrase.text);
+            utter.lang = bestVoice?.lang || targetLocale;
+            utter.rate = effectiveRate;
+            utter.pitch = 1.0;
+            utter.volume = 1.0;
+            if (bestVoice) utter.voice = bestVoice;
 
-          utter.onerror = (ev) => {
-            if (token !== this.playbackToken) return;
-            const errCode = String((ev as SpeechSynthesisErrorEvent)?.error || '').toLowerCase();
-            if (errCode === 'not-allowed' && options?.isAutoStart && speciesId) {
-              clearKeepAlive();
-              this.pendingReplayArgs = {
-                speciesId,
-                text: smoothText,
-                lang,
-                voiceName: FAVOURITE_VOICE
-              };
-              this.setState({
-                status: 'awaiting_gesture',
-                activeSpeciesId: speciesId,
-                activeSnippetId: snippetId,
-                engine: 'offline_speech'
-              });
-              this.attachOneTimeGestureResume();
-              return;
-            }
-            if (errCode === 'interrupted' || errCode === 'canceled') {
-              clearKeepAlive();
-              return;
-            }
-            // Skip a single failed chunk cleanly rather than crashing the whole narration
-            idx += 1;
-            if (idx < phrases.length) {
+            utter.onend = () => {
+              if (token !== this.playbackToken) return;
+              idx += 1;
+              if (idx >= phrases.length) {
+                clearKeepAlive();
+                this.setState({
+                  status: 'idle',
+                  activeSpeciesId: null,
+                  activeSnippetId: null,
+                  activeParagraphIndex: -1,
+                  engine: null
+                });
+                return;
+              }
+              const pauseMs = currentPhrase.pauseAfterMs || 95;
               this.offlinePauseTimer = setTimeout(() => {
                 this.offlinePauseTimer = null;
                 speakNext();
-              }, 80);
-            } else {
-              clearKeepAlive();
-              this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
-            }
+              }, pauseMs);
+            };
+
+            utter.onerror = (ev) => {
+              if (token !== this.playbackToken) return;
+              const errCode = String((ev as SpeechSynthesisErrorEvent)?.error || '').toLowerCase();
+              if (errCode === 'not-allowed' && options?.isAutoStart && speciesId) {
+                clearKeepAlive();
+                this.pendingReplayArgs = {
+                  speciesId,
+                  text: smoothText,
+                  lang,
+                  voiceName: FAVOURITE_VOICE
+                };
+                this.setState({
+                  status: 'awaiting_gesture',
+                  activeSpeciesId: speciesId,
+                  activeSnippetId: snippetId,
+                  activeParagraphIndex: -1,
+                  engine: 'offline_speech'
+                });
+                this.attachOneTimeGestureResume();
+                return;
+              }
+              if (errCode === 'interrupted' || errCode === 'canceled') {
+                clearKeepAlive();
+                return;
+              }
+              // Skip a single failed chunk cleanly rather than crashing the whole narration
+              idx += 1;
+              if (idx < phrases.length) {
+                this.offlinePauseTimer = setTimeout(() => {
+                  this.offlinePauseTimer = null;
+                  speakNext();
+                }, 80);
+              } else {
+                clearKeepAlive();
+                this.setState({
+                  status: 'idle',
+                  activeSpeciesId: null,
+                  activeSnippetId: null,
+                  activeParagraphIndex: -1,
+                  engine: null
+                });
+              }
+            };
+
+            window.speechSynthesis.speak(utter);
           };
 
-          window.speechSynthesis.speak(utter);
+          if (currentPhrase.prePauseMs && currentPhrase.prePauseMs > 0) {
+            this.offlinePauseTimer = setTimeout(() => {
+              this.offlinePauseTimer = null;
+              launchUtterance();
+            }, currentPhrase.prePauseMs);
+          } else {
+            launchUtterance();
+          }
         };
 
         this.setState({
           status: 'playing',
           activeSpeciesId: speciesId,
           activeSnippetId: snippetId,
+          activeParagraphIndex: phrases[0]?.paragraphIndex ?? 0,
           engine: 'offline_speech',
           isCurrentSavedOffline: false,
           errorMessage: null
@@ -1027,7 +1195,13 @@ class AiVoicePlayerService {
       } catch {
         clearKeepAlive();
         if (token === this.playbackToken) {
-          this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+          this.setState({
+            status: 'idle',
+            activeSpeciesId: null,
+            activeSnippetId: null,
+            activeParagraphIndex: -1,
+            engine: null
+          });
         }
       }
     };
@@ -1197,6 +1371,7 @@ class AiVoicePlayerService {
     lang: Language;
     voiceName?: AiVoicePersona;
     isAutoStart?: boolean;
+    isQuickMode?: boolean;
   }): Promise<void> {
     const cleanText = String(params.text || '').trim();
     if (!cleanText) return;
@@ -1210,6 +1385,7 @@ class AiVoicePlayerService {
     const token = this.playbackToken;
     this.activeLang = params.lang;
     const voice: AiVoicePersona = FAVOURITE_VOICE;
+    const isQuick = Boolean(params.isQuickMode);
 
     const isOfflineOnly =
       typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
@@ -1217,6 +1393,24 @@ class AiVoicePlayerService {
 
     const ctx = this.unlockAudio();
     const memKey = `${params.speciesId}_${params.lang}_${voice}`;
+
+    // Quick ID mode speaks the concise 15-second summary directly offline (never plays full 60s cached clip)
+    if (isQuick) {
+      this.setState({
+        status: 'playing',
+        activeSpeciesId: params.speciesId,
+        activeSnippetId: null,
+        activeParagraphIndex: 0,
+        engine: 'offline_speech',
+        isCurrentSavedOffline: false,
+        errorMessage: null
+      });
+      void this.speakNativeOrDeviceOffline(params.speciesId, cleanText, params.lang, token, {
+        isAutoStart: params.isAutoStart,
+        deferAfterCancel: wasWebSpeechActive
+      });
+      return;
+    }
 
     // FAST PATH 0 (0ms Synchronous): Already decoded/cached in memory
     const memPcm = this.pcmMemoryCache.get(memKey);
@@ -1245,6 +1439,7 @@ class AiVoicePlayerService {
         status: 'playing',
         activeSpeciesId: params.speciesId,
         activeSnippetId: null,
+        activeParagraphIndex: 0,
         engine: 'offline_speech',
         isCurrentSavedOffline: false,
         errorMessage: null

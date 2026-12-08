@@ -1003,21 +1003,22 @@ function isOggOrM4aBuffer(buf: Buffer): boolean {
 }
 
 /**
- * Compresses raw 24kHz 16-bit mono PCM or WAV into ultra-minimal 16 kbps mono MP3 (22.05 kHz).
- * Shrinks Kore voice clips by ~22x–24x (95.5% smaller!) while staying 100% playable on
- * Android WebView, iOS Safari, Chrome, Firefox, Edge, and Web Audio decodeAudioData.
+ * Compresses raw 24kHz 16-bit mono PCM or WAV into studio-mastered 24 kbps mono MP3 (22.05 kHz).
+ * Applies gentle rumble removal (85 Hz highpass), broadcast loudness normalization (-16 LUFS),
+ * and a 20ms click-free fade-in so Kore sounds crisp and warm outdoors without hiss or pops.
  */
 function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 'mp3' | 'wav' } {
   if (!rawBytes || rawBytes.byteLength < 200) {
     return { buf: rawBytes, ext: 'wav' };
   }
   // Already a compact MP3? Keep directly (zero quality loss from re-encoding)
-  if (isCompactMp3Buffer(rawBytes) && rawBytes.byteLength < 300_000) {
+  if (isCompactMp3Buffer(rawBytes) && rawBytes.byteLength < 450_000) {
     return { buf: rawBytes, ext: 'mp3' };
   }
 
   try {
     const isContainer = isRiffWavBuffer(rawBytes) || isOggOrM4aBuffer(rawBytes) || isCompactMp3Buffer(rawBytes);
+    const masteringFilter = 'highpass=f=85,loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.02';
     const args = isContainer
       ? [
           '-hide_banner',
@@ -1026,6 +1027,8 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
           '-i',
           'pipe:0',
           '-vn',
+          '-af',
+          masteringFilter,
           '-c:a',
           'libmp3lame',
           '-ar',
@@ -1033,7 +1036,7 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
           '-ac',
           '1',
           '-b:a',
-          '16k',
+          '24k',
           '-q:a',
           '2',
           '-f',
@@ -1053,6 +1056,8 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
           '-i',
           'pipe:0',
           '-vn',
+          '-af',
+          masteringFilter,
           '-c:a',
           'libmp3lame',
           '-ar',
@@ -1060,7 +1065,7 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
           '-ac',
           '1',
           '-b:a',
-          '16k',
+          '24k',
           '-q:a',
           '2',
           '-f',
@@ -1210,7 +1215,7 @@ function getAudioBankStatusSummary() {
     totalBytes += byLang[lang].sizeBytes;
   }
 
-  return { total, totalBytes, format: 'mp3-16k', byLang };
+  return { total, totalBytes, format: 'mp3-24k', byLang };
 }
 
 async function importAudioZipBufferIntoBank(
@@ -1357,7 +1362,7 @@ async function buildMergedAudioBankZipToFile(
           fileName: zipEntryName,
           voicePersona: 'Kore',
           sampleRate: clip.ext === 'mp3' ? 22050 : 24000,
-          bitrateKbps: clip.ext === 'mp3' ? 16 : 384,
+          bitrateKbps: clip.ext === 'mp3' ? 24 : 384,
           bytes: buf.byteLength
         });
       } catch {}
@@ -1373,7 +1378,7 @@ async function buildMergedAudioBankZipToFile(
     languages: targetLangs,
     voicePersona: 'Kore',
     format: hasMp3 ? 'audio/mpeg' : 'audio/wav',
-    bitrateKbps: hasMp3 ? 16 : 384,
+    bitrateKbps: hasMp3 ? 24 : 384,
     sampleRate: hasMp3 ? 22050 : 24000,
     channels: 1,
     totalFiles: manifestFiles.length,
@@ -6333,11 +6338,7 @@ async function startServer() {
       server: {
         middlewareMode: true,
         allowedHosts: true,
-        hmr: isHmrDisabled
-          ? false
-          : {
-              server: httpServer
-            },
+        hmr: !isHmrDisabled,
         ws: isHmrDisabled
           ? false
           : {

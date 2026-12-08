@@ -1,28 +1,114 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
-:root {
-  --ad-height: 0px;
-  --android-ad-offset: 0px;
+/* ============================================================================
+   Always-On Dark Forest Glass Theme Tokens
+   Designed for the Pench Teak Plus Tree woodland backdrop + transparent glass tiles
+   ============================================================================ */
+:root,
+[data-theme="dark"],
+.dark {
+  --bg-canvas: #061810;
+  --bg-surface: rgba(7, 26, 18, 0.62);
+  --bg-surface-solid: #0D2017;
+  --bg-surface-muted: rgba(255, 255, 255, 0.08);
+  --text-primary: #F3F8F5;
+  --text-secondary: #A9C4B5;
+  --brand-primary: #22C55E;
+  --brand-primary-hover: #16A34A;
+  --brand-primary-soft: rgba(34, 197, 94, 0.16);
+  --brand-accent: #FBBF24;
+  --brand-accent-soft: rgba(251, 191, 36, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.15);
+  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.34);
+  --shadow-elevated: 0 14px 36px -6px rgba(0, 0, 0, 0.52);
+
+  /* Mobile Safe Areas & Reserved Banner Ad Slot */
+  --ad-height: 60px;
+  --android-ad-offset: 60px;
   --app-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
   --app-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
-  --app-bottom-chrome-offset: calc(var(--app-safe-bottom) + var(--ad-height, 0px));
+  --app-bottom-chrome-offset: calc(var(--app-safe-bottom) + 60px);
 }
 
-/* Android 10-16 edge-to-edge safe-area & dynamic AdMob adaptive banner guards */
+/* Global box-sizing & strict horizontal overflow prevention */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Locked Native Mobile App Viewport Shell */
+html,
+body,
+#root {
+  height: 100dvh;
+  width: 100vw;
+  max-width: 100vw;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+}
+
+/* Main Full-Height Flex Column App Shell */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  width: 100vw;
+  max-width: 100vw;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Fixed Top Title Bar with Status Bar / Notch Safe-Area Inset */
 .app-top-navbar {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+  padding-top: env(safe-area-inset-top, 0px);
   padding-top: var(--app-safe-top);
 }
 
-/* Sits strictly ABOVE both Android navigation keys (safe-area-inset-bottom) and the AdMob adaptive banner (--ad-height) */
-.app-bottom-nav {
-  bottom: var(--app-bottom-chrome-offset) !important;
-  margin-bottom: 0 !important;
-  padding-bottom: 0.25rem;
+/* ONLY Scrollable Central Content Container */
+.app-scroll-viewport {
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  overscroll-behavior-x: none;
 }
 
-/* Solid dark forest backdrop strip covering the exact combined area behind Android nav keys + AdMob banner */
-.app-bottom-backdrop {
-  height: var(--app-bottom-chrome-offset);
+/* Fixed Bottom Dock (Navigation + Dedicated 60px Banner Ad Slot + Safe-Area Guard) */
+.app-bottom-dock {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+  background-color: #04120B;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--app-safe-bottom);
+}
+
+/* Fixed Bottom Navigation Bar (Docked in Flex Column) */
+.app-bottom-nav {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Dedicated Permanent 60px Bottom Banner Ad Slot (always reserved to prevent layout jump) */
+.app-bottom-ad-slot {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 60px;
+  height: max(60px, var(--ad-height, 60px));
 }
 
 /* Fullscreen lightboxes / overlays stay clear of top status bar/notch and bottom navigation keys */
@@ -31,17 +117,16 @@
   padding-bottom: max(0.75rem, var(--app-safe-bottom));
 }
 
-.app-main-content {
-  padding-bottom: calc(var(--app-bottom-chrome-offset) + 20px);
-}
-
+.app-main-content,
 .app-main-content-with-nav {
-  padding-bottom: calc(var(--app-bottom-chrome-offset) + 88px);
+  padding-bottom: 1.5rem;
 }
 
 @layer base {
   html {
     font-size: 16px;
+    background-color: #061810;
+    color: var(--text-primary);
   }
   @media (min-width: 640px) {
     html {
@@ -49,296 +134,187 @@
     }
   }
   body {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
-    line-height: 1.6;
-    background-color: #071B11;
-    color: #102419;
+    font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    background-color: transparent;
+    color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 }
 
-/* Refined Botanical Serif Display Class (light editorial feel, never bulky) */
+/* Refined Editorial Display Class (Devanagari-first fallback so matras never clip) */
 .font-display-atlas {
   font-family: 'Fraunces', 'Noto Sans Devanagari', Georgia, serif;
   font-optical-sizing: auto;
   letter-spacing: -0.015em;
+  line-height: 1.28;
 }
 
-/* Transparent root shell so vivid full-bleed Pench botanical photo shines behind translucent panels */
 .forest-mist-canvas {
   background-color: transparent;
+  color: var(--text-primary);
 }
 
-/* Eye-Friendly Frosted Botanical Mist Glass for Inner Pages (soft sage tint, zero harsh white glare) */
-.glass-card {
-  background: linear-gradient(
-    155deg,
-    rgba(233, 243, 237, 0.86) 0%,
-    rgba(221, 236, 227, 0.80) 100%
-  );
-  backdrop-filter: blur(16px) saturate(145%);
-  -webkit-backdrop-filter: blur(16px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.48);
-  box-shadow:
-    0 12px 30px -12px rgba(4, 18, 11, 0.40),
-    0 2px 6px rgba(4, 18, 11, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.65);
-}
-
-.glass-card-hover {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease;
-}
-
-.glass-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: rgba(52, 211, 153, 0.55);
-  box-shadow:
-    0 16px 34px -12px rgba(4, 18, 11, 0.46),
-    0 4px 10px rgba(4, 18, 11, 0.14);
-}
-
-/* Soft Translucent Modular Inner Tile (replaces harsh solid white inner sub-cards) */
-.glass-module-cell {
-  background: linear-gradient(
-    155deg,
-    rgba(242, 249, 245, 0.74) 0%,
-    rgba(228, 241, 233, 0.66) 100%
-  );
-  backdrop-filter: blur(10px) saturate(135%);
-  -webkit-backdrop-filter: blur(10px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow:
-    0 4px 14px -6px rgba(6, 28, 17, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.70);
-}
-
-/* Crystal-Clear Deep Botanical Glass for Home Modules, Species List Tiles & Mobile Tool Tiles */
-.glass-crystal-dark {
-  background: linear-gradient(
-    155deg,
-    rgba(9, 34, 22, 0.68) 0%,
-    rgba(6, 24, 15, 0.78) 100%
-  );
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
+/* ============================================================================
+   Translucent Dark Forest Glass Surfaces (Teak Plus Tree shines right through!)
+   ============================================================================ */
+.field-card {
+  background: rgba(6, 24, 16, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 12px 28px -12px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
 }
 
-.glass-crystal-dark-hover {
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    background 160ms ease,
-    box-shadow 160ms ease;
-}
-
-.glass-crystal-dark-hover:hover {
-  transform: translateY(-2px);
-  background: linear-gradient(
-    155deg,
-    rgba(13, 46, 30, 0.78) 0%,
-    rgba(9, 32, 21, 0.86) 100%
-  );
-  border-color: rgba(52, 211, 153, 0.48);
-  box-shadow:
-    0 16px 32px -12px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-}
-
-/* Refined Translucent Forest Canopy Glass for Headers & Feature Strips */
-.glass-canopy-tile {
-  background: linear-gradient(
-    148deg,
-    rgba(9, 34, 22, 0.76) 0%,
-    rgba(12, 44, 29, 0.70) 52%,
-    rgba(7, 26, 17, 0.82) 100%
-  );
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 14px 32px -14px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-.glass-canopy-tile-hover {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+.field-card-hover {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease,
     border-color 180ms ease,
-    background 180ms ease;
+    background-color 180ms ease;
 }
 
-.glass-canopy-tile-hover:hover {
-  transform: translateY(-1px);
+.field-card-hover:hover {
+  transform: translateY(-2px);
+  background: rgba(9, 34, 22, 0.68);
   border-color: rgba(52, 211, 153, 0.45);
+  box-shadow: var(--shadow-elevated);
 }
 
-/* Sleek Translucent Tile on Dark Canopy (replaces milky white fog tiles) */
-.glass-light-tile {
-  background: rgba(11, 37, 24, 0.60);
-  backdrop-filter: blur(12px) saturate(135%);
-  -webkit-backdrop-filter: blur(12px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow:
-    0 8px 20px -10px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+.field-muted-surface {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
 }
 
+.glass-crystal-dark,
+.glass-canopy-tile,
+.glass-light-tile,
+.glass-forest-hero,
+.glass-section-rail {
+  background: rgba(6, 24, 16, 0.54);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+  color: #F3F8F5;
+}
+
+.glass-crystal-dark-hover,
+.glass-canopy-tile-hover,
 .glass-light-tile-hover {
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    background 160ms ease;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
 }
 
+.glass-crystal-dark-hover:hover,
+.glass-canopy-tile-hover:hover,
 .glass-light-tile-hover:hover {
-  transform: translateY(-1px);
-  background: rgba(15, 50, 33, 0.74);
-  border-color: rgba(52, 211, 153, 0.45);
+  transform: translateY(-2px);
+  background: rgba(9, 36, 24, 0.66);
+  border-color: rgba(52, 211, 153, 0.48);
+  box-shadow: 0 14px 34px -6px rgba(0, 0, 0, 0.48);
+}
+
+/* Signature Extra-Transparent Species Tile Surface */
+.species-tile-glass {
+  background: rgba(6, 25, 16, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.30);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.species-tile-glass:hover {
+  transform: translateY(-2px);
+  background: rgba(9, 36, 23, 0.58);
+  border-color: rgba(52, 211, 153, 0.50);
+  box-shadow: 0 14px 34px -6px rgba(0, 0, 0, 0.46);
+}
+
+.glass-sticky-bar {
+  background: rgba(6, 24, 16, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  color: #F3F8F5;
 }
 
 .glass-canopy-input {
-  background: rgba(7, 25, 16, 0.62);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  background: rgba(6, 24, 16, 0.58);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+}
+
+.glass-canopy-input::placeholder {
+  color: rgba(169, 196, 181, 0.8);
 }
 
 .glass-canopy-input:focus {
-  background: rgba(9, 32, 21, 0.80);
-  border-color: rgba(52, 211, 153, 0.75);
+  border-color: #34D399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
 }
 
-/* Subtle Translucent Section Header Rail (if used in sub-pages) */
-.glass-section-rail {
-  background: rgba(9, 32, 21, 0.66);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.34);
-}
-
-/* Deep Forest Glassmorphic Hero Surface */
-.glass-forest-hero {
-  background: linear-gradient(135deg, rgba(8, 30, 19, 0.78) 0%, rgba(12, 44, 29, 0.72) 55%, rgba(7, 27, 17, 0.84) 100%);
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 14px 34px -12px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-/* Crisp Compact Badge Overlay on Photography */
-.glass-dark-panel {
-  background: rgba(6, 22, 14, 0.68);
-  backdrop-filter: blur(10px) saturate(135%);
-  -webkit-backdrop-filter: blur(10px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-}
-
-/* Segmented Control Glass Tray (soft eye-friendly botanical glass) */
-.glass-segmented {
-  background: rgba(226, 239, 231, 0.84);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.50);
-  box-shadow: 0 6px 18px -6px rgba(4, 18, 11, 0.24);
-}
-
-/* Translucent Forest Sticky Bar (matches main page glass aesthetic) */
-.glass-sticky-bar {
-  background: linear-gradient(
-    155deg,
-    rgba(8, 31, 20, 0.82) 0%,
-    rgba(6, 22, 14, 0.88) 100%
-  );
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.48);
-}
-
-/* Modern Forest Video Container Shell */
+.glass-card,
+.glass-module-cell,
+.glass-segmented,
 .glass-video-shell {
-  background: rgba(232, 243, 236, 0.86);
+  background: rgba(6, 24, 16, 0.56);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.52);
-  box-shadow: 0 14px 34px -14px rgba(4, 18, 11, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
 }
 
-/* Deep Canopy Optical Video Stage */
+/* Crisp Compact Badge Overlay strictly on top of Photography */
+.glass-dark-panel {
+  background: rgba(6, 20, 14, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
 .glass-video-stage {
-  background:
-    radial-gradient(120% 90% at 15% 10%, rgba(52, 211, 153, 0.14) 0%, transparent 52%),
-    linear-gradient(160deg, #0D291C 0%, #091E14 55%, #06140D 100%);
+  background: linear-gradient(160deg, #0D291C 0%, #091E14 55%, #06140D 100%);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -18px 34px rgba(0, 0, 0, 0.28);
 }
 
-/* Luminous Frosted Glass Play Orb */
 .glass-play-orb {
   background: rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1.5px solid rgba(255, 255, 255, 0.38);
   box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.45);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms ease,
-    border-color 160ms ease;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.glass-play-orb:hover {
-  transform: scale(1.06);
-  background: rgba(16, 185, 129, 0.30);
-  border-color: rgba(52, 211, 153, 0.85);
-}
-
-/* High-Contrast Frosted Dark Cinema Control Strip */
 .glass-cinema-bar {
-  background: rgba(6, 20, 13, 0.84);
+  background: rgba(6, 20, 14, 0.86);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-/* Gentle Compositor-Only Canopy Breeze Animation */
-@keyframes canopyAmbientDrift {
-  0%, 100% {
-    transform: scale(1.02) translate3d(0, 0, 0);
-  }
-  50% {
-    transform: scale(1.05) translate3d(-0.5%, -0.35%, 0);
-  }
+/* Native select options stay readable in Dark Mode across Android WebView & Chrome */
+select option {
+  background-color: #082015;
+  color: #F3F8F5;
 }
 
-@keyframes canopySunbeamPulse {
-  0%, 100% {
-    opacity: 0.78;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.canopy-ambient-drift {
-  animation: canopyAmbientDrift 30s ease-in-out infinite;
-  will-change: transform;
-}
-
-.canopy-sunbeam-glow {
-  animation: canopySunbeamPulse 14s ease-in-out infinite;
-  will-change: opacity;
-}
-
+/* Animations */
 @keyframes speciesSlideshowBar {
   0% {
     transform: scaleX(0);
@@ -354,24 +330,19 @@
   will-change: transform;
 }
 
-/* Automatic accessibility pause when OS requests reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .sop-motion-stage,
   .sop-motion-stage *,
-  .canopy-ambient-drift,
-  .canopy-sunbeam-glow,
   .species-slideshow-progress {
     animation: none !important;
     animation-play-state: paused !important;
   }
 }
 
-/* Hide scrollbar for Chrome, Safari and Opera */
+/* Hide scrollbars cleanly for horizontal chip rows */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
-
-/* Hide scrollbar for IE, Edge and Firefox */
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -393,11 +364,11 @@ body {
   font-size: 0px !important;
 }
 .goog-te-gadget .goog-te-combo {
-  color: #1c1917 !important;
+  color: #F3F8F5 !important;
   font-size: 12px !important;
   font-weight: 600 !important;
-  background-color: #ffffff !important;
-  border: 1px solid #d6d3d1 !important;
+  background-color: #0B2619 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
   border-radius: 8px !important;
   padding: 4px 8px !important;
   outline: none !important;
@@ -405,145 +376,3 @@ body {
 .goog-te-gadget span {
   display: none !important;
 }
-
-/* ============================================================================
-   High-Contrast Outdoor Sunlight / Field Mode (html.sunlight-mode)
-   Designed for bright afternoon grassland glare: crisp ivory paper surface,
-   deep forest ink (#072215), and high-contrast borders with WCAG AA legibility.
-   ============================================================================ */
-html.sunlight-mode,
-html.sunlight-mode body {
-  background-color: #eef4ee !important;
-  color: #082015 !important;
-}
-
-/* Soften dark forest background scrim in sunlight mode */
-html.sunlight-mode .canopy-ambient-drift,
-html.sunlight-mode .canopy-sunbeam-glow {
-  opacity: 0.08 !important;
-}
-
-/* Top Navbar & Fixed Bottom Bars -> Crisp Daylight Paper */
-html.sunlight-mode header,
-html.sunlight-mode nav.fixed {
-  background-color: rgba(255, 255, 255, 0.97) !important;
-  color: #082015 !important;
-  border-color: rgba(11, 56, 35, 0.22) !important;
-  box-shadow: 0 4px 18px rgba(8, 32, 21, 0.12) !important;
-}
-
-/* Dark Glass Surfaces -> Crisp High-Contrast Daylight Cards */
-html.sunlight-mode .glass-crystal-dark,
-html.sunlight-mode .glass-canopy-tile,
-html.sunlight-mode .glass-light-tile,
-html.sunlight-mode .glass-forest-hero,
-html.sunlight-mode .glass-sticky-bar,
-html.sunlight-mode .glass-section-rail {
-  background: #ffffff !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: 1.5px solid rgba(11, 56, 35, 0.22) !important;
-  box-shadow: 0 4px 14px -4px rgba(8, 32, 21, 0.10) !important;
-  color: #082015 !important;
-}
-
-html.sunlight-mode .glass-canopy-input {
-  background: #ffffff !important;
-  border: 1.5px solid rgba(11, 56, 35, 0.35) !important;
-  color: #082015 !important;
-}
-
-html.sunlight-mode .glass-canopy-input::placeholder {
-  color: #475569 !important;
-}
-
-/* Convert light-on-dark typography inside daylight cards/chrome to crisp dark ink,
-   EXCLUDING photo-tile cards ([data-photo-overlay="true"]) that sit over dark image gradients */
-html.sunlight-mode header :not([data-photo-overlay="true"]),
-html.sunlight-mode nav.fixed :not([data-photo-overlay="true"]) {
-  --sunlight-active: 1;
-}
-
-html.sunlight-mode .text-white:not([data-photo-overlay="true"] *):not([data-photo-overlay="true"]):not(.bg-emerald-500):not(.bg-\[\#10B981\]):not(.bg-emerald-600),
-html.sunlight-mode .text-white\/95:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-white\/90:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-50:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-50\/95:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-50\/90:not([data-photo-overlay="true"] *) {
-  color: #082015 !important;
-}
-
-html.sunlight-mode .text-emerald-100:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-100\/90:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-100\/85:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-100\/80:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-100\/75:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-100\/70:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-100\/65:not([data-photo-overlay="true"] *) {
-  color: #1e3a2b !important;
-}
-
-html.sunlight-mode .text-emerald-200:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-200\/90:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-200\/85:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-200\/80:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-emerald-300:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-\[\#34D399\]:not([data-photo-overlay="true"] *) {
-  color: #046c4e !important;
-}
-
-html.sunlight-mode .text-amber-100:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-amber-200:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-amber-200\/95:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-amber-200\/90:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-amber-200\/85:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-amber-300:not([data-photo-overlay="true"] *) {
-  color: #92400e !important;
-}
-
-html.sunlight-mode .text-teal-200:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-teal-200\/85:not([data-photo-overlay="true"] *),
-html.sunlight-mode .text-teal-300:not([data-photo-overlay="true"] *) {
-  color: #0f766e !important;
-}
-
-/* Soft translucent inner white boxes -> crisp pale sage cells in sunlight mode */
-html.sunlight-mode .bg-white\/\[0\.06\],
-html.sunlight-mode .bg-white\/\[0\.07\],
-html.sunlight-mode .bg-white\/8,
-html.sunlight-mode .bg-white\/10,
-html.sunlight-mode .bg-black\/25,
-html.sunlight-mode .bg-black\/30,
-html.sunlight-mode .bg-black\/35 {
-  background-color: #f1f6f2 !important;
-  border-color: rgba(11, 56, 35, 0.16) !important;
-}
-
-html.sunlight-mode .border-white\/10,
-html.sunlight-mode .border-white\/12,
-html.sunlight-mode .border-white\/14,
-html.sunlight-mode .border-white\/15,
-html.sunlight-mode .border-white\/16,
-html.sunlight-mode .border-white\/20 {
-  border-color: rgba(11, 56, 35, 0.18) !important;
-}
-
-/* Keep solid emerald primary CTA buttons ultra-crisp in sunlight mode */
-html.sunlight-mode .bg-\[\#10B981\],
-html.sunlight-mode .bg-emerald-500 {
-  background-color: #047857 !important;
-  color: #ffffff !important;
-}
-html.sunlight-mode .bg-emerald-500 * {
-  color: #ffffff !important;
-}
-
-/* Keep photo overlay badges (source pill, slideshow counter) legible on photos */
-html.sunlight-mode .glass-dark-panel {
-  background: rgba(6, 22, 14, 0.85) !important;
-  color: #ffffff !important;
-}
-html.sunlight-mode .glass-dark-panel * {
-  color: #ffffff !important;
-}
-

@@ -28,6 +28,7 @@ export interface VoiceBriefingPoint {
 
 export interface SpeciesVoiceBriefing {
   fullScript: string;
+  quickScript: string;
   summaryTopicLabel: string;
   bulletPoints: VoiceBriefingPoint[];
 }
@@ -1429,8 +1430,20 @@ export function buildDetailedSpeciesVoiceScript(
     2500
   );
 
+  // Build crisp 15-second Quick ID script (lead identity/ID mark + safety note if high-severity)
+  const quickParts: string[] = [];
+  if (points[0]?.text) {
+    quickParts.push(points[0].text);
+  }
+  const safetyPoint = points.find((p) => p.id === 'safety_note');
+  if (safetyPoint && (safetyProfile?.severity === 'high' || species.palatability === 'Toxic')) {
+    quickParts.push(safetyPoint.text);
+  }
+  const quickScript = joinParagraphsWithinLimit(quickParts, 460) || fullScript;
+
   return {
     fullScript,
+    quickScript,
     summaryTopicLabel,
     bulletPoints: points
   };

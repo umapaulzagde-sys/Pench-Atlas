@@ -188,12 +188,12 @@ export const VoiceSearchButton: React.FC<VoiceSearchButtonProps> = ({
         aria-pressed={isListening}
         className={`${
           compact ? 'min-w-[36px] min-h-[36px]' : 'min-w-[40px] min-h-[40px]'
-        } rounded-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+        } rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
           isListening
-            ? 'bg-rose-500 text-white shadow-md ring-2 ring-rose-300/60'
+            ? 'bg-rose-600 text-white shadow-md ring-2 ring-rose-400/50'
             : isSupported
-            ? 'text-emerald-200 hover:text-white hover:bg-white/14'
-            : 'text-emerald-200/45 hover:bg-white/8'
+            ? 'text-[var(--brand-primary)] bg-[var(--brand-primary-soft)] hover:bg-[var(--brand-primary)] hover:text-white'
+            : 'text-[var(--text-secondary)]/55 hover:bg-[var(--bg-surface-muted)]'
         }`}
       >
         {isListening ? (
@@ -210,10 +210,10 @@ export const VoiceSearchButton: React.FC<VoiceSearchButtonProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className={`absolute right-0 top-full mt-1.5 z-40 whitespace-nowrap px-2.5 py-1 rounded-xl text-[11px] font-bold shadow-xl border backdrop-blur-md pointer-events-none ${
+          className={`absolute right-0 top-full mt-1.5 z-40 whitespace-nowrap px-3 py-1.5 rounded-xl text-[11px] font-bold shadow-lg border pointer-events-none ${
             isListening
-              ? 'bg-rose-950/95 border-rose-400/50 text-rose-100'
-              : 'bg-[#071D12]/95 border-amber-400/40 text-amber-200'
+              ? 'bg-rose-600 border-rose-500 text-white'
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)]'
           }`}
         >
           {isListening

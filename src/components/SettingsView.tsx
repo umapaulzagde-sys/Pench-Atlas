@@ -25,7 +25,7 @@ import { syncFirestoreNetworkState } from '../services/firebase';
 import { triggerHaptic } from '../services/mobileAppCapabilities';
 import { applyFontScale, getSavedFontScale } from '../utils/fontScale';
 import { applySunlightMode, getSavedSunlightMode, SUNLIGHT_MODE_EVENT } from '../utils/sunlightMode';
-import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import { aiVoicePlayer, AiBriefingMode, AiSpeechSpeed, AiVoiceSnapshot } from '../services/aiVoicePlayer';
 import { detectMobileDevice } from '../utils/mobileTtsGuide';
 import { OfflineMediaPackManager } from './OfflineMediaPackManager';
 import { TtsSetupGuideModal } from './TtsSetupGuideModal';
@@ -147,7 +147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     currentLang === 'mr' ? 'मराठी' : currentLang === 'hi' ? 'हिंदी' : 'English';
 
   return (
-    <div className="max-w-3xl mx-auto pb-28 space-y-5 animate-in fade-in duration-150">
+    <div className="w-full max-w-3xl mx-auto pb-6 min-w-0 space-y-5 animate-in fade-in duration-150">
       {/* 1. Symbolic 4-Tile Quick Controls Grid */}
       <section aria-label="Quick controls" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {/* Language */}
@@ -311,6 +311,95 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+
+        {/* Voice Speed & Briefing Length Row */}
+        <div className="py-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/12 text-emerald-300 flex items-center justify-center shrink-0">
+                <Volume2 className="w-4 h-4" />
+              </div>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {currentLang === 'mr'
+                  ? 'आवाज वेग'
+                  : currentLang === 'hi'
+                  ? 'आवाज़ गति'
+                  : 'Voice Speed'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {([0.85, 1, 1.15] as AiSpeechSpeed[]).map((spd) => {
+                const active = voiceSnap.speechRateMultiplier === spd;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      aiVoicePlayer.setSpeechRateMultiplier(spd);
+                    }}
+                    aria-pressed={active}
+                    className={`min-w-[46px] h-9 px-2 rounded-xl text-xs font-mono font-bold tabular-nums border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-100'
+                        : 'bg-white/[0.08] border-transparent text-emerald-200/75 hover:bg-white/[0.15]'
+                    }`}
+                  >
+                    {spd === 1 ? '1.0×' : `${spd}×`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-emerald-200/80 pl-12">
+              {currentLang === 'mr'
+                ? 'माहिती लांबी'
+                : currentLang === 'hi'
+                ? 'विवरण लंबाई'
+                : 'Briefing Length'}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              {(['full', 'quick'] as AiBriefingMode[]).map((mode) => {
+                const active = voiceSnap.briefingMode === mode;
+                const label =
+                  mode === 'full'
+                    ? currentLang === 'mr'
+                      ? 'संपूर्ण'
+                      : currentLang === 'hi'
+                      ? 'पूर्ण'
+                      : 'Full'
+                    : currentLang === 'mr'
+                    ? 'झटपट १५s'
+                    : currentLang === 'hi'
+                    ? 'त्वरित 15s'
+                    : 'Quick 15s';
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      aiVoicePlayer.setBriefingMode(mode);
+                    }}
+                    aria-pressed={active}
+                    className={`h-8 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      active
+                        ? mode === 'quick'
+                          ? 'bg-amber-400/25 border-amber-300/45 text-amber-100'
+                          : 'bg-emerald-500/25 border-emerald-400/45 text-emerald-100'
+                        : 'bg-white/[0.08] border-transparent text-emerald-200/75 hover:bg-white/[0.15]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   X,
@@ -17,9 +17,9 @@ import {
   HeartPulse,
   Leaf,
   AlertTriangle,
-  Mail,
   Sparkles,
   Volume2,
+  Square,
   Flower2
 } from 'lucide-react';
 import { getSureShotIdProfile } from '../utils/sureShotIdHelper';
@@ -35,8 +35,11 @@ import { CachedImg } from './CachedImg';
 import { SeasonalNotificationCard } from './home/SeasonalNotificationCard';
 import { LiveBloomingSpotlight } from './home/LiveBloomingSpotlight';
 import { WildlifeForageFinder } from './home/WildlifeForageFinder';
+import { SpeciesVisualQuizCard } from './home/SpeciesVisualQuizCard';
 import { VoiceSearchButton } from './VoiceSearchButton';
 import { speciesSearchIndex, SpeciesSearchHit } from '../services/speciesSearchIndex';
+import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import { buildDetailedSpeciesVoiceScript } from '../utils/speciesVoiceScript';
 import penchGrassesCover from '../assets/images/pench_grasses_cover_1795828999742.jpg';
 import vanvrukshaTreesCover from '../assets/images/vanvruksha_trees_cover_1795829001428.jpg';
 import vanavshadiMedicinalCover from '../assets/images/vanavshadi_medicinal_cover_1795829001793.jpg';
@@ -133,6 +136,9 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
   onOpenTranslator
 }) => {
   const [universalQuery, setUniversalQuery] = useState('');
+  const [voiceSnap, setVoiceSnap] = useState<AiVoiceSnapshot>(() => aiVoicePlayer.getSnapshot());
+
+  useEffect(() => aiVoicePlayer.subscribe(setVoiceSnap), []);
 
   const favorites = useMemo<string[]>(() => {
     try {
@@ -257,7 +263,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
     return list;
   }, [species, lastViewedSpeciesId, favorites]);
 
-  // Daily Rotating Pench Forest Wonder Feature (works 100% offline & opens full Online Encyclopedia on tap)
+  // Daily Rotating Species of the Day
   const featuredWonderSpecies = useMemo(() => {
     const signatureIds = [
       'butea_monosperma',
@@ -282,6 +288,35 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
     () => (featuredWonderSpecies ? getSureShotIdProfile(featuredWonderSpecies, cachedPhotos) : null),
     [featuredWonderSpecies, cachedPhotos]
   );
+
+  const isFeaturedAudioPlaying =
+    Boolean(featuredWonderSpecies) &&
+    voiceSnap.activeSpeciesId === featuredWonderSpecies?.id &&
+    (voiceSnap.status === 'playing' || voiceSnap.status === 'connecting');
+
+  const handleToggleFeaturedAudio = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!featuredWonderSpecies) return;
+    if (isFeaturedAudioPlaying) {
+      aiVoicePlayer.stop();
+      return;
+    }
+    aiVoicePlayer.unlockAudio();
+    const vSnap = aiVoicePlayer.getSnapshot();
+    const briefing = buildDetailedSpeciesVoiceScript(featuredWonderSpecies, currentLang);
+    const isQuick = vSnap.briefingMode === 'quick';
+    const text = isQuick ? briefing.quickScript : briefing.fullScript;
+    if (text) {
+      void aiVoicePlayer.speak({
+        speciesId: featuredWonderSpecies.id,
+        text,
+        lang: currentLang,
+        voiceName: vSnap.voicePersona,
+        isAutoStart: false,
+        isQuickMode: isQuick
+      });
+    }
+  };
 
   const getCategoryLabel = (type: PlantTypeFilterType) => {
     if (currentLang === 'mr') {
@@ -332,58 +367,160 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
   const countWord = currentLang === 'mr' ? 'प्रजाती' : currentLang === 'hi' ? 'प्रजातियाँ' : 'species';
   const formatNum = (n: number) => (currentLang === 'en' ? String(n) : toMarathiNumerals(n));
 
+  const categoryCards: Array<{
+    key: PlantTypeFilterType;
+    titleMr: string;
+    titleHi: string;
+    titleEn: string;
+    subMr: string;
+    subHi: string;
+    subEn: string;
+    count: number;
+    photo: string;
+    fallbackPhoto: string;
+    icon: React.ComponentType<{ className?: string }>;
+    featured?: boolean;
+  }> = [
+    {
+      key: 'grass',
+      titleMr: 'गवत व कुरण प्रजाती',
+      titleHi: 'घास व चरागाह प्रजातियाँ',
+      titleEn: 'Grasses & Meadows',
+      subMr: 'चिताळ, सांबर व गव्याचे प्रमुख चारा गवत — मारवेल, बोंगडा, कुसळी',
+      subHi: 'चीतल, सांभर व गौर की प्रमुख चारा घास — मारवेल, बोंगडा, कुसली',
+      subEn: 'Forage for Chital, Sambar & Gaur — Marvel, Kangaroo & Speargrass',
+      count: categoryStats.grass.count,
+      photo: categoryStats.grass.photo,
+      fallbackPhoto: categoryStats.grass.fallbackPhoto,
+      icon: Sprout,
+      featured: true
+    },
+    {
+      key: 'tree',
+      titleMr: 'पेंच वनवृक्ष',
+      titleHi: 'पेंच वन वृक्ष',
+      titleEn: 'Forest Trees',
+      subMr: 'सागवान, मोह, पळस, अर्जुन · औषधी उपयोग',
+      subHi: 'सागौन, महुआ, पलाश, अर्जुन · औषधीय उपयोग',
+      subEn: 'Teak, Mahua, Palas, Arjuna · Medicinal Uses',
+      count: categoryStats.tree.count,
+      photo: categoryStats.tree.photo,
+      fallbackPhoto: categoryStats.tree.fallbackPhoto,
+      icon: TreePine
+    },
+    {
+      key: 'medicinal',
+      titleMr: 'वनौषधी व रोपटी',
+      titleHi: 'वनौषधि व जड़ी-बूटियाँ',
+      titleEn: 'Medicinal Flora & Herbs',
+      subMr: `${formatNum(categoryStats.medicinal.herbCount)} रोपटी (भुईनिंब, भुईआवळी) · झुडुपे · वेली`,
+      subHi: `${categoryStats.medicinal.herbCount} जड़ी-बूटियाँ (भुईनीम) · झाड़ियाँ · बेलें`,
+      subEn: `${categoryStats.medicinal.herbCount} Herbs (Bhuineem) · Shrubs · Vines`,
+      count: categoryStats.medicinal.count,
+      photo: categoryStats.medicinal.photo,
+      fallbackPhoto: categoryStats.medicinal.fallbackPhoto,
+      icon: HeartPulse
+    },
+    {
+      key: 'legume',
+      titleMr: 'द्विदल शिंबी',
+      titleHi: 'दलहनी पौधे',
+      titleEn: 'Forest Legumes',
+      subMr: 'गोकर्ण, स्टायलो व शेवरा · प्रोटीन चारा',
+      subHi: 'अपराजिता, स्टाइलो · प्रोटीन चारा',
+      subEn: 'Protein-rich clover, wild beans & pods',
+      count: categoryStats.legume.count,
+      photo: categoryStats.legume.photo,
+      fallbackPhoto: categoryStats.legume.fallbackPhoto,
+      icon: Leaf
+    },
+    {
+      key: 'climber_parasite',
+      titleMr: 'रानवांदा, वेली व परजीवी',
+      titleHi: 'वांदा, लताएँ व परजीवी',
+      titleEn: 'Vanda, Creepers & Parasites',
+      subMr: 'रानवांदा, बांडगुळ, माहुळ वेल',
+      subHi: 'वांदा ऑर्किड, बांदा, माहुल बेल',
+      subEn: 'Wild Vanda orchids, Mistletoe & Lianas',
+      count: categoryStats.climber_parasite.count,
+      photo: categoryStats.climber_parasite.photo,
+      fallbackPhoto: categoryStats.climber_parasite.fallbackPhoto,
+      icon: Flower2
+    },
+    {
+      key: 'fungi_algae_lichen',
+      titleMr: 'बुरशी, शैवाल व दगडफूल',
+      titleHi: 'कवक, शैवाल व लाइकेन',
+      titleEn: 'Fungi, Algae & Lichens',
+      subMr: 'वारूळ अळंबी, रेशी, शेवाळ, दगडफूल',
+      subHi: 'जंगली खुंबी, शैवाल, छड़ीला',
+      subEn: 'Mushrooms, Stream Algae & Bio-Lichens',
+      count: categoryStats.fungi_algae_lichen.count,
+      photo: categoryStats.fungi_algae_lichen.photo,
+      fallbackPhoto: categoryStats.fungi_algae_lichen.fallbackPhoto,
+      icon: Sparkles
+    },
+    {
+      key: 'weed',
+      titleMr: 'तणे व आक्रमक',
+      titleHi: 'खरपतवार व आक्रामक',
+      titleEn: 'Weeds & Invasives',
+      subMr: 'घाणेरी, गाजर गवत, रानमोडी · नियंत्रण',
+      subHi: 'लैंटाना, गाजर घास · नियंत्रण',
+      subEn: 'Lantana, Parthenium & habitat watch',
+      count: categoryStats.weed.count,
+      photo: categoryStats.weed.photo,
+      fallbackPhoto: categoryStats.weed.fallbackPhoto,
+      icon: AlertTriangle
+    }
+  ];
+
   const fieldTools = [
     {
       id: 'id-key',
       icon: Compass,
-      accent: 'text-emerald-300',
       label: currentLang === 'mr' ? 'ओळख की' : currentLang === 'hi' ? 'पहचान की' : 'ID Key',
       onClick: () => onOpenIdentify('toughKey')
     },
     {
       id: 'calendar',
       icon: Calendar,
-      accent: 'text-teal-300',
       label: currentLang === 'mr' ? 'दिनदर्शिका' : currentLang === 'hi' ? 'कैलेंडर' : 'Calendar',
       onClick: () => onOpenCategory('grass', { openCalendar: true, monthId: currentMonthNum })
     },
     {
       id: 'glossary',
       icon: BookOpen,
-      accent: 'text-lime-300',
       label: currentLang === 'mr' ? 'शब्दकोश' : currentLang === 'hi' ? 'शब्दकोश' : 'Glossary',
       onClick: () => onOpenIdentify('glossary')
     },
     {
       id: 'add',
       icon: PlusCircle,
-      accent: 'text-emerald-300',
       label: currentLang === 'mr' ? 'प्रजाती जोडा' : currentLang === 'hi' ? 'प्रजाति जोड़ें' : 'Add Plant',
       onClick: onOpenAddSpecies
     },
     {
       id: 'translator',
       icon: Languages,
-      accent: 'text-sky-300',
       label: currentLang === 'mr' ? 'अनुवादक' : currentLang === 'hi' ? 'अनुवादक' : 'Translate',
       onClick: onOpenTranslator
     },
     {
       id: 'regional',
       icon: MapPin,
-      accent: 'text-teal-300',
       label: currentLang === 'mr' ? 'प्रदेशानुसार' : currentLang === 'hi' ? 'क्षेत्रानुसार' : 'By Region',
       onClick: () => onOpenIdentify('regional')
     }
   ];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-6 animate-in fade-in duration-200">
-      {/* 1. Frameless Open Hero + Sleek Crystal Search (Lets Pench Meadow Photography Breathe!) */}
-      <section className="space-y-2.5 pt-0.5">
+    <div className="max-w-5xl mx-auto space-y-5 pb-6 animate-in fade-in duration-200">
+      {/* 1. Editorial Header + Pill Hero Search Bar + Quick-Search Chips */}
+      <section className="space-y-3 pt-1">
         <div className="flex items-end justify-between gap-2 px-0.5">
           <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-medium text-emerald-300/95 tracking-wide truncate">
+            <p className="text-xs sm:text-sm font-semibold text-[var(--brand-primary)] truncate">
               {currentLang === 'mr'
                 ? 'नागपूर पेंच व्याघ्र प्रकल्प · क्षेत्रीय वनस्पती कोश'
                 : currentLang === 'hi'
@@ -392,22 +529,22 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
             </p>
             <h2
               data-no-dom-translate="true"
-              className="font-display-atlas text-xl sm:text-2xl font-bold text-white leading-tight mt-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]"
+              className="font-display-atlas text-2xl sm:text-3xl font-bold text-[var(--text-primary)] leading-tight mt-0.5"
             >
               Flora and Grassland (Pench)
             </h2>
           </div>
 
-          <div className="text-xs sm:text-sm font-medium text-white/90 tabular-nums shrink-0 text-right leading-tight">
-            <span className="text-emerald-300 font-bold">{formatNum(species.length)}</span>{' '}
-            <span className="text-white/75">{countWord}</span>
+          <div className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)] tabular-nums shrink-0 text-right">
+            <span className="text-[var(--brand-primary)] font-bold">{formatNum(species.length)}</span>{' '}
+            <span>{countWord}</span>
           </div>
         </div>
 
-        {/* Sleek Translucent Command + Voice Search Bar */}
-        <div className="space-y-2">
+        {/* Pill-Shaped Hero Search Bar with Integrated Voice Search */}
+        <div className="space-y-2.5">
           <div className="relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-300/90 pointer-events-none" />
+            <Search className="w-4 h-4 sm:w-5 sm:h-5 absolute left-4 top-1/2 -translate-y-1/2 text-[var(--brand-primary)] pointer-events-none" />
             <input
               type="text"
               value={universalQuery}
@@ -419,15 +556,15 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                   ? 'खोजें या बोलें — मारवेल, सागौन, गिलोय, Dichanthium...'
                   : 'Search or speak — Marvel, Teak, Vanda, Lantana...'
               }
-              className="w-full pl-10 pr-20 h-11 sm:h-12 rounded-2xl glass-canopy-input text-white placeholder:text-emerald-100/65 focus:outline-none focus:ring-2 focus:ring-emerald-400/45 text-sm sm:text-base transition-all"
+              className="w-full pl-11 pr-24 h-12 sm:h-13 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary-soft)] text-sm sm:text-base transition-all"
             />
-            <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {universalQuery && (
                 <button
                   type="button"
                   onClick={() => setUniversalQuery('')}
                   aria-label="Clear search"
-                  className="min-w-[36px] min-h-[36px] rounded-xl text-emerald-100/80 hover:text-white hover:bg-white/12 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -440,21 +577,21 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
             </div>
           </div>
 
-          {/* Fast 1-Tap Field Search & Herbs Shortcuts (shown when query is empty) */}
+          {/* Single Horizontal Scrollable Quick-Search Chip Row */}
           {!universalQuery.trim() && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
               <button
                 type="button"
                 onClick={() => onOpenCategory('medicinal', { medicinalSub: 'herb' })}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/22 hover:bg-teal-500/35 border border-teal-300/40 text-[11px] font-bold text-teal-100 hover:text-white shrink-0 whitespace-nowrap transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full bg-[var(--brand-primary-soft)] hover:opacity-90 border border-[var(--brand-primary)]/25 text-xs font-bold text-[var(--brand-primary)] shrink-0 whitespace-nowrap transition-colors cursor-pointer"
               >
-                <HeartPulse className="w-3 h-3 text-teal-300 shrink-0" />
+                <HeartPulse className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {currentLang === 'mr'
-                    ? `औषधी रोपटी (${formatNum(categoryStats.medicinal.herbCount)} · भुईनिंब इ.)`
+                    ? `औषधी रोपटी (${formatNum(categoryStats.medicinal.herbCount)})`
                     : currentLang === 'hi'
-                    ? `औषधीय जड़ी-बूटियाँ (${categoryStats.medicinal.herbCount} · भुईनीम)`
-                    : `Medicinal Herbs (${categoryStats.medicinal.herbCount} · Bhuineem)`}
+                    ? `जड़ी-बूटियाँ (${categoryStats.medicinal.herbCount})`
+                    : `Medicinal Herbs (${categoryStats.medicinal.herbCount})`}
                 </span>
               </button>
               {(currentLang === 'en'
@@ -467,7 +604,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                   key={term}
                   type="button"
                   onClick={() => setUniversalQuery(term)}
-                  className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.16] border border-white/12 text-[11px] font-semibold text-emerald-100/90 hover:text-white shrink-0 whitespace-nowrap transition-colors cursor-pointer"
+                  className="min-h-[34px] px-3 rounded-full bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] shrink-0 whitespace-nowrap transition-colors cursor-pointer"
                 >
                   {term}
                 </button>
@@ -478,9 +615,9 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
 
         {/* Live Universal Search Results Dropdown */}
         {universalQuery.trim().length > 0 && (
-          <div className="bg-[#071D12]/95 backdrop-blur-xl rounded-2xl border border-white/15 shadow-2xl overflow-hidden divide-y divide-white/10">
-            <div className="px-4 py-2.5 bg-black/25 flex items-center justify-between text-xs sm:text-sm text-emerald-100">
-              <span className="font-semibold">
+          <div className="field-card rounded-2xl overflow-hidden divide-y divide-[var(--border-subtle)]">
+            <div className="px-4 py-2.5 bg-[var(--bg-surface-muted)]/60 flex items-center justify-between text-xs sm:text-sm text-[var(--text-primary)]">
+              <span className="font-bold">
                 {currentLang === 'mr'
                   ? `शोध निकाल (${formatNum(universalResults.length)})`
                   : currentLang === 'hi'
@@ -490,15 +627,15 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => setUniversalQuery('')}
-                className="font-semibold text-emerald-300 hover:underline cursor-pointer"
+                className="font-bold text-[var(--brand-primary)] hover:underline cursor-pointer"
               >
                 {currentLang === 'mr' ? 'बंद करा' : 'Close'}
               </button>
             </div>
 
             {universalResults.length === 0 ? (
-              <div className="px-4 py-4 text-center space-y-2">
-                <p className="text-sm text-emerald-50">
+              <div className="px-4 py-5 text-center space-y-2">
+                <p className="text-sm text-[var(--text-secondary)]">
                   {currentLang === 'mr'
                     ? `"${universalQuery}" साठी कोणतीही प्रजाती सापडली नाही.`
                     : `No species matched "${universalQuery}".`}
@@ -506,7 +643,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAddSpecies}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-300 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--brand-primary)] hover:underline cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>{currentLang === 'mr' ? 'ही नवीन प्रजाती जोडा' : 'Add this new species'}</span>
@@ -552,9 +689,9 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                     key={sp.id}
                     type="button"
                     onClick={() => onSelectSpecies(sp)}
-                    className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-white/10 transition-colors text-left cursor-pointer min-h-[58px]"
+                    className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-[var(--bg-surface-muted)]/60 transition-colors text-left cursor-pointer min-h-[60px]"
                   >
-                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-black/30 shrink-0 border border-white/15">
+                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] shrink-0 border border-[var(--border-subtle)]">
                       <CachedImg
                         src={thumb}
                         speciesId={sp.id}
@@ -565,45 +702,53 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm sm:text-base font-bold text-white leading-snug break-words whitespace-normal">
+                      <p className="text-sm sm:text-base font-bold text-[var(--text-primary)] leading-snug break-words whitespace-normal">
                         {currentLang === 'en' ? sp.englishName : sp.marathiName}
                       </p>
-                      <p className="text-xs sm:text-sm text-emerald-100/80 leading-snug break-words whitespace-normal mt-0.5">
+                      <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-snug break-words whitespace-normal mt-0.5">
                         <span className="italic" data-no-dom-translate="true">{sp.scientificName}</span>
-                        <span className="mx-1.5 text-white/30" aria-hidden="true">·</span>
-                        <span className="text-emerald-300 font-medium">{getCategoryLabel(cat)}</span>
+                        <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+                        <span className="text-[var(--brand-primary)] font-semibold">{getCategoryLabel(cat)}</span>
                         {isPench && (
                           <>
-                            <span className="mx-1.5 text-white/30" aria-hidden="true">·</span>
-                            <span className="text-white/85">
-                              {currentLang === 'mr' ? 'पेंच' : 'Pench'}
-                            </span>
+                            <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+                            <span>{currentLang === 'mr' ? 'पेंच' : 'Pench'}</span>
                           </>
                         )}
                         {matchHint && (
                           <>
-                            <span className="mx-1.5 text-white/30" aria-hidden="true">·</span>
-                            <span className="text-amber-200/90">{matchHint}</span>
+                            <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+                            <span className="text-[var(--brand-accent)] font-semibold">{matchHint}</span>
                           </>
                         )}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-emerald-200/70 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   </button>
                 );
               })
             )}
           </div>
         )}
+      </section>
 
-        {/* Above-the-Fold Daily Forest Wonder & Living Encyclopedia Banner */}
-        {universalQuery.trim().length === 0 && featuredWonderSpecies && featuredWonderProof && (
-          <button
-            type="button"
-            onClick={() => onSelectSpecies(featuredWonderSpecies)}
-            className="w-full text-left rounded-2xl p-3 sm:p-3.5 bg-gradient-to-r from-amber-500/20 via-emerald-900/55 to-teal-900/50 backdrop-blur-md border border-amber-300/35 hover:border-amber-200/60 shadow-[0_10px_28px_-10px_rgba(0,0,0,0.55)] flex items-center gap-3 cursor-pointer group transition-all active:scale-[0.99]"
-          >
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-black/40 border border-amber-200/35 shrink-0 relative">
+      {/* 2. Species of the Day Bento Card (96x96 photo + Prominent Play Audio Pill + Local/Scientific Name + 2-Line Description) */}
+      {universalQuery.trim().length === 0 && featuredWonderSpecies && featuredWonderProof && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelectSpecies(featuredWonderSpecies)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectSpecies(featuredWonderSpecies);
+            }
+          }}
+          className="field-card field-card-hover rounded-[22px] p-3.5 sm:p-4 cursor-pointer group"
+        >
+          <div className="flex items-start gap-3.5">
+            {/* 96x96px Rounded Photo */}
+            <div className="w-24 h-24 rounded-2xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] shrink-0 relative">
               <CachedImg
                 src={featuredWonderProof.partPhotoUrl || resolveBestSpeciesPhoto(featuredWonderSpecies, cachedPhotos)}
                 speciesId={featuredWonderSpecies.id}
@@ -612,36 +757,62 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
-              <span className="absolute bottom-1 right-1 w-5 h-5 rounded-md bg-amber-400 text-[#1B1203] flex items-center justify-center shadow">
-                <Volume2 className="w-3 h-3" />
-              </span>
             </div>
 
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold uppercase tracking-wide">
-                  <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--brand-accent)] inline-flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {currentLang === 'mr'
                       ? 'आजची विशेष वनस्पती नोंद'
                       : currentLang === 'hi'
-                      ? 'आज की प्रमुख वनस्पति नोंद'
-                      : 'Featured Botanical Record'}
+                      ? 'आज की विशेष वनस्पति नोंद'
+                      : 'Species of the Day'}
                   </span>
                 </span>
-                <span className="text-[11px] font-bold text-emerald-200/90">
-                  {currentLang === 'mr' ? '• ओळख फोटो + आवाज' : currentLang === 'hi' ? '• पहचान फोटो + आवाज़' : '• Field Photos + Audio'}
-                </span>
+
+                {/* Prominent Play Audio Pill Button */}
+                <button
+                  type="button"
+                  onClick={handleToggleFeaturedAudio}
+                  className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 active:scale-95 ${
+                    isFeaturedAudioPlaying
+                      ? 'bg-[var(--brand-accent)] text-white dark:text-[#1A1202]'
+                      : 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] hover:opacity-95'
+                  }`}
+                >
+                  {isFeaturedAudioPlaying ? (
+                    <Square className="w-3 h-3 fill-current shrink-0" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {isFeaturedAudioPlaying
+                      ? currentLang === 'mr'
+                        ? 'थांबवा'
+                        : currentLang === 'hi'
+                        ? 'रोकें'
+                        : 'Stop'
+                      : currentLang === 'mr'
+                      ? 'ऐका'
+                      : currentLang === 'hi'
+                      ? 'सुनें'
+                      : 'Listen'}
+                  </span>
+                </button>
               </div>
 
-              <p className="text-sm sm:text-base font-extrabold text-white break-words whitespace-normal leading-snug">
-                {currentLang === 'en' ? featuredWonderSpecies.englishName : featuredWonderSpecies.marathiName}{' '}
-                <span className="text-xs font-normal italic text-emerald-200/80" data-no-dom-translate="true">
-                  ({featuredWonderSpecies.scientificName})
-                </span>
-              </p>
+              <div>
+                <h3 className="font-display-atlas text-base sm:text-lg font-bold text-[var(--text-primary)] leading-snug break-words whitespace-normal group-hover:text-[var(--brand-primary)] transition-colors">
+                  {currentLang === 'en' ? featuredWonderSpecies.englishName : featuredWonderSpecies.marathiName}
+                </h3>
+                <p className="text-xs sm:text-sm italic text-[var(--text-secondary)] truncate" data-no-dom-translate="true">
+                  {featuredWonderSpecies.scientificName}
+                </p>
+              </div>
 
-              <p className="text-xs sm:text-sm text-emerald-50/90 line-clamp-2 leading-snug">
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
                 {currentLang === 'mr'
                   ? featuredWonderProof.sureShotMr
                   : currentLang === 'hi'
@@ -650,22 +821,32 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
               </p>
             </div>
 
-            <ArrowUpRight className="w-5 h-5 text-amber-300 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-          </button>
-        )}
-      </section>
+            <ArrowUpRight className="w-5 h-5 text-[var(--text-secondary)] group-hover:text-[var(--brand-primary)] shrink-0 hidden sm:block transition-colors" />
+          </div>
+        </div>
+      )}
 
-      {/* 2. Immediate Above-the-Fold Pench Flora Photo Grid (Visual, Vibrant, Zero Bulky Inner Boxes!) */}
-      <section className="space-y-2">
+      {/* 3. Interactive Visual Mini-Quiz Widget */}
+      {universalQuery.trim().length === 0 && (
+        <SpeciesVisualQuizCard
+          species={species}
+          cachedPhotos={cachedPhotos}
+          currentLang={currentLang}
+          onSelectSpecies={onSelectSpecies}
+        />
+      )}
+
+      {/* 4. Category Bento Grid (पेंच वनस्पती विभाग) — Responsive 1-col small / 2-col / 3-col */}
+      <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-2 px-0.5">
-          <h3 className="text-sm sm:text-base font-bold text-white/95 tracking-tight">
+          <h3 className="font-display-atlas text-base sm:text-lg font-bold text-[var(--text-primary)]">
             {currentLang === 'mr'
               ? 'पेंच वनस्पती विभाग'
               : currentLang === 'hi'
-              ? 'पेंच वनस्पति संग्रह'
+              ? 'पेंच वनस्पति विभाग'
               : 'Explore Pench Flora'}
           </h3>
-          <span className="text-xs text-emerald-200/85 truncate">
+          <span className="text-xs text-[var(--text-secondary)] truncate">
             {currentLang === 'mr'
               ? 'पेंच वन्यजीव प्रजाती प्रथम'
               : currentLang === 'hi'
@@ -674,270 +855,61 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-3.5" data-photo-overlay="true">
-          {/* Tile 1: Grasses & Meadows (Featured Full-Width Lead Photo Tile on Mobile, 4-col on Desktop) */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('grass')}
-            className="col-span-2 lg:col-span-4 relative h-36 sm:h-48 lg:h-52 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#103824] ring-1 ring-white/20 shadow-[0_10px_26px_-8px_rgba(0,0,0,0.5)] hover:ring-emerald-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.grass.photo && (
-              <CachedImg
-                src={categoryStats.grass.photo}
-                fallbackSrcs={categoryStats.grass.fallbackPhoto ? [categoryStats.grass.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'गवत व कुरण प्रजाती' : 'Grasses and Meadows'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/30 to-[#04140C]/10" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5" data-photo-overlay="true">
+          {categoryCards.map((cat) => {
+            const Icon = cat.icon;
+            const title =
+              currentLang === 'mr' ? cat.titleMr : currentLang === 'hi' ? cat.titleHi : cat.titleEn;
+            const subtitle =
+              currentLang === 'mr' ? cat.subMr : currentLang === 'hi' ? cat.subHi : cat.subEn;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => onOpenCategory(cat.key)}
+                className={`relative h-40 sm:h-48 rounded-[20px] overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#10281B] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-elevated)] transition-all duration-200 active:scale-[0.99] ${
+                  cat.featured ? 'sm:col-span-2 lg:col-span-2' : ''
+                }`}
+              >
+                {cat.photo && (
+                  <CachedImg
+                    src={cat.photo}
+                    fallbackSrcs={cat.fallbackPhoto ? [cat.fallbackPhoto] : []}
+                    alt={title}
+                    referrerPolicy="no-referrer"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                )}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/32 to-black/10" />
 
-            <div className="pointer-events-none relative h-full p-3.5 sm:p-4 flex flex-col justify-between">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200 bg-black/45 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/15 tabular-nums">
-                  <Sprout className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                  <span>{formatNum(categoryStats.grass.count)} {countWord}</span>
-                </span>
-              </div>
+                <div className="pointer-events-none relative h-full p-3.5 sm:p-4 flex flex-col justify-between">
+                  {/* Top-Right Species Count Pill */}
+                  <div className="flex items-center justify-end">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-black/55 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 tabular-nums">
+                      <Icon className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span>
+                        {formatNum(cat.count)} {countWord}
+                      </span>
+                    </span>
+                  </div>
 
-              <div>
-                <h4 className="font-display-atlas text-lg sm:text-xl font-bold text-white leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'गवत व कुरण प्रजाती' : currentLang === 'hi' ? 'घास व चरागाह प्रजातियाँ' : 'Grasses & Meadows'}
-                </h4>
-                <p className="text-xs sm:text-sm text-emerald-50/95 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr'
-                    ? 'चिताळ, सांबर व गव्याचे प्रमुख चारा गवत — मारवेल, बोंगडा, कुसळी'
-                    : currentLang === 'hi'
-                    ? 'चीतल, सांभर व गौर की प्रमुख चारा घास — मारवेल, बोंगडा, कुसली'
-                    : 'Forage for Chital, Sambar & Gaur — Marvel, Kangaroo & Speargrass'}
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Tile 2: Forest Trees */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('tree')}
-            className="col-span-1 lg:col-span-4 relative h-32 sm:h-48 lg:h-52 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#1F3223] ring-1 ring-white/20 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] hover:ring-emerald-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.tree.photo && (
-              <CachedImg
-                src={categoryStats.tree.photo}
-                fallbackSrcs={categoryStats.tree.fallbackPhoto ? [categoryStats.tree.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'पेंच वनवृक्ष' : 'Forest Trees'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/30 to-[#04140C]/10" />
-
-            <div className="pointer-events-none relative h-full p-3 sm:p-4 flex flex-col justify-between">
-              <div className="flex items-center gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-200 bg-black/45 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/15 tabular-nums">
-                  <TreePine className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                  <span>{formatNum(categoryStats.tree.count)}</span>
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-display-atlas text-base sm:text-lg font-bold text-white leading-tight drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'पेंच वनवृक्ष' : currentLang === 'hi' ? 'पेंच वन वृक्ष' : 'Forest Trees'}
-                </h4>
-                <p className="text-xs text-emerald-50/90 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'सागवान, मोह, पळस, अर्जुन · औषधी उपयोग' : currentLang === 'hi' ? 'सागौन, महुआ, पलाश, अर्जुन · औषधीय उपयोग' : 'Teak, Mahua, Palas, Arjuna · Medicinal Uses'}
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Tile 3: Medicinal Flora */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('medicinal')}
-            className="col-span-1 lg:col-span-4 relative h-32 sm:h-48 lg:h-52 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#0F3B38] ring-1 ring-white/20 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] hover:ring-teal-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.medicinal.photo && (
-              <CachedImg
-                src={categoryStats.medicinal.photo}
-                fallbackSrcs={categoryStats.medicinal.fallbackPhoto ? [categoryStats.medicinal.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'वनौषधी' : 'Medicinal Plants'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/30 to-[#04140C]/10" />
-
-            <div className="pointer-events-none relative h-full p-3 sm:p-3.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-200 bg-black/45 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/15 tabular-nums">
-                  <HeartPulse className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                  <span>{formatNum(categoryStats.medicinal.count)}</span>
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-display-atlas text-base sm:text-lg font-bold text-white leading-tight drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'वनौषधी व रोपटी' : currentLang === 'hi' ? 'वनौषधि व जड़ी-बूटियाँ' : 'Medicinal Flora & Herbs'}
-                </h4>
-                <p className="text-xs text-emerald-50/90 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr'
-                    ? `${formatNum(categoryStats.medicinal.herbCount)} रोपटी (भुईनिंब, भुईआवळी) · झुडुपे · वेली`
-                    : currentLang === 'hi'
-                    ? `${categoryStats.medicinal.herbCount} जड़ी-बूटियाँ (भुईनीम) · झाड़ियाँ · बेलें`
-                    : `${categoryStats.medicinal.herbCount} Herbs (Bhuineem) · Shrubs · Vines`}
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Tile 4: Forest Legumes */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('legume')}
-            className="col-span-1 lg:col-span-3 relative h-32 sm:h-40 lg:h-44 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#253D13] ring-1 ring-white/20 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] hover:ring-lime-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.legume.photo && (
-              <CachedImg
-                src={categoryStats.legume.photo}
-                fallbackSrcs={categoryStats.legume.fallbackPhoto ? [categoryStats.legume.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'द्विदल शिंबी' : 'Forest Legumes'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/30 to-[#04140C]/10" />
-
-            <div className="pointer-events-none relative h-full p-3 sm:p-3.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-lime-200 bg-black/45 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/15 tabular-nums">
-                  <Leaf className="w-3.5 h-3.5 text-lime-300 shrink-0" />
-                  <span>{formatNum(categoryStats.legume.count)}</span>
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-display-atlas text-base sm:text-lg font-bold text-white leading-tight drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'द्विदल शिंबी' : currentLang === 'hi' ? 'दलहनी पौधे' : 'Forest Legumes'}
-                </h4>
-                <p className="text-xs text-emerald-50/90 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'गोकर्ण, स्टायलो व शेवरा' : currentLang === 'hi' ? 'अपराजिता, स्टाइलो' : 'Protein-rich clover & pods'}
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Tile 5: Wild Vanda, Forest Creepers & Parasitic Plants */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('climber_parasite')}
-            className="col-span-1 lg:col-span-3 relative h-32 sm:h-40 lg:h-44 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#2D1A3B] ring-1 ring-white/20 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] hover:ring-fuchsia-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.climber_parasite.photo && (
-              <CachedImg
-                src={categoryStats.climber_parasite.photo}
-                fallbackSrcs={categoryStats.climber_parasite.fallbackPhoto ? [categoryStats.climber_parasite.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'रानवांदा, वेली व परजीवी' : 'Wild Vanda, Creepers & Parasites'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/32 to-[#04140C]/10" />
-
-            <div className="pointer-events-none relative h-full p-3 sm:p-3.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-fuchsia-200 bg-black/45 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/15 tabular-nums">
-                  <Flower2 className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
-                  <span>{formatNum(categoryStats.climber_parasite.count)}</span>
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-display-atlas text-base sm:text-lg font-bold text-white leading-tight drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'रानवांदा, वेली व परजीवी' : currentLang === 'hi' ? 'वांदा, लताएँ व परजीवी' : 'Vanda, Creepers & Parasites'}
-                </h4>
-                <p className="text-xs text-emerald-50/90 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'रानवांदा, बांडगुळ, माहुळ वेल' : currentLang === 'hi' ? 'वांदा ऑर्किड, बांदा, माहुल बेल' : 'Wild Vanda, Mistletoe & Lianas'}
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Tile 6: Forest Fungi, Algae & Lichens */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('fungi_algae_lichen')}
-            className="col-span-1 lg:col-span-3 relative h-32 sm:h-40 lg:h-44 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#162C34] ring-1 ring-white/20 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] hover:ring-cyan-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.fungi_algae_lichen.photo && (
-              <CachedImg
-                src={categoryStats.fungi_algae_lichen.photo}
-                fallbackSrcs={categoryStats.fungi_algae_lichen.fallbackPhoto ? [categoryStats.fungi_algae_lichen.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'बुरशी, शैवाल व दगडफूल' : 'Forest Fungi, Algae & Lichens'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/32 to-[#04140C]/10" />
-
-            <div className="pointer-events-none relative h-full p-3 sm:p-3.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-200 bg-black/45 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/15 tabular-nums">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                  <span>{formatNum(categoryStats.fungi_algae_lichen.count)}</span>
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-display-atlas text-base sm:text-lg font-bold text-white leading-tight drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'बुरशी, शैवाल व दगडफूल' : currentLang === 'hi' ? 'कवक, शैवाल व लाइकेन' : 'Fungi, Algae & Lichens'}
-                </h4>
-                <p className="text-xs text-emerald-50/90 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'वारूळ अळंबी, रेशी, शेवाळ, दगडफूल' : currentLang === 'hi' ? 'जंगली खुंबी, शैवाल, छड़ीला' : 'Mushrooms, Stream Algae & Lichens'}
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Tile 7: Weeds & Invasives */}
-          <button
-            type="button"
-            onClick={() => onOpenCategory('weed')}
-            className="col-span-1 lg:col-span-3 relative h-32 sm:h-40 lg:h-44 rounded-2xl overflow-hidden text-left group cursor-pointer touch-manipulation select-none bg-[#421520] ring-1 ring-white/20 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] hover:ring-rose-300/60 transition-all duration-200 active:scale-[0.99]"
-          >
-            {categoryStats.weed.photo && (
-              <CachedImg
-                src={categoryStats.weed.photo}
-                fallbackSrcs={categoryStats.weed.fallbackPhoto ? [categoryStats.weed.fallbackPhoto] : []}
-                alt={currentLang === 'mr' ? 'तणे व आक्रमक' : 'Weeds and Invasives'}
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04140C]/88 via-[#04140C]/30 to-[#04140C]/10" />
-
-            <div className="pointer-events-none relative h-full p-3 sm:p-3.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-200 bg-black/45 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/15 tabular-nums">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                  <span>{formatNum(categoryStats.weed.count)}</span>
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-display-atlas text-base sm:text-lg font-bold text-white leading-tight drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'तणे व आक्रमक' : currentLang === 'hi' ? 'खरपतवार व आक्रामक' : 'Weeds & Invasives'}
-                </h4>
-                <p className="text-xs text-emerald-50/90 truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                  {currentLang === 'mr' ? 'घाणेरी, गाजर गवत, रानमोडी' : currentLang === 'hi' ? 'लैंटाना, गाजर घास' : 'Lantana & habitat watch'}
-                </p>
-              </div>
-            </div>
-          </button>
+                  {/* Bottom White Title & Subtitle */}
+                  <div>
+                    <h4 className="font-display-atlas text-lg sm:text-xl font-bold text-white leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
+                      {title}
+                    </h4>
+                    <p className="text-xs sm:text-sm text-white/90 line-clamp-1 mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
+                      {subtitle}
+                    </p>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      {/* 2b. Wildlife-to-Plant Reverse Finder ("Who Eats This?" — 100% Offline Pench Ecology) */}
+      {/* 5. Wildlife-to-Plant Reverse Finder ("Who Eats This?") */}
       {universalQuery.trim().length === 0 && (
         <WildlifeForageFinder
           species={species}
@@ -947,7 +919,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         />
       )}
 
-      {/* 3. Live Blooming Now in Pench Spotlight (100% Offline Ready + Live Online Sightings Boost) */}
+      {/* 6. Live Blooming Now in Pench Spotlight */}
       {universalQuery.trim().length === 0 && (
         <LiveBloomingSpotlight
           species={species}
@@ -957,7 +929,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         />
       )}
 
-      {/* 3b. Streamlined 3-Month Seasonal Forecast & Next-Month Specials */}
+      {/* 7. 3-Month Seasonal Forecast */}
       {universalQuery.trim().length === 0 && (
         <SeasonalNotificationCard
           species={species}
@@ -968,11 +940,11 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         />
       )}
 
-      {/* 4. Quick Recall Strip (Compact Dark Crystal Mini-Cards — only when history/favorites exist) */}
+      {/* 8. Quick Recall Strip (Recent & Favorites) */}
       {quickRecallItems.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 px-0.5">
-            <h3 className="text-sm sm:text-base font-bold text-white/95">
+            <h3 className="font-display-atlas text-base sm:text-lg font-bold text-[var(--text-primary)]">
               {currentLang === 'mr'
                 ? 'जलद संदर्भ व आवडत्या प्रजाती'
                 : currentLang === 'hi'
@@ -983,9 +955,9 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenCategory('grass', { onlyFavs: true })}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 bg-amber-400/12 border border-amber-300/30 px-3 py-1.5 rounded-xl cursor-pointer shrink-0 transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--brand-accent)] bg-[var(--brand-accent-soft)] px-3 py-1.5 rounded-full cursor-pointer shrink-0 transition-opacity hover:opacity-90"
               >
-                <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300 shrink-0" />
+                <Star className="w-3.5 h-3.5 fill-current shrink-0" />
                 <span>
                   {currentLang === 'mr'
                     ? `सर्व आवडत्या (${formatNum(favorites.length)})`
@@ -997,7 +969,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
             {quickRecallItems.map((sp) => {
               const isLast = sp.id === lastViewedSpeciesId;
               const isFav = favorites.includes(sp.id);
@@ -1007,9 +979,9 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                   key={sp.id}
                   type="button"
                   onClick={() => onSelectSpecies(sp)}
-                  className="shrink-0 w-52 sm:w-60 glass-crystal-dark glass-crystal-dark-hover rounded-xl p-2.5 flex items-start gap-2.5 text-left cursor-pointer group"
+                  className="shrink-0 w-56 sm:w-64 field-card field-card-hover rounded-2xl p-2.5 flex items-center gap-3 text-left cursor-pointer group"
                 >
-                  <div className="w-10 h-10 rounded-lg overflow-hidden bg-black/30 shrink-0 border border-white/15 mt-0.5">
+                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] shrink-0 border border-[var(--border-subtle)]">
                     <CachedImg
                       src={photo}
                       fallbackSrcs={[generateBotanicalSvg(sp.inflorescenceLook, sp.marathiName, sp.scientificName)]}
@@ -1019,17 +991,22 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-start gap-1">
-                      <p className="text-xs sm:text-sm font-bold text-white leading-snug break-words whitespace-normal">
+                    <div className="flex items-center gap-1">
+                      <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug truncate">
                         {currentLang === 'en' ? sp.englishName : sp.marathiName}
                       </p>
                       {isFav ? (
-                        <Star className="w-3 h-3 fill-emerald-400 text-emerald-400 shrink-0 mt-0.5" />
+                        <Star className="w-3.5 h-3.5 fill-[var(--brand-accent)] text-[var(--brand-accent)] shrink-0" />
                       ) : isLast ? (
-                        <Clock className="w-3 h-3 text-emerald-300/80 shrink-0 mt-0.5" />
+                        <Clock className="w-3.5 h-3.5 text-[var(--brand-primary)] shrink-0" />
                       ) : null}
                     </div>
-                    <p className="text-xs text-emerald-100/75 italic leading-snug break-words whitespace-normal mt-0.5" data-no-dom-translate="true">{sp.scientificName}</p>
+                    <p
+                      className="text-xs text-[var(--text-secondary)] italic truncate mt-0.5"
+                      data-no-dom-translate="true"
+                    >
+                      {sp.scientificName}
+                    </p>
                   </div>
                 </button>
               );
@@ -1038,10 +1015,10 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         </section>
       )}
 
-      {/* 5. Compact 3x2 Mobile Field Tools Strip */}
+      {/* 9. Compact Field Tools Strip */}
       <section className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-2 px-0.5">
-          <h3 className="text-sm sm:text-base font-bold text-white/95">
+          <h3 className="font-display-atlas text-base sm:text-lg font-bold text-[var(--text-primary)]">
             {currentLang === 'mr'
               ? 'क्षेत्रीय साधने'
               : currentLang === 'hi'
@@ -1058,12 +1035,12 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                 key={tool.id}
                 type="button"
                 onClick={tool.onClick}
-                className="glass-crystal-dark glass-crystal-dark-hover rounded-2xl px-2 py-3 flex flex-col items-center justify-center gap-2 text-center min-h-[76px] active:scale-[0.97] cursor-pointer group"
+                className="field-card field-card-hover rounded-2xl px-2 py-3 flex flex-col items-center justify-center gap-2 text-center min-h-[78px] active:scale-[0.97] cursor-pointer group"
               >
-                <span className="w-9 h-9 rounded-xl bg-white/8 border border-white/10 flex items-center justify-center group-hover:bg-emerald-500/20 group-hover:border-emerald-400/35 transition-colors">
-                  <Icon className={`w-4 h-4 ${tool.accent}`} />
+                <span className="w-9 h-9 rounded-xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center transition-colors">
+                  <Icon className="w-4 h-4" />
                 </span>
-                <span className="text-xs sm:text-sm font-semibold text-emerald-50 leading-tight truncate max-w-full">
+                <span className="text-xs font-bold text-[var(--text-primary)] leading-tight whitespace-nowrap">
                   {tool.label}
                 </span>
               </button>
@@ -1071,40 +1048,6 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
           })}
         </div>
       </section>
-
-      {/* 6. Medicinal Information Disclaimer (Main Page Bottom — Above Author Attribution) */}
-      <aside
-        aria-label="Medicinal Uses Disclaimer"
-        className="rounded-2xl bg-amber-950/25 border border-amber-300/20 px-4 py-3 text-xs text-amber-100/85 leading-relaxed"
-      >
-        <p>
-          <span className="font-bold text-amber-200">
-            {currentLang === 'mr'
-              ? 'औषधी उपयोग सूचना (Disclaimer): '
-              : currentLang === 'hi'
-              ? 'औषधीय उपयोग अस्वीकरण (Disclaimer): '
-              : 'Medicinal Uses Disclaimer: '}
-          </span>
-          {currentLang === 'mr'
-            ? 'या अ‍ॅपमधील वनौषधी व पारंपरिक उपयोगांची माहिती विविध ऑनलाइन व संदर्भ स्रोतांमधून केवळ शैक्षणिक अभ्यासासाठी संकलित केली आहे. योग्य वैद्यकीय सल्ल्याशिवाय स्वतः वापर करणे आरोग्यास धोकादायक ठरू शकते.'
-            : currentLang === 'hi'
-            ? 'इस ऐप में दी गई औषधीय एवं पारंपरिक उपयोगों की जानकारी ऑनलाइन व संदर्भ स्रोतों से केवल शैक्षणिक अध्ययन हेतु एकत्र की गई है। योग्य चिकित्सकीय सलाह के बिना इसका उपयोग स्वास्थ्य के लिए जोखिमपूर्ण हो सकता है।'
-            : 'Medicinal and traditional plant use information in this app is gathered from online and reference sources for educational study only. Self-use without qualified medical advice may involve health risks.'}
-        </p>
-      </aside>
-
-      {/* 7. Main Page Author Attribution Footer (End of main page only) */}
-      <footer
-        data-no-dom-translate="true"
-        className="pt-3.5 pb-1 border-t border-white/12 flex flex-col sm:flex-row items-center justify-between gap-1.5 text-center sm:text-left px-1"
-      >
-        <p className="text-xs font-semibold text-emerald-100/90 leading-snug">
-          Compiled and Designed by <span className="text-emerald-300 font-bold">Govind Mendhe</span>, Forest Guard, Pench Tiger Reserve
-        </p>
-        <span className="text-[11px] text-emerald-100/50 shrink-0">
-          Independent educational botanical field guide
-        </span>
-      </footer>
     </div>
   );
 };

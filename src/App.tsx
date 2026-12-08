@@ -73,6 +73,11 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { initializeAppWorkspace, triggerHaptic } from './services/mobileAppCapabilities';
 import { initializeNativeFolders } from './services/nativeStorage';
 import { isStandaloneApkMode } from './config/offlineMediaConfig';
+import {
+  APP_SCROLL_VIEWPORT_ID,
+  getAppViewportScrollTop,
+  scrollAppViewportTo
+} from './utils/appScroll';
 import { initFontScaleListener } from './utils/fontScale';
 import { initSunlightMode } from './utils/sunlightMode';
 
@@ -583,17 +588,17 @@ export default function App() {
   ]);
 
   return (
-    <div className="relative isolate min-h-screen forest-mist-canvas flex flex-col font-sans text-[#14261C] selection:bg-emerald-200">
+    <div className="app-shell relative isolate bg-transparent text-[var(--text-primary)] font-sans selection:bg-emerald-700 selection:text-white">
       {/* Startup Splash Screen (App Icon centered + Go.Men at bottom ONLY) */}
       {showSplash && <AppSplashScreen onFinished={() => setShowSplash(false)} />}
 
       {/* Offline Connectivity Banner for Deep Forest Field Use */}
       <OfflineIndicator currentLang={settings.language} />
 
-      {/* Calm Sunlit Morning Botanical Mist Backdrop */}
+      {/* Pench Teak Plus Tree Woodland Backdrop */}
       <ForestAmbienceBackdrop />
 
-      {/* Minimal Top Title Bar: App Name + About Button + Language Switcher ONLY */}
+      {/* 1. Fixed Top Header (flex-shrink: 0, safe-area-inset-top) */}
       <Navbar
         currentLang={settings.language}
         onLanguageChange={handleLanguageChange}
@@ -602,12 +607,16 @@ export default function App() {
           setInspectedSpecies(null);
           setActiveTab('species');
           setSpeciesViewMode('home');
-          window.scrollTo({ top: 0, behavior: 'instant' });
+          scrollAppViewportTo(0, 'instant');
         }}
       />
 
-      {/* Main Content Viewport (Safe-area + dynamic AdMob --ad-height clearance so bottom content is never cut off) */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 pt-2.5 sm:px-5 sm:pt-5 app-main-content-with-nav">
+      {/* 2. ONLY Scrollable Central Content Viewport (flex: 1, overflow-y: auto) */}
+      <main
+        id={APP_SCROLL_VIEWPORT_ID}
+        className="app-scroll-viewport"
+      >
+        <div className="w-full max-w-7xl mx-auto px-3 pt-2.5 pb-6 sm:px-5 sm:pt-5 min-w-0">
         {inspectedSpecies ? (() => {
           const liveSpecies = allSpecies.find((s) => s.id === inspectedSpecies.id) || inspectedSpecies;
           return (
@@ -628,19 +637,22 @@ export default function App() {
                 if (vSnap.autoPlayEnabled) {
                   const target = allSpecies.find((s) => s.id === nextSp.id) || nextSp;
                   const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                  if (briefing.fullScript) {
+                  const isQuick = vSnap.briefingMode === 'quick';
+                  const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
+                  if (spokenText) {
                     void aiVoicePlayer.speak({
                       speciesId: target.id,
-                      text: briefing.fullScript,
+                      text: spokenText,
                       lang: settings.language,
                       voiceName: vSnap.voicePersona,
-                      isAutoStart: false
+                      isAutoStart: false,
+                      isQuickMode: isQuick
                     });
                   }
                 }
                 setLastViewedSpeciesId(nextSp.id);
                 setInspectedSpecies(nextSp);
-                window.scrollTo({ top: 0, behavior: 'instant' });
+                scrollAppViewportTo(0, 'instant');
               }}
               onPhotosUpdated={reloadPhotos}
             />
@@ -668,39 +680,42 @@ export default function App() {
                     setOpenCalendarOnCategory(Boolean(options?.openCalendar));
                     setSpeciesSearchTerm('');
                     setSpeciesViewMode('category');
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   onSelectSpecies={(sp) => {
-                    savedScrollPos.current = window.scrollY;
+                    savedScrollPos.current = getAppViewportScrollTop();
                     aiVoicePlayer.unlockAudio();
                     const vSnap = aiVoicePlayer.getSnapshot();
                     if (vSnap.autoPlayEnabled) {
                       const target = allSpecies.find((s) => s.id === sp.id) || sp;
                       const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                      if (briefing.fullScript) {
+                      const isQuick = vSnap.briefingMode === 'quick';
+                      const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
+                      if (spokenText) {
                         void aiVoicePlayer.speak({
                           speciesId: target.id,
-                          text: briefing.fullScript,
+                          text: spokenText,
                           lang: settings.language,
                           voiceName: vSnap.voicePersona,
-                          isAutoStart: false
+                          isAutoStart: false,
+                          isQuickMode: isQuick
                         });
                       }
                     }
                     setLastViewedSpeciesId(sp.id);
                     setInspectedSpecies(sp);
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   onOpenIdentify={(subTab = 'toughKey') => {
                     setIdentifyInitialSubTab(subTab);
                     setInspectedSpecies(null);
                     setActiveTab('identify');
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   onOpenAddSpecies={() => {
                     setInspectedSpecies(null);
                     setActiveTab('add_species');
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   onOpenTranslator={() => setShowTranslatorModal(true)}
                 />
@@ -715,12 +730,12 @@ export default function App() {
                   onBackToHome={() => {
                     setOpenCalendarOnCategory(false);
                     setSpeciesViewMode('home');
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   onOpenAddSpecies={() => {
                     setInspectedSpecies(null);
                     setActiveTab('add_species');
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   searchTerm={speciesSearchTerm}
                   onSearchTermChange={setSpeciesSearchTerm}
@@ -743,25 +758,28 @@ export default function App() {
                   selectedMonthId={selectedMonthId}
                   onSelectedMonthIdChange={setSelectedMonthId}
                   onSelectSpecies={(sp) => {
-                    savedScrollPos.current = window.scrollY;
+                    savedScrollPos.current = getAppViewportScrollTop();
                     aiVoicePlayer.unlockAudio();
                     const vSnap = aiVoicePlayer.getSnapshot();
                     if (vSnap.autoPlayEnabled) {
                       const target = allSpecies.find((s) => s.id === sp.id) || sp;
                       const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                      if (briefing.fullScript) {
+                      const isQuick = vSnap.briefingMode === 'quick';
+                      const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
+                      if (spokenText) {
                         void aiVoicePlayer.speak({
                           speciesId: target.id,
-                          text: briefing.fullScript,
+                          text: spokenText,
                           lang: settings.language,
                           voiceName: vSnap.voicePersona,
-                          isAutoStart: false
+                          isAutoStart: false,
+                          isQuickMode: isQuick
                         });
                       }
                     }
                     setLastViewedSpeciesId(sp.id);
                     setInspectedSpecies(sp);
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    scrollAppViewportTo(0, 'instant');
                   }}
                   onCompareSpecies={(sp) => setComparingPair({ first: sp })}
                 />
@@ -777,25 +795,28 @@ export default function App() {
                 cachedPhotos={mergedSpeciesPhotos}
                 currentLang={settings.language}
                 onSelectSpecies={(sp) => {
-                  savedScrollPos.current = window.scrollY;
+                  savedScrollPos.current = getAppViewportScrollTop();
                   aiVoicePlayer.unlockAudio();
                   const vSnap = aiVoicePlayer.getSnapshot();
                   if (vSnap.autoPlayEnabled) {
                     const target = allSpecies.find((s) => s.id === sp.id) || sp;
                     const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                    if (briefing.fullScript) {
+                    const isQuick = vSnap.briefingMode === 'quick';
+                    const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
+                    if (spokenText) {
                       void aiVoicePlayer.speak({
                         speciesId: target.id,
-                        text: briefing.fullScript,
+                        text: spokenText,
                         lang: settings.language,
                         voiceName: vSnap.voicePersona,
-                        isAutoStart: false
+                        isAutoStart: false,
+                        isQuickMode: isQuick
                       });
                     }
                   }
                   setLastViewedSpeciesId(sp.id);
                   setInspectedSpecies(sp);
-                  window.scrollTo({ top: 0, behavior: 'instant' });
+                  scrollAppViewportTo(0, 'instant');
                 }}
               />
             )}
@@ -808,25 +829,28 @@ export default function App() {
                 currentLang={settings.language}
                 observerName={settings.defaultObserverName}
                 onSelectSpecies={(sp) => {
-                  savedScrollPos.current = window.scrollY;
+                  savedScrollPos.current = getAppViewportScrollTop();
                   aiVoicePlayer.unlockAudio();
                   const vSnap = aiVoicePlayer.getSnapshot();
                   if (vSnap.autoPlayEnabled) {
                     const target = allSpecies.find((s) => s.id === sp.id) || sp;
                     const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                    if (briefing.fullScript) {
+                    const isQuick = vSnap.briefingMode === 'quick';
+                    const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
+                    if (spokenText) {
                       void aiVoicePlayer.speak({
                         speciesId: target.id,
-                        text: briefing.fullScript,
+                        text: spokenText,
                         lang: settings.language,
                         voiceName: vSnap.voicePersona,
-                        isAutoStart: false
+                        isAutoStart: false,
+                        isQuickMode: isQuick
                       });
                     }
                   }
                   setLastViewedSpeciesId(sp.id);
                   setInspectedSpecies(sp);
-                  window.scrollTo({ top: 0, behavior: 'instant' });
+                  scrollAppViewportTo(0, 'instant');
                 }}
                 onOpenInCategoryList={(sp) => {
                   const targetCat: PlantTypeFilterType =
@@ -850,7 +874,7 @@ export default function App() {
                   setInspectedSpecies(null);
                   setActiveTab('species');
                   setSpeciesViewMode('category');
-                  window.scrollTo({ top: 0, behavior: 'instant' });
+                  scrollAppViewportTo(0, 'instant');
                 }}
                 onNewSpeciesAdded={(newSp) => {
                   setAllSpecies((prev) => [newSp, ...prev.filter((s) => s.id !== newSp.id)]);
@@ -896,7 +920,7 @@ export default function App() {
                   setIdentifyInitialSubTab('glossary');
                   setInspectedSpecies(null);
                   setActiveTab('identify');
-                  window.scrollTo({ top: 0, behavior: 'instant' });
+                  scrollAppViewportTo(0, 'instant');
                 }}
                 onOpenMonitor={() => setShowMonitorModal(true)}
                 dataUpdatedAt={dataUpdatedAt}
@@ -910,6 +934,7 @@ export default function App() {
             )}
           </>
         )}
+        </div>
       </main>
 
       {/* Species Comparison Modal */}
@@ -946,7 +971,7 @@ export default function App() {
             setShowMonitorModal(false);
             setInspectedSpecies(null);
             setActiveTab('settings');
-            window.scrollTo({ top: 0, behavior: 'instant' });
+            scrollAppViewportTo(0, 'instant');
           }}
         />
       )}
@@ -991,114 +1016,120 @@ export default function App() {
         />
       )}
 
-      {/* Main Page 4-Tab Bottom Navigation Bar (sits cleanly above system buttons + AdMob adaptive banner) */}
-      {!inspectedSpecies && (
-        <nav
-          aria-label="Main navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 print:hidden bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] app-bottom-nav"
-        >
-          <div className="grid grid-cols-4 gap-1 pb-1">
-            {/* Tab 1: Home Hub */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('species');
-                setSpeciesViewMode('home');
-                setInspectedSpecies(null);
-                window.scrollTo({ top: 0, behavior: 'instant' });
-              }}
-              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-                activeTab === 'species'
-                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-              }`}
-            >
-              {activeTab === 'species' && (
-                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-              )}
-              <Home className={`w-[18px] h-[18px] ${activeTab === 'species' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-              <span className="text-xs mt-0.5 whitespace-nowrap">
-                {settings.language === 'mr' ? 'मुख्यपान' : settings.language === 'hi' ? 'मुख्य' : 'Home'}
-              </span>
-            </button>
+      {/* Docked Bottom Chrome: Main Navigation (or Species Action Bar) + Permanent 60px Banner Ad Slot */}
+      <div className="app-bottom-dock z-40 print:hidden">
+        {!inspectedSpecies && (
+          <nav
+            aria-label="Main navigation"
+            className="app-bottom-nav bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 py-1 shadow-[0_-8px_24px_rgba(0,0,0,0.42)]"
+          >
+            <div className="w-full max-w-3xl mx-auto grid grid-cols-4 gap-1">
+              {/* Tab 1: Home Hub */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('species');
+                  setSpeciesViewMode('home');
+                  setInspectedSpecies(null);
+                  scrollAppViewportTo(0, 'instant');
+                }}
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                  activeTab === 'species'
+                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
+                }`}
+              >
+                {activeTab === 'species' && (
+                  <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[var(--brand-primary)]" />
+                )}
+                <Home className="w-[19px] h-[19px] shrink-0" />
+                <span className="text-[11px] mt-0.5 whitespace-nowrap truncate max-w-full">
+                  {settings.language === 'mr' ? 'मुख्यपान' : settings.language === 'hi' ? 'मुख्य' : 'Home'}
+                </span>
+              </button>
 
-            {/* Tab 2: Identify */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('identify');
-                setInspectedSpecies(null);
-                window.scrollTo({ top: 0, behavior: 'instant' });
-              }}
-              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-                activeTab === 'identify'
-                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-              }`}
-            >
-              {activeTab === 'identify' && (
-                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-              )}
-              <Compass className={`w-[18px] h-[18px] ${activeTab === 'identify' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-              <span className="text-xs mt-0.5 whitespace-nowrap">
-                {settings.language === 'mr' ? 'ओळखा' : settings.language === 'hi' ? 'पहचानें' : 'Identify'}
-              </span>
-            </button>
+              {/* Tab 2: Identify */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('identify');
+                  setInspectedSpecies(null);
+                  scrollAppViewportTo(0, 'instant');
+                }}
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                  activeTab === 'identify'
+                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
+                }`}
+              >
+                {activeTab === 'identify' && (
+                  <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[var(--brand-primary)]" />
+                )}
+                <Compass className="w-[19px] h-[19px] shrink-0" />
+                <span className="text-[11px] mt-0.5 whitespace-nowrap truncate max-w-full">
+                  {settings.language === 'mr' ? 'ओळखा' : settings.language === 'hi' ? 'पहचानें' : 'Identify'}
+                </span>
+              </button>
 
-            {/* Tab 3: Add Species (Zero Login Required) */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('add_species');
-                setInspectedSpecies(null);
-                window.scrollTo({ top: 0, behavior: 'instant' });
-              }}
-              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-                activeTab === 'add_species'
-                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-              }`}
-            >
-              {activeTab === 'add_species' && (
-                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-              )}
-              <PlusCircle className={`w-[18px] h-[18px] ${activeTab === 'add_species' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-              <span className="text-xs mt-0.5 whitespace-nowrap">
-                {settings.language === 'mr' ? 'प्रजाती जोडा' : settings.language === 'hi' ? 'प्रजाति जोड़ें' : 'Add Species'}
-              </span>
-            </button>
+              {/* Tab 3: Add Species (Zero Login Required) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('add_species');
+                  setInspectedSpecies(null);
+                  scrollAppViewportTo(0, 'instant');
+                }}
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                  activeTab === 'add_species'
+                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
+                }`}
+              >
+                {activeTab === 'add_species' && (
+                  <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[var(--brand-primary)]" />
+                )}
+                <PlusCircle className="w-[19px] h-[19px] shrink-0" />
+                <span className="text-[11px] mt-0.5 whitespace-nowrap truncate max-w-full">
+                  {settings.language === 'mr' ? 'प्रजाती जोडा' : settings.language === 'hi' ? 'प्रजाति जोड़ें' : 'Add Species'}
+                </span>
+              </button>
 
-            {/* Tab 4: Settings */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('settings');
-                setInspectedSpecies(null);
-                window.scrollTo({ top: 0, behavior: 'instant' });
-              }}
-              className={`relative min-h-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-                activeTab === 'settings'
-                  ? 'bg-emerald-500/18 text-[#34D399] font-semibold'
-                  : 'text-emerald-100/65 hover:text-white hover:bg-white/6'
-              }`}
-            >
-              {activeTab === 'settings' && (
-                <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-              )}
-              <Settings className={`w-[18px] h-[18px] ${activeTab === 'settings' ? 'text-[#34D399]' : 'text-emerald-100/65'}`} />
-              <span className="text-xs mt-0.5 whitespace-nowrap">
-                {settings.language === 'mr' ? 'सेटिंग' : settings.language === 'hi' ? 'सेटिंग' : 'Settings'}
-              </span>
-            </button>
-          </div>
-        </nav>
-      )}
+              {/* Tab 4: Settings */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('settings');
+                  setInspectedSpecies(null);
+                  scrollAppViewportTo(0, 'instant');
+                }}
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                  activeTab === 'settings'
+                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
+                }`}
+              >
+                {activeTab === 'settings' && (
+                  <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[var(--brand-primary)]" />
+                )}
+                <Settings className="w-[19px] h-[19px] shrink-0" />
+                <span className="text-[11px] mt-0.5 whitespace-nowrap truncate max-w-full">
+                  {settings.language === 'mr' ? 'सेटिंग' : settings.language === 'hi' ? 'सेटिंग' : 'Settings'}
+                </span>
+              </button>
+            </div>
+          </nav>
+        )}
 
-      {/* Solid deep-forest backdrop strip under the system navigation keys + native Android AdMob banner slot */}
-      <div
-        aria-hidden="true"
-        className="fixed bottom-0 left-0 right-0 z-30 bg-[#061810] print:hidden pointer-events-none app-bottom-backdrop"
-      />
+        {/* Portal target for SpeciesDetail 3-action bottom bar (always mounted so first render mounts immediately) */}
+        <div id="app-species-action-bar-slot" className="shrink-0 w-full max-w-full" />
+
+        {/* Dedicated Permanent 60px Bottom Banner Ad Slot (always reserved even before/without an ad) */}
+        <div
+          id="app-bottom-ad-slot"
+          aria-label="Banner advertisement slot"
+          className="app-bottom-ad-slot bg-[#04120B] border-t border-white/10 flex items-center justify-center"
+        />
+      </div>
     </div>
   );
 }

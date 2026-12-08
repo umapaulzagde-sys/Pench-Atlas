@@ -234,7 +234,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
           })}
         </div>
 
-        <div className="relative min-w-[230px]">
+        <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[220px]">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-300/90 pointer-events-none" />
           <input
             type="text"

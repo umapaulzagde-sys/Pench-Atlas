@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Flora and Grassland (Pench)</title>
     <meta name="description" content="Independent educational botanical field atlas for studying native grasses, forest trees, medicinal plants, legumes, and grassland habitats of the Pench &amp; Vidarbha region. Not an official government app." />
     <meta property="og:title" content="Flora and Grassland (Pench)" />
     <meta property="og:description" content="Independent educational botanical field atlas for studying native grasses, forest trees, medicinal plants, legumes, and grassland habitats of the Pench &amp; Vidarbha region. Not an official government app." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0B3B24" />
+    <meta name="theme-color" content="#061810" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,6 +20,17 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+      // Enforce Forest Dark Mode always before first paint
+      (function() {
+        try {
+          var root = document.documentElement;
+          root.setAttribute('data-theme', 'dark');
+          root.classList.add('dark');
+          root.classList.remove('sunlight-mode');
+        } catch (e) {}
+      })();
+    </script>
     <script>
       // Ignore benign WebSocket / Vite client HMR transport connection noise
       (function() {
@@ -62,13 +73,13 @@
       })();
     </script>
   </head>
-  <body class="bg-[#05160E] text-stone-900 font-sans antialiased selection:bg-emerald-200">
+  <body class="bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans antialiased selection:bg-emerald-200 dark:selection:bg-emerald-800">
     <script>
       (function() {
         try {
           var savedScale = parseFloat(localStorage.getItem('pench_font_scale') || '1');
           if (savedScale >= 0.85 && savedScale <= 1.5) {
-            var basePx = window.innerWidth >= 640 ? 15 : 14;
+            var basePx = window.innerWidth >= 640 ? 15.5 : 15;
             document.documentElement.style.fontSize = (basePx * savedScale).toFixed(2) + 'px';
           }
         } catch (e) {}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Camera,
@@ -48,7 +49,8 @@ import {
   Volume2,
   Square,
   QrCode,
-  Flag
+  Flag,
+  MoreVertical
 } from 'lucide-react';
 import { CachedImg } from './CachedImg';
 import { ReadableBulletList } from './ReadableBulletList';
@@ -73,7 +75,7 @@ import {
   getCachedEncyclopediaGallery,
   buildOfflineEncyclopediaGallery
 } from '../services/encyclopediaCache';
-import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import { aiVoicePlayer, AiBriefingMode, AiSpeechSpeed, AiVoiceSnapshot } from '../services/aiVoicePlayer';
 import {
   isNativeAndroidPlatform,
   hideAndroidBanner,
@@ -258,6 +260,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
   // Interactive 2.6x Botanical Anatomy Loupe state (Hero Photo magnifier)
   const [loupeEnabled, setLoupeEnabled] = useState(false);
+  const [showHeroMenu, setShowHeroMenu] = useState(false);
   const [loupeState, setLoupeState] = useState<{
     px: number;
     py: number;
@@ -298,9 +301,37 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     [species, currentLang]
   );
 
+  const isQuickBriefing = voiceSnap.briefingMode === 'quick';
+  const activeBriefingText = isQuickBriefing
+    ? detailedVoiceBriefing.quickScript
+    : detailedVoiceBriefing.fullScript;
+
+  const activeSpokenParagraphs = React.useMemo(() => {
+    const rawParas = String(activeBriefingText || '')
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return rawParas.map((text, idx) => {
+      const matchedPoint =
+        detailedVoiceBriefing.bulletPoints.find(
+          (bp) => bp.text.trim() === text || text.startsWith(bp.text.trim().slice(0, 32))
+        ) || detailedVoiceBriefing.bulletPoints[idx];
+      return {
+        index: idx,
+        id: matchedPoint?.id || `para_${idx}`,
+        label: matchedPoint?.label || detailedVoiceBriefing.summaryTopicLabel,
+        text
+      };
+    });
+  }, [activeBriefingText, detailedVoiceBriefing]);
+
   useEffect(() => {
     const snap = aiVoicePlayer.getSnapshot();
-    if (!snap.autoPlayEnabled || !detailedVoiceBriefing.fullScript) {
+    const quickMode = snap.briefingMode === 'quick';
+    const targetText = quickMode
+      ? detailedVoiceBriefing.quickScript
+      : detailedVoiceBriefing.fullScript;
+    if (!snap.autoPlayEnabled || !targetText) {
       aiVoicePlayer.stop();
       return;
     }
@@ -311,12 +342,13 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     }
     void aiVoicePlayer.speak({
       speciesId: species.id,
-      text: detailedVoiceBriefing.fullScript,
+      text: targetText,
       lang: currentLang,
       voiceName: snap.voicePersona,
-      isAutoStart: true
+      isAutoStart: true,
+      isQuickMode: quickMode
     });
-  }, [species.id, currentLang, detailedVoiceBriefing.fullScript]);
+  }, [species.id, currentLang, detailedVoiceBriefing.fullScript, detailedVoiceBriefing.quickScript]);
 
   // Stop voice cleanly only when leaving the species detail screen entirely
   useEffect(() => {
@@ -334,13 +366,54 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       return;
     }
     aiVoicePlayer.unlockAudio();
+    const snap = aiVoicePlayer.getSnapshot();
+    const quickMode = snap.briefingMode === 'quick';
     void aiVoicePlayer.speak({
       speciesId: species.id,
-      text: detailedVoiceBriefing.fullScript,
+      text: quickMode ? detailedVoiceBriefing.quickScript : detailedVoiceBriefing.fullScript,
       lang: currentLang,
-      voiceName: voiceSnap.voicePersona,
-      isAutoStart: false
+      voiceName: snap.voicePersona,
+      isAutoStart: false,
+      isQuickMode: quickMode
     });
+  };
+
+  const handleChangeVoiceSpeed = (speed: AiSpeechSpeed) => {
+    if (voiceSnap.speechRateMultiplier === speed) return;
+    const wasPlayingThis = isVoicePlaying || isVoiceConnecting;
+    const prevEngine = voiceSnap.engine;
+    aiVoicePlayer.setSpeechRateMultiplier(speed);
+    // For native Android/Web TTS engines, restart smoothly so the new rate applies immediately
+    if (wasPlayingThis && (prevEngine === 'offline_speech' || prevEngine === null)) {
+      const snap = aiVoicePlayer.getSnapshot();
+      const quickMode = snap.briefingMode === 'quick';
+      void aiVoicePlayer.speak({
+        speciesId: species.id,
+        text: quickMode ? detailedVoiceBriefing.quickScript : detailedVoiceBriefing.fullScript,
+        lang: currentLang,
+        voiceName: snap.voicePersona,
+        isAutoStart: false,
+        isQuickMode: quickMode
+      });
+    }
+  };
+
+  const handleChangeBriefingMode = (mode: AiBriefingMode) => {
+    if (voiceSnap.briefingMode === mode) return;
+    const wasPlayingThis = isVoicePlaying || isVoiceConnecting;
+    aiVoicePlayer.setBriefingMode(mode);
+    if (wasPlayingThis) {
+      const snap = aiVoicePlayer.getSnapshot();
+      const quickMode = mode === 'quick';
+      void aiVoicePlayer.speak({
+        speciesId: species.id,
+        text: quickMode ? detailedVoiceBriefing.quickScript : detailedVoiceBriefing.fullScript,
+        lang: currentLang,
+        voiceName: snap.voicePersona,
+        isAutoStart: false,
+        isQuickMode: quickMode
+      });
+    }
   };
 
   const handleSpeakPart = (snippetId: string, text: string, isBotanicalName = false) => {
@@ -965,7 +1038,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
   return (
     <div
-      className="max-w-5xl mx-auto space-y-4 sm:space-y-5 animate-in fade-in duration-200 pb-24"
+      className="w-full max-w-5xl mx-auto space-y-4 sm:space-y-5 animate-in fade-in duration-200 pb-4 min-w-0"
       onTouchStart={(e) => {
         if (!onSelectSpecies || showLightbox || showQrTagModal || e.touches.length !== 1) {
           pageSwipeStartRef.current = null;
@@ -998,17 +1071,17 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       }}
     >
       {shareToast && (
-        <div className="fixed bottom-[calc(4.75rem+var(--app-bottom-chrome-offset,0px))] left-1/2 -translate-x-1/2 z-50 glass-crystal-dark border border-emerald-400/45 text-white text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center space-x-2 shadow-xl whitespace-nowrap">
+        <div className="fixed bottom-[calc(8.25rem+var(--app-safe-bottom,0px))] left-1/2 -translate-x-1/2 z-50 glass-crystal-dark border border-emerald-400/45 text-white text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center space-x-2 shadow-xl max-w-[92vw] truncate">
           <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
-          <span>{currentLang === 'mr' ? 'प्रजाती माहिती क्लिपबोर्डवर कॉपी केली!' : currentLang === 'hi' ? 'प्रजाति जानकारी कॉपी हो गई!' : 'Species info copied to clipboard!'}</span>
+          <span className="truncate">{currentLang === 'mr' ? 'प्रजाती माहिती क्लिपबोर्डवर कॉपी केली!' : currentLang === 'hi' ? 'प्रजाति जानकारी कॉपी हो गई!' : 'Species info copied to clipboard!'}</span>
         </div>
       )}
 
-      {/* Compact Top Prev / Next Species Bar (right below title bar) */}
+      {/* Compact Top Prev / Next Species Bar */}
       {onSelectSpecies && (prevSpecies || nextSpecies) && categorySiblings.length > 1 && (
         <div
           data-no-species-swipe="true"
-          className="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-xl bg-[#071D12]/80 backdrop-blur-md border border-white/12 shadow-sm"
+          className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)]"
         >
           <button
             type="button"
@@ -1021,13 +1094,13 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   : prevSpecies.marathiName
                 : undefined
             }
-            className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-emerald-100 hover:text-white text-[11px] font-bold inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer disabled:opacity-35 shrink-0"
+            className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] text-[var(--text-primary)] hover:text-[var(--brand-primary)] text-[11px] font-bold inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer disabled:opacity-35 shrink-0"
           >
-            <ChevronLeft className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+            <ChevronLeft className="w-3.5 h-3.5 text-[var(--brand-primary)] shrink-0" />
             <span>{currentLang === 'mr' ? 'मागील प्रजाती' : currentLang === 'hi' ? 'पिछली प्रजाति' : 'Prev'}</span>
           </button>
 
-          <span className="text-[11px] font-extrabold text-emerald-200/85 tabular-nums px-1 truncate">
+          <span className="text-[11px] font-extrabold text-[var(--text-secondary)] tabular-nums px-1 truncate">
             {currentLang === 'en'
               ? `${currentSiblingIndex + 1} / ${categorySiblings.length}`
               : `${toMarathiNumerals(String(currentSiblingIndex + 1))} / ${toMarathiNumerals(String(categorySiblings.length))}`}
@@ -1044,23 +1117,26 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   : nextSpecies.marathiName
                 : undefined
             }
-            className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-emerald-100 hover:text-white text-[11px] font-bold inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer disabled:opacity-35 shrink-0"
+            className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] text-[var(--text-primary)] hover:text-[var(--brand-primary)] text-[11px] font-bold inline-flex items-center gap-1 transition-all active:scale-95 cursor-pointer disabled:opacity-35 shrink-0"
           >
             <span>{currentLang === 'mr' ? 'पुढील प्रजाती' : currentLang === 'hi' ? 'अगली प्रजाति' : 'Next'}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-[var(--brand-primary)] shrink-0" />
           </button>
         </div>
       )}
 
-      {/* Hero Photo Section (Modern Glassmorphic Frame with Interactive 2.6x Anatomy Loupe & Slideshow) */}
-      <div className="glass-crystal-dark rounded-[28px] overflow-hidden">
+      {/* Full-Bleed 4:3 Hero Image Carousel (Zero Letterbox Bars, Floating Back & Overflow Menu) */}
+      <div className="field-card rounded-[24px] overflow-hidden">
         <div
           ref={heroStageRef}
           data-no-species-swipe="true"
           data-photo-overlay="true"
-          className={`relative w-full h-72 sm:h-96 md:h-[420px] bg-stone-950 flex items-center justify-center overflow-hidden group ${
+          className={`relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[460px] bg-stone-900 flex items-center justify-center overflow-hidden group ${
             loupeEnabled ? 'touch-none cursor-crosshair' : ''
           }`}
+          onClick={() => {
+            if (showHeroMenu) setShowHeroMenu(false);
+          }}
           onPointerDown={(e) => {
             if (!loupeEnabled) return;
             e.stopPropagation();
@@ -1101,126 +1177,215 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             }
           }}
         >
-          {/* Minimal Photo Index Counter Only (No Text Labels on Images) */}
-          {realPhotos.length > 1 && (
-            <div className="absolute top-3 left-3 z-10 flex items-center glass-dark-panel text-white text-xs px-2.5 py-1 rounded-full">
-              <span className="font-mono font-bold tabular-nums">
+          {/* Floating Top-Left: Circular Back Button + Photo Index Pill */}
+          <div className="absolute top-3 left-3 z-30 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onBack();
+              }}
+              aria-label={currentLang === 'mr' ? 'मागे जा' : currentLang === 'hi' ? 'पीछे जाएं' : 'Back'}
+              className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/20 shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+
+            {realPhotos.length > 1 && (
+              <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11px] font-mono font-bold tabular-nums">
                 {safeSelectedIndex + 1}/{realPhotos.length}
               </span>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Top-Right Controls: 2.6x Anatomy Loupe + Slideshow Play/Pause + Fullscreen Lightbox */}
+          {/* Floating Top-Right: Favorite Button + Active Loupe Badge + Overflow Menu (⋮) */}
           <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
-            {activePhoto && !heroImageFailed && (
+            {loupeEnabled && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setLoupeEnabled((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      setIsSlideshowPlaying(false);
-                      const el = heroStageRef.current;
-                      if (el) {
-                        const r = el.getBoundingClientRect();
-                        setLoupeState({
-                          px: r.width / 2,
-                          py: r.height / 2,
-                          stageW: r.width,
-                          stageH: r.height,
-                          visible: true
+                  setLoupeEnabled(false);
+                  setLoupeState((s) => ({ ...s, visible: false }));
+                }}
+                className="px-2.5 py-1.5 rounded-full bg-amber-400 text-[#1F1404] text-xs font-extrabold shadow-md flex items-center gap-1 cursor-pointer active:scale-95"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+                <span>{currentLang === 'mr' ? 'लूप बंद' : currentLang === 'hi' ? 'लूप बंद' : 'Exit 2.6×'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleToggleFavorite();
+              }}
+              aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
+              className={`w-10 h-10 rounded-full backdrop-blur-md border shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+                isFavorite
+                  ? 'bg-amber-400 text-[#1F1404] border-amber-300'
+                  : 'bg-black/55 hover:bg-black/75 text-white border-white/20'
+              }`}
+            >
+              <Star className={`w-[18px] h-[18px] ${isFavorite ? 'fill-current' : ''}`} />
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowHeroMenu((prev) => !prev);
+                }}
+                aria-label={currentLang === 'mr' ? 'अधिक पर्याय' : currentLang === 'hi' ? 'अधिक विकल्प' : 'More photo options'}
+                aria-expanded={showHeroMenu}
+                className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/20 shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+              >
+                <MoreVertical className="w-5 h-5" />
+              </button>
+
+              {showHeroMenu && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-12 z-40 w-56 rounded-2xl bg-[#071D12]/95 backdrop-blur-xl border border-white/18 shadow-2xl p-1.5 space-y-0.5 text-white animate-in fade-in duration-100"
+                >
+                  {activePhoto && !heroImageFailed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeroMenu(false);
+                        setIsSlideshowPlaying(false);
+                        setReportImageTarget({
+                          url: displayHeroUrl || activePhoto.url,
+                          thumbnailUrl: activePhoto.thumbnailUrl,
+                          imageType: 'hero'
                         });
-                      }
-                    } else {
-                      setLoupeState((s) => ({ ...s, visible: false }));
-                    }
-                    return next;
-                  });
-                }}
-                className={`flex items-center space-x-1.5 text-xs px-2.5 py-1.5 rounded-full transition-all active:scale-95 cursor-pointer border whitespace-nowrap ${
-                  loupeEnabled
-                    ? 'bg-amber-400 text-[#1F1404] border-amber-300 font-extrabold shadow-md'
-                    : 'glass-dark-panel hover:bg-black/85 text-white border-white/25 font-medium'
-                }`}
-                title={
-                  currentLang === 'mr'
-                    ? '2.6x सूक्ष्म रचना लूप (Loupe) सुरू/बंद करा'
-                    : currentLang === 'hi'
-                    ? '2.6x सूक्ष्म रचना लूप चालू/बंद करें'
-                    : 'Toggle 2.6x Interactive Anatomy Loupe'
-                }
-              >
-                <ZoomIn className={`w-3.5 h-3.5 shrink-0 ${loupeEnabled ? 'text-[#1F1404]' : 'text-emerald-300'}`} />
-                <span className="font-bold tabular-nums">
-                  {loupeEnabled
-                    ? currentLang === 'mr'
-                      ? 'लूप बंद'
-                      : currentLang === 'hi'
-                      ? 'लूप बंद'
-                      : 'Exit 2.6×'
-                    : currentLang === 'mr'
-                    ? 'लूप 2.6×'
-                    : currentLang === 'hi'
-                    ? 'लूप 2.6×'
-                    : 'Loupe 2.6×'}
-                </span>
-              </button>
-            )}
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                    >
+                      <Flag className="w-4 h-4 shrink-0" />
+                      <span>
+                        {currentLang === 'mr'
+                          ? 'चुकीचा फोटो बदला'
+                          : currentLang === 'hi'
+                          ? 'गलत फोटो बदलें'
+                          : 'Report / Replace Photo'}
+                      </span>
+                    </button>
+                  )}
 
-            {realPhotos.length > 1 && !heroImageFailed && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLoupeEnabled(false);
-                  setIsSlideshowPlaying((p) => !p);
-                }}
-                className={`flex items-center space-x-1.5 text-xs px-2.5 py-1.5 rounded-full transition-all active:scale-95 cursor-pointer border ${
-                  isSlideshowPlaying
-                    ? 'bg-[#10B981] text-white border-emerald-400 font-semibold shadow-md'
-                    : 'glass-dark-panel hover:bg-black/85 text-white border-white/25 font-medium'
-                }`}
-                title={isSlideshowPlaying ? 'Pause slideshow' : 'Play image slideshow'}
-              >
-                {isSlideshowPlaying ? (
-                  <Pause className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                )}
-                <span className="hidden sm:inline">
-                  {isSlideshowPlaying
-                    ? currentLang === 'mr'
-                      ? 'थांबवा'
-                      : currentLang === 'hi'
-                      ? 'रोकें'
-                      : 'Pause'
-                    : currentLang === 'mr'
-                    ? 'स्लाईडशो'
-                    : currentLang === 'hi'
-                    ? 'स्लाइडशो'
-                    : 'Slideshow'}
-                </span>
-              </button>
-            )}
+                  {activePhoto && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeroMenu(false);
+                        setShowAttribution((prev) => !prev);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--bg-surface-muted)] text-[var(--text-primary)] text-xs font-bold flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                    >
+                      <Camera className="w-4 h-4 text-[var(--brand-primary)] shrink-0" />
+                      <span>
+                        {currentLang === 'mr'
+                          ? 'परवाना माहिती'
+                          : currentLang === 'hi'
+                          ? 'लाइसेंस व श्रेय'
+                          : 'Photo License & Credits'}
+                      </span>
+                    </button>
+                  )}
 
-            {activePhoto && !heroImageFailed && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLoupeEnabled(false);
-                  setShowLightbox(true);
-                }}
-                className="flex items-center space-x-1.5 glass-dark-panel hover:bg-black/85 text-white text-xs px-3 py-1.5 rounded-full transition-all active:scale-95 cursor-pointer"
-                title="Open full resolution zoom"
-              >
-                <Maximize2 className="w-3.5 h-3.5 text-amber-300" />
-                <span className="hidden sm:inline font-bold">
-                  {currentLang === 'mr' ? 'मोठे पहा' : currentLang === 'hi' ? 'बड़ा देखें' : 'Fullscreen'}
-                </span>
-              </button>
-            )}
+                  {activePhoto && !heroImageFailed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeroMenu(false);
+                        setLoupeEnabled((prev) => {
+                          const next = !prev;
+                          if (next) {
+                            setIsSlideshowPlaying(false);
+                            const el = heroStageRef.current;
+                            if (el) {
+                              const r = el.getBoundingClientRect();
+                              setLoupeState({
+                                px: r.width / 2,
+                                py: r.height / 2,
+                                stageW: r.width,
+                                stageH: r.height,
+                                visible: true
+                              });
+                            }
+                          } else {
+                            setLoupeState((s) => ({ ...s, visible: false }));
+                          }
+                          return next;
+                        });
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--bg-surface-muted)] text-[var(--text-primary)] text-xs font-bold flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                    >
+                      <ZoomIn className="w-4 h-4 text-[var(--brand-primary)] shrink-0" />
+                      <span>
+                        {loupeEnabled
+                          ? currentLang === 'mr'
+                            ? '2.6× लूप बंद करा'
+                            : 'Disable 2.6× Loupe'
+                          : currentLang === 'mr'
+                          ? '2.6× सूक्ष्म लूप पहा'
+                          : 'Inspect with 2.6× Loupe'}
+                      </span>
+                    </button>
+                  )}
+
+                  {realPhotos.length > 1 && !heroImageFailed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeroMenu(false);
+                        setLoupeEnabled(false);
+                        setIsSlideshowPlaying((p) => !p);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--bg-surface-muted)] text-[var(--text-primary)] text-xs font-bold flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                    >
+                      {isSlideshowPlaying ? (
+                        <Pause className="w-4 h-4 text-[var(--brand-accent)] shrink-0" />
+                      ) : (
+                        <Play className="w-4 h-4 text-[var(--brand-primary)] shrink-0" />
+                      )}
+                      <span>
+                        {isSlideshowPlaying
+                          ? currentLang === 'mr'
+                            ? 'स्लाईडशो थांबवा'
+                            : 'Pause Slideshow'
+                          : currentLang === 'mr'
+                          ? 'स्लाईडशो सुरू करा'
+                          : 'Play Slideshow'}
+                      </span>
+                    </button>
+                  )}
+
+                  {activePhoto && !heroImageFailed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeroMenu(false);
+                        setLoupeEnabled(false);
+                        setShowLightbox(true);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--bg-surface-muted)] text-[var(--text-primary)] text-xs font-bold flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                    >
+                      <Maximize2 className="w-4 h-4 text-[var(--brand-primary)] shrink-0" />
+                      <span>
+                        {currentLang === 'mr'
+                          ? 'मोठ्या स्क्रीनवर पहा'
+                          : currentLang === 'hi'
+                          ? 'फ़ुलस्क्रीन देखें'
+                          : 'View Fullscreen'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Left / Right Photo Switcher Arrows Overlaid on Hero Image */}
@@ -1233,7 +1398,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   setActivePhotoOverrideSrc('');
                   setHeroImageFailed(false);
                 }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/20 shadow-lg transition-transform active:scale-90 cursor-pointer"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/45 hover:bg-black/75 text-white border border-white/20 shadow-md flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
                 title="Previous photo"
               >
                 <ChevronLeft className="w-5 h-5" />
@@ -1245,7 +1410,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   setActivePhotoOverrideSrc('');
                   setHeroImageFailed(false);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/20 shadow-lg transition-transform active:scale-90 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/45 hover:bg-black/75 text-white border border-white/20 shadow-md flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
                 title="Next photo"
               >
                 <ChevronRight className="w-5 h-5" />
@@ -1253,7 +1418,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             </>
           )}
 
-          {/* Slim Golden Slideshow Timer Bar along top edge (runs whenever >=2 photos are present) */}
+          {/* Slim Golden Slideshow Timer Bar along top edge */}
           {isSlideshowPlaying && realPhotos.length > 1 && !heroImageFailed && !loupeEnabled && (
             <div className="absolute top-0 inset-x-0 h-1 bg-white/15 z-30 overflow-hidden pointer-events-none">
               <div
@@ -1263,7 +1428,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             </div>
           )}
 
-          {/* Main Hero Photograph Display */}
+          {/* Main Full-Bleed Hero Photograph Display (Edge-to-Edge object-cover) */}
           {isLoadingPhotos && realPhotos.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-stone-300 space-y-2">
               <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
@@ -1288,6 +1453,10 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               alt={species.marathiName}
               referrerPolicy="no-referrer"
               onClick={() => {
+                if (showHeroMenu) {
+                  setShowHeroMenu(false);
+                  return;
+                }
                 if (!loupeEnabled) setShowLightbox(true);
               }}
               onLoad={() => {
@@ -1302,7 +1471,6 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 }
               }}
               onError={() => {
-                // 1. Try thumbnail URL if different and not yet failed
                 if (
                   !activePhotoOverrideSrc &&
                   activePhoto?.thumbnailUrl &&
@@ -1312,7 +1480,6 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   setActivePhotoOverrideSrc(activePhoto.thumbnailUrl);
                   return;
                 }
-                // 2. Mark broken photo URLs so dead gallery slots are cleanly removed and auto-advance
                 const updatedFailed = new Set(failedUrls);
                 if (activePhoto?.url) updatedFailed.add(activePhoto.url);
                 if (activePhoto?.thumbnailUrl) updatedFailed.add(activePhoto.thumbnailUrl);
@@ -1334,7 +1501,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   setHeroImageFailed(true);
                 }
               }}
-              className={`w-full h-full object-contain animate-in fade-in duration-500 select-none ${
+              className={`w-full h-full object-cover animate-in fade-in duration-500 select-none ${
                 loupeEnabled ? 'cursor-crosshair pointer-events-none' : 'cursor-zoom-in'
               }`}
             />
@@ -1358,22 +1525,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800 tabular-nums">
                   {formatBotanicalHeight(species.heightRange, currentLang)}
                 </span>
-                {isMedicinal ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-teal-900 text-teal-200 border border-teal-700 inline-flex items-center gap-1">
-                    <HeartPulse className="w-3 h-3" />
-                    <span>{currentLang === 'mr' ? 'वनौषधी' : 'Medicinal Flora'}</span>
-                  </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-950 text-amber-200 border border-amber-800">
-                    {palatabilityTranslations[species.palatability]?.[currentLang] || species.palatability}
-                  </span>
-                )}
               </div>
-              <p className="text-xs text-stone-400 max-w-sm mt-1">
-                {currentLang === 'mr'
-                  ? 'अस्सल प्रमाणित छायाचित्र पाहण्यासाठी खालील थंबनेल निवडा किंवा AI निरीक्षक बटणाने वेबवरून छायाचित्र तपासा.'
-                  : 'Select another verified thumbnail below or ask AI Inspector to search verified archives.'}
-              </p>
             </div>
           )}
 
@@ -1408,7 +1560,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                       alt=""
                       referrerPolicy="no-referrer"
                       draggable={false}
-                      className="object-contain select-none"
+                      className="object-cover select-none"
                       style={{
                         width: `${loupeState.stageW}px`,
                         height: `${loupeState.stageH}px`,
@@ -1417,7 +1569,6 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                         transform: `translate3d(${half - loupeState.px * zoom}px, ${half - loupeState.py * zoom}px, 0) scale(${zoom})`
                       }}
                     />
-                    {/* Optical Reticle Crosshair & Magnification Readout */}
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <div className="w-4 h-px bg-amber-300/75" />
                       <div className="h-4 w-px bg-amber-300/75 absolute" />
@@ -1428,7 +1579,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   </div>
                 )}
 
-                <div className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/80 border border-amber-300/45 text-[11px] font-bold text-amber-200 whitespace-nowrap shadow-lg">
+                <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/80 border border-amber-300/45 text-[11px] font-bold text-amber-200 whitespace-nowrap shadow-lg">
                   {currentLang === 'mr'
                     ? 'बोट फिरवून काडी, दाणे, साल किंवा अळंबी सूक्ष्म पहा'
                     : currentLang === 'hi'
@@ -1439,14 +1590,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             );
           })()}
 
-          {/* Interactive Slide Indicator Dots (sliding 9-dot window centered on active slide) */}
+          {/* Interactive Slide Indicator Dots (bottom-center) */}
           {realPhotos.length > 1 && !heroImageFailed && !loupeEnabled && (() => {
             const maxDots = 9;
             const total = realPhotos.length;
             const start = Math.max(0, Math.min(safeSelectedIndex - Math.floor(maxDots / 2), total - maxDots));
             const visibleSlice = realPhotos.slice(start, start + maxDots);
             return (
-              <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15">
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-white/15">
                 {visibleSlice.map((p, offset) => {
                   const idx = start + offset;
                   return (
@@ -1462,7 +1613,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                       aria-label={`Photo ${idx + 1}`}
                       className={`h-2 rounded-full transition-all cursor-pointer ${
                         idx === safeSelectedIndex
-                          ? 'w-5 bg-amber-400'
+                          ? 'w-5 bg-white shadow-sm'
                           : 'w-2 bg-white/50 hover:bg-white/85'
                       }`}
                     />
@@ -1471,68 +1622,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               </div>
             );
           })()}
-
-          {/* Bottom Action Controls: Report & Replace Wrong Photo (left) + Photo Credits (right) */}
-          <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
-            {activePhoto && !heroImageFailed ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsSlideshowPlaying(false);
-                  setReportImageTarget({
-                    url: displayHeroUrl || activePhoto.url,
-                    thumbnailUrl: activePhoto.thumbnailUrl,
-                    imageType: 'hero'
-                  });
-                }}
-                className="pointer-events-auto flex items-center space-x-1.5 bg-black/65 hover:bg-rose-700/90 text-rose-200 hover:text-white text-xs px-2.5 py-1.5 rounded-full backdrop-blur-md border border-rose-400/30 transition-all shadow-sm active:scale-95 cursor-pointer shrink-0"
-                title={
-                  currentLang === 'mr'
-                    ? 'हा फोटो चुकीचा असल्यास काढा व तात्काळ दुसरा बदला'
-                    : currentLang === 'hi'
-                    ? 'यदि यह फोटो गलत है तो हटाएँ और तुरंत बदलें'
-                    : 'Report wrong image to remove & replace instantly'
-                }
-              >
-                <Flag className="w-3 h-3 text-rose-300 shrink-0" />
-                <span className="font-semibold">
-                  {currentLang === 'mr'
-                    ? 'चुकीचा फोटो बदला'
-                    : currentLang === 'hi'
-                    ? 'गलत फोटो बदलें'
-                    : 'Replace Photo'}
-                </span>
-              </button>
-            ) : (
-              <span />
-            )}
-
-            {/* Subtle Attribution Info Option (Hidden by default, user-accessible) */}
-            {activePhoto && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowAttribution((prev) => !prev);
-                }}
-                className="pointer-events-auto flex items-center space-x-1.5 bg-black/65 hover:bg-black/85 text-white/90 hover:text-white text-xs px-2.5 py-1.5 rounded-full backdrop-blur-md border border-white/20 transition-all shadow-sm active:scale-95 cursor-pointer shrink-0"
-                title={currentLang === 'mr' ? 'छायाचित्र परवाना व श्रेय माहिती पहा' : 'View photo license & credits'}
-              >
-                <Camera className="w-3 h-3 text-emerald-400" />
-                <span className="font-medium">{currentLang === 'mr' ? 'परवाना माहिती' : 'Photo Credits'}</span>
-                <ChevronDown className={`w-3 h-3 transition-transform ${showAttribution ? 'rotate-180' : ''}`} />
-              </button>
-            )}
-          </div>
         </div>
 
-        {/* Clean Thumbnail Strip (No text labels overlaid on images) */}
+        {/* Clean 56x56px Thumbnail Strip with Active Green Border Ring */}
         {realPhotos.length > 1 && (
           <div
             ref={thumbStripRef}
             data-no-species-swipe="true"
-            className="bg-black/35 backdrop-blur-md border-t border-white/12 px-3 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar"
+            className="bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-3 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar"
           >
             {realPhotos.map((p, idx) => {
               const isSelected = safeSelectedIndex === idx;
@@ -1547,10 +1644,10 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                     setActivePhotoOverrideSrc('');
                     setHeroImageFailed(false);
                   }}
-                  className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-[#0A2618] ${
+                  className={`relative w-14 h-14 rounded-[12px] overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-[var(--bg-surface-muted)] ${
                     isSelected
-                      ? 'border-emerald-400 ring-2 ring-emerald-400/40 scale-[1.04] shadow-md z-10'
-                      : 'border-white/20 opacity-75 hover:opacity-100 hover:border-emerald-300/60'
+                      ? 'border-[var(--brand-primary)] ring-2 ring-[var(--brand-primary)]/35 scale-[1.03] shadow-sm z-10'
+                      : 'border-transparent opacity-75 hover:opacity-100 hover:border-[var(--border-subtle)]'
                   }`}
                   title={`${getLocalizedSpeciesName(species, currentLang)} (${idx + 1})`}
                 >
@@ -1802,57 +1899,50 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         </div>
       )}
 
-      {/* Modern Eye-Friendly Glassmorphic Modular Species Monograph */}
-      <div className="glass-crystal-dark rounded-[28px] p-4 sm:p-6 space-y-5 text-white">
-        {/* Clean Editorial Title Block */}
-        <div className="space-y-2.5">
-          <div className="flex items-start justify-between gap-2.5 flex-wrap">
-            <div className="min-w-0 space-y-1">
-              {(() => {
-                const titleSnipId = `${species.id}::title_name`;
-                const isTitlePlaying = voiceSnap.activeSnippetId === titleSnipId && voiceSnap.status === 'playing';
-                const isTitleConnecting = voiceSnap.activeSnippetId === titleSnipId && voiceSnap.status === 'connecting';
-                const displayTitle = getLocalizedSpeciesName(species, currentLang);
-                return (
-                  <button
-                    type="button"
-                    onClick={() => handleSpeakPart(titleSnipId, displayTitle)}
-                    aria-pressed={isTitlePlaying}
-                    title={
-                      currentLang === 'mr'
-                        ? 'प्रजातीचे नाव ऐका'
+      {/* Modern Editorial Species Monograph Card */}
+      <div className="glass-crystal-dark rounded-[24px] p-4 sm:p-6 space-y-5 text-[var(--text-primary)]">
+        {/* Clean Editorial Title + Inline Audio Pronunciation Pill + Season Highlight */}
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="font-display-atlas text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight">
+                  {getLocalizedSpeciesName(species, currentLang)}
+                </h2>
+
+                {/* Prominent Inline Audio Pronunciation Pill */}
+                <button
+                  type="button"
+                  onClick={handleToggleTopVoice}
+                  aria-pressed={isVoicePlaying || isVoiceConnecting}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all active:scale-95 cursor-pointer shadow-sm shrink-0 ${
+                    isVoicePlaying || isVoiceConnecting
+                      ? 'bg-[var(--brand-accent)] text-white'
+                      : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white'
+                  }`}
+                >
+                  {isVoiceConnecting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : isVoicePlaying ? (
+                    <Square className="w-3 h-3 fill-current shrink-0" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {isVoicePlaying || isVoiceConnecting
+                      ? currentLang === 'mr'
+                        ? 'थांबवा'
                         : currentLang === 'hi'
-                        ? 'प्रजाति का नाम सुनें'
-                        : 'Tap to hear species name'
-                    }
-                    className={`group/title inline-flex items-center gap-2 text-left rounded-xl px-1.5 py-0.5 -mx-1.5 transition-colors cursor-pointer ${
-                      isTitlePlaying || isTitleConnecting
-                        ? 'bg-emerald-400/20 ring-1 ring-emerald-300/45'
-                        : 'hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <h2 className="font-display-atlas text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
-                      {displayTitle}
-                    </h2>
-                    <span
-                      aria-hidden="true"
-                      className={`shrink-0 transition-colors ${
-                        isTitlePlaying || isTitleConnecting
-                          ? 'text-amber-300'
-                          : 'text-emerald-200/45 group-hover/title:text-emerald-300'
-                      }`}
-                    >
-                      {isTitleConnecting ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : isTitlePlaying ? (
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </span>
-                  </button>
-                );
-              })()}
+                        ? 'रोकें'
+                        : 'Stop'
+                      : currentLang === 'mr'
+                      ? 'ऐका'
+                      : currentLang === 'hi'
+                      ? 'सुनें'
+                      : 'Listen'}
+                  </span>
+                </button>
+              </div>
 
               {(() => {
                 const botSnipId = `${species.id}::botanical_name`;
@@ -1871,31 +1961,31 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                           ? 'वनस्पति नाम (Botanical Name) सुनें'
                           : 'Tap to hear botanical name pronunciation'
                       }
-                      className={`group/bot inline-flex items-center gap-2 text-left rounded-xl px-2 py-1 -mx-2 transition-all cursor-pointer active:scale-[0.99] ${
+                      className={`group/bot inline-flex items-center gap-2 text-left rounded-full px-2.5 py-1 -mx-2 transition-all cursor-pointer active:scale-[0.99] ${
                         isBotPlaying || isBotConnecting
-                          ? 'bg-emerald-400/22 text-emerald-100 ring-1 ring-emerald-300/55 shadow-[0_0_16px_rgba(52,211,153,0.28)]'
-                          : 'text-emerald-300 hover:bg-emerald-400/12 hover:text-emerald-200'
+                          ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] ring-1 ring-[var(--brand-primary)]/40'
+                          : 'text-[var(--brand-primary)] hover:bg-[var(--brand-primary-soft)]'
                       }`}
                     >
                       <span
-                        className="text-sm sm:text-base font-medium italic"
+                        className="text-sm sm:text-base font-semibold italic"
                         data-no-dom-translate="true"
                       >
                         {species.scientificName}
                       </span>
                       <span
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-lg border transition-colors shrink-0 ${
+                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full transition-colors shrink-0 ${
                           isBotPlaying || isBotConnecting
-                            ? 'bg-emerald-300 text-emerald-950 border-emerald-200'
-                            : 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30 group-hover/bot:bg-emerald-400/25'
+                            ? 'bg-[var(--brand-primary)] text-white'
+                            : 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                         }`}
                       >
                         {isBotConnecting ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <Loader2 className="w-3 h-3 animate-spin" />
                         ) : isBotPlaying ? (
                           <Square className="w-2.5 h-2.5 fill-current" />
                         ) : (
-                          <Volume2 className="w-3.5 h-3.5" />
+                          <Volume2 className="w-3 h-3" />
                         )}
                       </span>
                     </button>
@@ -1905,18 +1995,18 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             </div>
 
             {isTree ? (
-              <span className="px-3 py-1 rounded-xl text-xs sm:text-sm font-bold bg-amber-400/20 text-amber-200 border border-amber-400/35 shrink-0 inline-flex items-center gap-1.5">
-                <TreePine className="w-4 h-4 text-amber-300" />
+              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] border border-[var(--brand-accent)]/25 shrink-0 inline-flex items-center gap-1.5">
+                <TreePine className="w-3.5 h-3.5" />
                 <span>{currentLang === 'mr' ? 'वनवृक्ष' : currentLang === 'hi' ? 'वन वृक्ष' : 'Forest Tree'}</span>
               </span>
             ) : isMedicinal ? (
-              <span className="px-3 py-1 rounded-xl text-xs sm:text-sm font-bold bg-teal-400/20 text-teal-200 border border-teal-400/35 shrink-0 inline-flex items-center gap-1.5">
-                <HeartPulse className="w-4 h-4 text-teal-300" />
+              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-teal-500/12 text-teal-700 dark:text-teal-300 border border-teal-500/25 shrink-0 inline-flex items-center gap-1.5">
+                <HeartPulse className="w-3.5 h-3.5" />
                 <span>{currentLang === 'mr' ? 'वनौषधी' : currentLang === 'hi' ? 'औषधीय' : 'Medicinal'}</span>
               </span>
             ) : isClimberParasite ? (
-              <span className="px-3 py-1 rounded-xl text-xs sm:text-sm font-bold bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/35 shrink-0 inline-flex items-center gap-1.5">
-                <Flower2 className="w-4 h-4 text-fuchsia-300" />
+              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-500/25 shrink-0 inline-flex items-center gap-1.5">
+                <Flower2 className="w-3.5 h-3.5" />
                 <span>
                   {species.climberParasiteCategory === 'epiphyte_vanda'
                     ? currentLang === 'mr' ? 'रानवांदा (अधिपादप)' : currentLang === 'hi' ? 'वांदा ऑर्किड' : 'Wild Vanda'
@@ -1926,8 +2016,8 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 </span>
               </span>
             ) : isFungiAlgaeLichen ? (
-              <span className="px-3 py-1 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 shrink-0 inline-flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-cyan-300" />
+              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25 shrink-0 inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
                 <span>
                   {species.fungiAlgaeLichenCategory === 'forest_algae'
                     ? currentLang === 'mr' ? 'वन शैवाल' : currentLang === 'hi' ? 'वन शैवाल' : 'Forest Algae'
@@ -1937,27 +2027,27 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 </span>
               </span>
             ) : isWeed ? (
-              <span className="px-3 py-1 rounded-xl text-xs sm:text-sm font-bold bg-rose-500/20 text-rose-200 border border-rose-400/35 shrink-0 inline-flex items-center gap-1.5">
+              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25 shrink-0 inline-flex items-center gap-1.5">
                 {species.palatability === 'Toxic' ? (
                   <>
-                    <ShieldAlert className="w-4 h-4 text-rose-300" />
+                    <ShieldAlert className="w-3.5 h-3.5" />
                     <span>{currentLang === 'mr' ? 'विषारी तण' : currentLang === 'hi' ? 'विषाक्त खरपतवार' : 'Toxic Weed'}</span>
                   </>
                 ) : (
                   <>
-                    <AlertTriangle className="w-4 h-4 text-rose-300" />
+                    <AlertTriangle className="w-3.5 h-3.5" />
                     <span>{currentLang === 'mr' ? 'आक्रमक तण' : currentLang === 'hi' ? 'खरपतवार' : 'Invasive Weed'}</span>
                   </>
                 )}
               </span>
             ) : (
               <span
-                className={`px-3 py-1 rounded-xl text-xs sm:text-sm font-bold shrink-0 border ${
+                className={`px-3 py-1 rounded-full text-xs font-extrabold shrink-0 border ${
                   species.palatability === 'High'
-                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary)]/25'
                     : species.palatability === 'Medium'
-                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/35'
-                    : 'bg-rose-500/20 text-rose-200 border-rose-400/35'
+                    ? 'bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] border-[var(--brand-accent)]/25'
+                    : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/25'
                 }`}
               >
                 {palatabilityTranslations[species.palatability]?.[currentLang] || species.palatability}
@@ -1965,9 +2055,21 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             )}
           </div>
 
-          {/* Real-Time Botanical Lifecycle Status Indicator (Glowing Glass Chip) */}
-          <div className="pt-0.5">
+          {/* Warm Amber-Gold Active Season / Forage Highlight Pill Banner */}
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <LifecycleStatusChip species={species} currentLang={currentLang} />
+            {species.palatability === 'High' && !isWeed && !isFungiAlgaeLichen && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-accent-soft)] border border-[var(--brand-accent)]/30 text-[var(--brand-accent)] text-xs font-extrabold">
+                <Sprout className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {currentLang === 'mr'
+                    ? 'उत्तम चारा वनस्पती'
+                    : currentLang === 'hi'
+                    ? 'उत्तम चारा प्रजाति'
+                    : 'Prime Wildlife Forage'}
+                </span>
+              </span>
+            )}
           </div>
 
           {/* Unboxed Taxonomy & Local Names Meta Row (Tap to Listen) */}
@@ -2032,6 +2134,118 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               </button>
             );
           })()}
+
+          {/* Compact Offline Voice Speed (0.85x/1x/1.15x) + Quick ID / Full Briefing Bar & Live Synced Caption */}
+          <div className="pt-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* Quick ID (15s) vs Full Briefing (60s) */}
+              <div
+                className="inline-flex items-center rounded-xl bg-white/[0.06] border border-white/12 p-0.5"
+                role="group"
+                aria-label={currentLang === 'mr' ? 'आवाज लांबी' : currentLang === 'hi' ? 'आवाज़ लंबाई' : 'Voice briefing length'}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleChangeBriefingMode('full')}
+                  aria-pressed={!isQuickBriefing}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    !isQuickBriefing
+                      ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-400/40'
+                      : 'text-emerald-200/70 hover:text-white border border-transparent'
+                  }`}
+                >
+                  {currentLang === 'mr' ? 'संपूर्ण' : currentLang === 'hi' ? 'पूर्ण' : 'Full'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeBriefingMode('quick')}
+                  aria-pressed={isQuickBriefing}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    isQuickBriefing
+                      ? 'bg-amber-400/25 text-amber-100 border border-amber-300/45'
+                      : 'text-emerald-200/70 hover:text-white border border-transparent'
+                  }`}
+                >
+                  {currentLang === 'mr' ? 'झटपट १५s' : currentLang === 'hi' ? 'त्वरित 15s' : 'Quick 15s'}
+                </button>
+              </div>
+
+              {/* 1-Tap Speech Speed Toggle (0.85x / 1.0x Default / 1.15x) */}
+              <div
+                className="inline-flex items-center rounded-xl bg-white/[0.06] border border-white/12 p-0.5"
+                role="group"
+                aria-label={currentLang === 'mr' ? 'आवाज वेग' : currentLang === 'hi' ? 'आवाज़ गति' : 'Voice speed'}
+              >
+                {([0.85, 1, 1.15] as AiSpeechSpeed[]).map((spd) => {
+                  const active = voiceSnap.speechRateMultiplier === spd;
+                  const label = spd === 1 ? '1.0×' : `${spd}×`;
+                  return (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => handleChangeVoiceSpeed(spd)}
+                      aria-pressed={active}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold tabular-nums transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-400/40'
+                          : 'text-emerald-200/70 hover:text-white border border-transparent'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live Synced Reading Highlight Card (visible while speaking this species) */}
+            {isVoicePlaying &&
+              voiceSnap.activeParagraphIndex >= 0 &&
+              activeSpokenParagraphs.length > 0 && (() => {
+                const clampedIdx = Math.min(
+                  voiceSnap.activeParagraphIndex,
+                  activeSpokenParagraphs.length - 1
+                );
+                const activePara = activeSpokenParagraphs[clampedIdx];
+                if (!activePara) return null;
+                const isSafetyHighlight = activePara.id === 'safety_note';
+                return (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`rounded-2xl px-3.5 py-2.5 border transition-all ${
+                      isSafetyHighlight
+                        ? 'bg-amber-500/14 border-amber-300/45 text-amber-50'
+                        : 'bg-emerald-500/12 border-emerald-400/35 text-emerald-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 animate-pulse ${
+                            isSafetyHighlight ? 'bg-amber-300' : 'bg-emerald-300'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`text-[11px] font-bold truncate ${
+                            isSafetyHighlight ? 'text-amber-200' : 'text-emerald-200'
+                          }`}
+                        >
+                          {activePara.label}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-mono font-bold text-white/65 tabular-nums shrink-0">
+                        {clampedIdx + 1}/{activeSpokenParagraphs.length}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-[13px] leading-relaxed text-white/95">
+                      {activePara.text}
+                    </p>
+                  </div>
+                );
+              })()}
+          </div>
 
           {/* Host Trees / Support Info for Wild Vanda, Creepers & Parasitic Plants */}
           {isClimberParasite && (species.hostTreesMr || species.hostTreesEn) && (() => {
@@ -2432,51 +2646,51 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {/* Visual 12-Month Species Phenology Calendar with Symbolic Representation */}
         <SpeciesAnnualPhenologyStrip species={species} currentLang={currentLang} />
 
-        {/* Modular Translucent 3-Tab Navigation for Grasses & Legumes */}
+        {/* Segmented Educational Tabs for Grasses & Legumes */}
         {!isTree && !isMedicinal && !isWeed && (
-          <div className="grid grid-cols-3 gap-1.5 bg-black/30 p-1.5 rounded-2xl border border-white/12">
+          <div className="grid grid-cols-3 gap-1 bg-[var(--bg-surface-muted)] p-1 rounded-2xl border border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => setActiveDetailTab('profile')}
               className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'profile'
-                  ? 'bg-emerald-500 text-[#051B10] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>{currentLang === 'mr' ? 'ओळख व चव' : currentLang === 'hi' ? 'पहचान व स्वाद' : 'Quick ID'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveDetailTab('seed')}
-              className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                activeDetailTab === 'seed'
-                  ? 'bg-amber-400 text-[#1F1404] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Sprout className="w-3.5 h-3.5 shrink-0" />
-              <span>{currentLang === 'mr' ? 'बियाणे हंगाम' : currentLang === 'hi' ? 'बीज संग्रह' : 'Seed & Harvest'}</span>
+              <span>{currentLang === 'mr' ? 'ओळख / ID' : currentLang === 'hi' ? 'पहचान / ID' : 'ID & Traits'}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveDetailTab('ecology')}
               className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'ecology'
-                  ? 'bg-teal-400 text-[#041F1E] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>{currentLang === 'mr' ? 'आढळ व परिसर' : currentLang === 'hi' ? 'आवास व पारिस्थितिकी' : 'Ecology'}</span>
+              <span>{currentLang === 'mr' ? 'उपयोग व चारा' : currentLang === 'hi' ? 'उपयोग व चारा' : 'Uses & Forage'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDetailTab('seed')}
+              className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeDetailTab === 'seed'
+                  ? 'bg-[var(--brand-accent)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Sprout className="w-3.5 h-3.5 shrink-0" />
+              <span>{currentLang === 'mr' ? 'हंगाम व संकलन' : currentLang === 'hi' ? 'मौसम व बीज' : 'Season & Seed'}</span>
             </button>
           </div>
         )}
 
         {/* Dedicated Switcher for Forest Trees (includes Medicinal Uses tab when applicable) */}
         {isTree && (
-          <div className={`grid grid-cols-2 ${hasTreeMedicinal ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-1.5 bg-black/30 p-1.5 rounded-2xl border border-white/12`}>
+          <div className={`grid grid-cols-2 ${hasTreeMedicinal ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-1 bg-[var(--bg-surface-muted)] p-1 rounded-2xl border border-[var(--border-subtle)]`}>
             <button
               type="button"
               onClick={() => setActiveDetailTab('tree_overview')}
@@ -2544,14 +2758,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
         {/* Dedicated 3-Tab Switcher for Medicinal Plants: Profile | Uses | Seed */}
         {isMedicinal && (
-          <div className="grid grid-cols-3 gap-1.5 bg-black/30 p-1.5 rounded-2xl border border-white/12">
+          <div className="grid grid-cols-3 gap-1 bg-[var(--bg-surface-muted)] p-1 rounded-2xl border border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => setActiveDetailTab('profile')}
               className={`min-h-[42px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'profile'
-                  ? 'bg-emerald-500 text-[#051B10] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Leaf className="w-3.5 h-3.5 shrink-0" />
@@ -2562,8 +2776,8 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               onClick={() => setActiveDetailTab('uses')}
               className={`min-h-[42px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'uses'
-                  ? 'bg-teal-400 text-[#041F1E] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <HeartPulse className="w-3.5 h-3.5 shrink-0" />
@@ -2574,8 +2788,8 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               onClick={() => setActiveDetailTab('seed')}
               className={`min-h-[42px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'seed'
-                  ? 'bg-amber-400 text-[#1F1404] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[var(--brand-accent)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Sprout className="w-3.5 h-3.5 shrink-0" />
@@ -2586,14 +2800,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
         {/* Dedicated 3-Tab Switcher for Weeds: Profile | Impact & Control | Seed */}
         {isWeed && (
-          <div className="grid grid-cols-3 gap-1.5 bg-black/30 p-1.5 rounded-2xl border border-white/12">
+          <div className="grid grid-cols-3 gap-1 bg-[var(--bg-surface-muted)] p-1 rounded-2xl border border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => setActiveDetailTab('profile')}
               className={`min-h-[42px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'profile'
-                  ? 'bg-emerald-500 text-[#051B10] shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Leaf className="w-3.5 h-3.5 shrink-0" />
@@ -2604,8 +2818,8 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               onClick={() => setActiveDetailTab('weed_control')}
               className={`min-h-[42px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeDetailTab === 'weed_control'
-                  ? 'bg-rose-500 text-white shadow-sm'
-                  : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -4157,101 +4371,77 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         />
       )}
 
-      {/* Dedicated Species Page Bottom Action Bar (Back, Voice, Compare, Favorite, Share) */}
-      <nav
-        aria-label={currentLang === 'mr' ? 'प्रजाती कृती पट्टी' : currentLang === 'hi' ? 'प्रजाति एक्शन बार' : 'Species actions'}
-        className="fixed bottom-0 left-0 right-0 z-40 print:hidden bg-[#061810]/95 backdrop-blur-xl border-t border-white/12 px-2 pt-1.5 shadow-[0_-8px_24px_rgba(0,0,0,0.42)] app-bottom-nav"
-      >
-        <div className="max-w-5xl mx-auto grid grid-cols-5 gap-1">
-          {/* 1. Back */}
-          <button
-            type="button"
-            onClick={onBack}
-            className="min-h-[46px] py-1 px-1 rounded-xl flex flex-col items-center justify-center text-white bg-white/8 hover:bg-white/15 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            aria-label={currentLang === 'mr' ? 'मागे जा' : currentLang === 'hi' ? 'पीछे जाएं' : 'Back to Species'}
+      {/* Simplified 3-Action Bottom Bar (Docked inside Flex Shell strictly above permanent 60px Banner Ad Slot) */}
+      {(() => {
+        const actionBarEl = (
+          <nav
+            aria-label={currentLang === 'mr' ? 'प्रजाती कृती पट्टी' : currentLang === 'hi' ? 'प्रजाति एक्शन बार' : 'Species actions'}
+            className="shrink-0 w-full max-w-full z-40 print:hidden bg-[#061810]/92 backdrop-blur-xl border-t border-white/12 px-3 py-2 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
           >
-            <ArrowLeft className="w-[18px] h-[18px] text-emerald-300" />
-            <span className="text-[11px] sm:text-xs font-semibold mt-0.5 whitespace-nowrap">
-              {currentLang === 'mr' ? 'मागे जा' : currentLang === 'hi' ? 'पीछे' : 'Back'}
-            </span>
-          </button>
+            <div className="w-full max-w-4xl mx-auto grid grid-cols-3 gap-2">
+              {/* 1. Audio (Play / Stop) */}
+              <button
+                type="button"
+                onClick={handleToggleTopVoice}
+                className={`min-h-[46px] px-2.5 py-2 rounded-2xl flex items-center justify-center gap-1.5 sm:gap-2 font-extrabold text-xs sm:text-sm shadow-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0 ${
+                  isVoicePlaying || isVoiceConnecting
+                    ? 'bg-[var(--brand-accent)] text-[#1A1202]'
+                    : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-[#041B0F]'
+                }`}
+                aria-label={
+                  isVoicePlaying || isVoiceConnecting
+                    ? currentLang === 'mr' ? 'आवाज थांबवा' : 'Stop voice'
+                    : currentLang === 'mr' ? 'माहिती ऐका' : 'Listen'
+                }
+              >
+                {isVoiceConnecting ? (
+                  <Loader2 className="w-[18px] h-[18px] animate-spin shrink-0" />
+                ) : isVoicePlaying ? (
+                  <Square className="w-4 h-4 fill-current shrink-0" />
+                ) : (
+                  <Volume2 className="w-[18px] h-[18px] shrink-0" />
+                )}
+                <span className="truncate">
+                  {isVoicePlaying || isVoiceConnecting
+                    ? currentLang === 'mr' ? 'थांबवा' : currentLang === 'hi' ? 'रोकें' : 'Stop'
+                    : currentLang === 'mr' ? 'ऐका' : currentLang === 'hi' ? 'सुनें' : 'Listen'}
+                </span>
+              </button>
 
-          {/* 2. Quick AI Voice Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleTopVoice}
-            className={`relative min-h-[46px] py-1 px-1 rounded-xl flex flex-col items-center justify-center active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-              isVoicePlaying || isVoiceConnecting
-                ? 'bg-emerald-500/22 text-emerald-200 font-semibold'
-                : 'text-emerald-100/75 hover:text-white hover:bg-white/8'
-            }`}
-            aria-label={
-              isVoicePlaying || isVoiceConnecting
-                ? currentLang === 'mr' ? 'आवाज थांबवा' : 'Stop voice'
-                : currentLang === 'mr' ? 'माहिती ऐका' : 'Listen'
-            }
-          >
-            {(isVoicePlaying || isVoiceConnecting) && (
-              <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-            )}
-            {isVoiceConnecting ? (
-              <Loader2 className="w-[18px] h-[18px] text-emerald-300 animate-spin" />
-            ) : isVoicePlaying ? (
-              <Square className="w-[16px] h-[16px] text-emerald-300 fill-emerald-300" />
-            ) : (
-              <Volume2 className="w-[18px] h-[18px] text-emerald-200/80" />
-            )}
-            <span className="text-[11px] sm:text-xs font-semibold mt-0.5 whitespace-nowrap">
-              {isVoicePlaying || isVoiceConnecting
-                ? currentLang === 'mr' ? 'थांबवा' : currentLang === 'hi' ? 'रोकें' : 'Stop'
-                : currentLang === 'mr' ? 'ऐका' : currentLang === 'hi' ? 'सुनें' : 'Listen'}
-            </span>
-          </button>
+              {/* 2. Compare */}
+              <button
+                type="button"
+                onClick={() => onCompareWith(species)}
+                className="min-h-[46px] px-2.5 py-2 rounded-2xl flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] text-[var(--text-primary)] hover:text-[var(--brand-primary)] border border-[var(--border-subtle)] font-bold text-xs sm:text-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0"
+                aria-label={t('compareWith', currentLang)}
+              >
+                <GitCompare className="w-[18px] h-[18px] text-[var(--brand-primary)] shrink-0" />
+                <span className="truncate">
+                  {currentLang === 'mr' ? 'तुलना' : currentLang === 'hi' ? 'तुलना' : 'Compare'}
+                </span>
+              </button>
 
-          {/* 3. Compare */}
-          <button
-            type="button"
-            onClick={() => onCompareWith(species)}
-            className="min-h-[46px] py-1 px-1 rounded-xl flex flex-col items-center justify-center text-emerald-100/75 hover:text-white hover:bg-white/8 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            aria-label={t('compareWith', currentLang)}
-          >
-            <GitCompare className="w-[18px] h-[18px] text-emerald-200/85" />
-            <span className="text-[11px] sm:text-xs font-semibold mt-0.5 whitespace-nowrap">
-              {currentLang === 'mr' ? 'तुलना' : currentLang === 'hi' ? 'तुलना' : 'Compare'}
-            </span>
-          </button>
-
-          {/* 4. Favorite */}
-          <button
-            type="button"
-            onClick={handleToggleFavorite}
-            className={`min-h-[46px] py-1 px-1 rounded-xl flex flex-col items-center justify-center active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-              isFavorite
-                ? 'bg-amber-400/18 text-amber-200 font-semibold'
-                : 'text-emerald-100/75 hover:text-white hover:bg-white/8'
-            }`}
-            aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
-          >
-            <Star className={`w-[18px] h-[18px] ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-emerald-200/80'}`} />
-            <span className="text-[11px] sm:text-xs font-semibold mt-0.5 whitespace-nowrap">
-              {currentLang === 'mr' ? 'आवडते' : currentLang === 'hi' ? 'पसंद' : isFavorite ? 'Saved' : 'Save'}
-            </span>
-          </button>
-
-          {/* 5. Share */}
-          <button
-            type="button"
-            onClick={handleShareSpecies}
-            className="min-h-[46px] py-1 px-1 rounded-xl flex flex-col items-center justify-center bg-emerald-500 hover:bg-emerald-400 text-[#051B10] font-bold shadow-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            aria-label={currentLang === 'mr' ? 'शेअर करा' : currentLang === 'hi' ? 'शेयर करें' : 'Share'}
-          >
-            <Share2 className="w-[18px] h-[18px]" />
-            <span className="text-[11px] sm:text-xs font-extrabold mt-0.5 whitespace-nowrap">
-              {currentLang === 'mr' ? 'शेअर करा' : currentLang === 'hi' ? 'शेयर' : 'Share'}
-            </span>
-          </button>
-        </div>
-      </nav>
+              {/* 3. Share */}
+              <button
+                type="button"
+                onClick={handleShareSpecies}
+                className="min-h-[46px] px-2.5 py-2 rounded-2xl flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-accent-soft)] text-[var(--text-primary)] hover:text-[var(--brand-accent)] border border-[var(--border-subtle)] font-bold text-xs sm:text-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] min-w-0"
+                aria-label={currentLang === 'mr' ? 'शेअर करा' : currentLang === 'hi' ? 'शेयर करें' : 'Share'}
+              >
+                <Share2 className="w-[18px] h-[18px] text-[var(--brand-accent)] shrink-0" />
+                <span className="truncate">
+                  {currentLang === 'mr' ? 'शेअर करा' : currentLang === 'hi' ? 'शेयर करें' : 'Share'}
+                </span>
+              </button>
+            </div>
+          </nav>
+        );
+        const slot =
+          typeof document !== 'undefined'
+            ? document.getElementById('app-species-action-bar-slot')
+            : null;
+        return slot ? createPortal(actionBarEl, slot) : actionBarEl;
+      })()}
     </div>
   );
 };

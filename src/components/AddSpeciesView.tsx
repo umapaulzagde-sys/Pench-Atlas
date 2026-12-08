@@ -33,6 +33,7 @@ import {
   ProcessedSpeciesResult
 } from '../services/communitySpecies';
 import { generateAndPublishSpeciesKoreAudio } from '../services/communitySpeciesAudio';
+import { scrollAppViewportTo } from '../utils/appScroll';
 import { dbService } from '../services/db';
 import { CachedImg } from './CachedImg';
 import { generateBotanicalSvg } from '../utils/grassVisuals';
@@ -486,7 +487,7 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
           : 'Edit any incorrect field below and click Save to update this species.',
       isEditingExisting: true
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollAppViewportTo(0, 'smooth');
   };
 
   const handleConfirmDelete = async (speciesId: string) => {
@@ -508,7 +509,7 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
       : 'Unpalatable';
 
   return (
-    <div className="max-w-4xl mx-auto pb-24 space-y-4 animate-in fade-in duration-150">
+    <div className="w-full max-w-4xl mx-auto pb-4 space-y-4 animate-in fade-in duration-150 min-w-0">
       {/* Header Modular Hero Tile */}
       <section className="glass-crystal-dark rounded-[26px] p-4 sm:p-5 text-white relative overflow-hidden">
         <div
@@ -1027,7 +1028,7 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
             <button
               type="submit"
               disabled={isLookingUp || Boolean(existingDuplicate)}
-              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-2xl bg-[#10B981] hover:bg-[#059669] disabled:bg-white/15 disabled:text-white/40 text-[#042114] font-extrabold text-sm shadow-[0_6px_22px_rgba(16,185,129,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] disabled:opacity-45 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
             >
               {isLookingUp ? (
                 <>
@@ -1166,11 +1167,11 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
         </div>
       )}
 
-      {/* Added Species Modular Directory (with Edit & Delete controls to fix any mistake) */}
-      <section className="glass-crystal-dark rounded-[26px] p-4 sm:p-5 space-y-3 text-white">
+      {/* Added Species Modular Directory (with Compact Circular Edit & Delete Icon Buttons) */}
+      <section className="field-card rounded-[24px] p-4 sm:p-5 space-y-3.5 text-[var(--text-primary)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-emerald-300" />
+          <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-[var(--brand-primary)]" />
             <span>
               {currentLang === 'mr'
                 ? `जोडलेल्या नवीन प्रजाती (${toMarathiNumerals(userAddedList.length)})`
@@ -1182,7 +1183,7 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
 
           {userAddedList.length > 0 && (
             <div className="relative w-full sm:w-56">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-emerald-200/60" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
               <input
                 type="text"
                 value={filterAdded}
@@ -1190,14 +1191,14 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
                 placeholder={
                   currentLang === 'mr' ? 'जोडलेली प्रजाती शोधा...' : 'Filter added species...'
                 }
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/15 text-xs text-white placeholder:text-emerald-100/45 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]"
               />
             </div>
           )}
         </div>
 
         {userAddedList.length === 0 ? (
-          <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 text-center text-xs text-emerald-100/70">
+          <div className="rounded-2xl bg-[var(--bg-surface-muted)]/60 border border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-secondary)]">
             {currentLang === 'mr'
               ? 'अजून कोणतीही नवीन प्रजाती जोडलेली नाही. वर कोणतेही प्रजातीचे नाव किंवा शास्त्रीय नाव टाकून पहिली प्रजाती जोडा!'
               : currentLang === 'hi'
@@ -1220,14 +1221,14 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
               return (
                 <div
                   key={sp.id}
-                  className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/12 hover:border-emerald-400/40 flex flex-col gap-2 transition-all"
+                  className="p-3 rounded-2xl bg-[var(--bg-surface-muted)]/45 hover:bg-[var(--bg-surface-muted)]/85 border border-[var(--border-subtle)] hover:border-[var(--brand-primary)]/40 flex items-center justify-between gap-2.5 transition-all"
                 >
                   <button
                     type="button"
                     onClick={() => onSelectSpecies(sp)}
-                    className="text-left flex items-center gap-3 cursor-pointer min-w-0"
+                    className="text-left flex items-center gap-3 cursor-pointer min-w-0 flex-1"
                   >
-                    <div className="w-14 h-14 rounded-xl overflow-hidden bg-black/30 shrink-0 border border-white/12">
+                    <div className="w-14 h-14 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] shrink-0 border border-[var(--border-subtle)]">
                       <CachedImg
                         src={primaryThumb || svgFallback}
                         fallbackSrcs={[sp.defaultPhotoUrl, svgFallback].filter(Boolean)}
@@ -1237,59 +1238,65 @@ export const AddSpeciesView: React.FC<AddSpeciesViewProps> = ({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-xs sm:text-sm text-white truncate">
+                        <span className="font-extrabold text-xs sm:text-sm text-[var(--text-primary)] truncate">
                           {getLocalizedSpeciesName(sp, currentLang)}
                         </span>
-                        <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/35 text-emerald-200">
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]">
                           {getCategoryBadgeLabel(sp)}
                         </span>
                       </div>
-                      <p className="text-xs italic text-emerald-200/80 truncate mt-0.5">
+                      <p className="text-xs italic text-[var(--brand-primary)] truncate mt-0.5">
                         {sp.scientificName}
                       </p>
-                      <p className="text-xs text-emerald-100/60 truncate mt-0.5">
+                      <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
                         {sp.family}
                         {subCat ? ` • ${subCat}` : ''}
                       </p>
                     </div>
                   </button>
 
-                  <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => handleStartEditExisting(sp)}
-                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-emerald-500/25 border border-white/15 text-xs font-semibold text-emerald-100 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>{currentLang === 'mr' ? 'दुरुस्त करा' : 'Edit'}</span>
-                    </button>
-
+                  {/* Compact Circular Edit & Delete Icon Buttons */}
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {confirmingDelete ? (
-                      <>
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => void handleConfirmDelete(sp.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
                         >
-                          {currentLang === 'mr' ? 'नक्की काढा' : 'Confirm'}
+                          {currentLang === 'mr' ? 'नक्की' : 'Confirm'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setPendingDeleteId(null)}
-                          className="px-2 py-1 rounded-lg bg-white/10 text-xs text-white/80 cursor-pointer"
+                          aria-label={currentLang === 'mr' ? 'रद्द करा' : 'Cancel'}
+                          className="w-8 h-8 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer"
                         >
-                          {currentLang === 'mr' ? 'रद्द' : 'Cancel'}
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditExisting(sp)}
+                          title={currentLang === 'mr' ? 'दुरुस्त करा' : 'Edit'}
+                          aria-label={currentLang === 'mr' ? 'दुरुस्त करा' : 'Edit'}
+                          className="w-9 h-9 rounded-full bg-[var(--bg-surface)] hover:bg-[var(--brand-primary)] text-[var(--text-primary)] hover:text-white border border-[var(--border-subtle)] shadow-xs flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPendingDeleteId(sp.id)}
+                          title={currentLang === 'mr' ? 'काढा' : 'Remove'}
+                          aria-label={currentLang === 'mr' ? 'काढा' : 'Remove'}
+                          className="w-9 h-9 rounded-full bg-[var(--bg-surface)] hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/25 shadow-xs flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteId(sp.id)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-xs font-semibold text-rose-200 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        <span>{currentLang === 'mr' ? 'काढा' : 'Remove'}</span>
-                      </button>
                     )}
                   </div>
                 </div>

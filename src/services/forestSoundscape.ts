@@ -16,6 +16,11 @@ class ForestSoundscapeEngine {
   private timers: number[] = [];
   private running = false;
   private volume = 0.22;
+  private ducked = false;
+
+  private getEffectiveVolume(): number {
+    return this.ducked ? Math.max(0.015, this.volume * 0.22) : this.volume;
+  }
 
   public isRunning(): boolean {
     return this.running;
@@ -25,13 +30,28 @@ class ForestSoundscapeEngine {
     return this.volume;
   }
 
+  public setDucked(ducked: boolean): void {
+    if (this.ducked === ducked) return;
+    this.ducked = ducked;
+    if (this.ctx && this.masterGain && this.running) {
+      try {
+        const now = this.ctx.currentTime;
+        const target = this.getEffectiveVolume();
+        const rampSec = ducked ? 0.25 : 0.6;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(Math.max(this.masterGain.gain.value, 0.0001), now);
+        this.masterGain.gain.linearRampToValueAtTime(target, now + rampSec);
+      } catch {}
+    }
+  }
+
   public setVolume(level: number): number {
     const clamped = Math.max(0.06, Math.min(0.95, Number.isFinite(level) ? level : 0.22));
     this.volume = clamped;
     if (this.ctx && this.masterGain && this.running) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(clamped, now, 0.08);
+      this.masterGain.gain.setTargetAtTime(this.getEffectiveVolume(), now, 0.08);
     }
     return clamped;
   }
@@ -73,7 +93,7 @@ class ForestSoundscapeEngine {
 
       const master = ctx.createGain();
       master.gain.setValueAtTime(0.0001, ctx.currentTime);
-      master.gain.exponentialRampToValueAtTime(this.volume, ctx.currentTime + 1.0);
+      master.gain.exponentialRampToValueAtTime(this.getEffectiveVolume(), ctx.currentTime + 1.0);
       master.connect(ctx.destination);
 
       // 1. Soft Pink-Noise Canopy Leaf Breeze (5-second seamless loop)

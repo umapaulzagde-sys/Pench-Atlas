@@ -33,6 +33,7 @@ import { getSpeciesTasteProfile } from '../utils/grassTasteHelper';
 import { getSeedHarvestMonths } from '../utils/seedHarvestHelper';
 import { generateBotanicalSvg } from '../utils/grassVisuals';
 import { dbService } from '../services/db';
+import { scrollAppViewportTo } from '../utils/appScroll';
 import { CachedImg } from './CachedImg';
 import { offlineImageQueue, OfflineImageQueueSnapshot } from '../services/offlineImageQueue';
 import { getConciseSnippet } from '../utils/readableBullets';
@@ -306,7 +307,7 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
         }, 80);
         return () => clearTimeout(timer);
       } else if (initialScrollTop && initialScrollTop > 0) {
-        window.scrollTo({ top: initialScrollTop, behavior: 'instant' });
+        scrollAppViewportTo(initialScrollTop, 'instant');
       }
     }
   }, [lastViewedSpeciesId, initialScrollTop]);
@@ -477,17 +478,20 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
 
   const activeMonth = selectedMonthId !== null ? MONTHS_DATA.find((m) => m.id === selectedMonthId) : null;
 
+  const currentMonthNum = new Date().getMonth() + 1;
+  const isCurrentMonthActive = selectedMonthId === currentMonthNum;
+
   return (
-    <div className="space-y-4 max-w-6xl mx-auto pb-24 animate-in fade-in duration-150">
-      {/* Top Breadcrumb Row: Glassmorphic Back to Home + Month + Add */}
+    <div className="space-y-4 w-full max-w-6xl mx-auto pb-6 min-w-0 animate-in fade-in duration-150">
+      {/* Top Breadcrumb Row: Back to Home + Month Calendar + Add */}
       {onBackToHome && (
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <button
             type="button"
             onClick={onBackToHome}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl glass-crystal-dark glass-crystal-dark-hover text-white text-xs sm:text-sm font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full field-card field-card-hover text-[var(--text-primary)] text-xs sm:text-sm font-semibold cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-emerald-300 shrink-0" />
+            <ArrowLeft className="w-4 h-4 text-[var(--brand-primary)] shrink-0" />
             <span>{currentLang === 'mr' ? 'मुख्यपान' : currentLang === 'hi' ? 'मुख्य पृष्ठ' : 'Home'}</span>
           </button>
 
@@ -495,10 +499,10 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
             <button
               type="button"
               onClick={() => setShowMonthBar(!showMonthBar)}
-              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
                 showMonthBar || selectedMonthId !== null
-                  ? 'bg-emerald-500 text-[#051B10] shadow-sm font-bold'
-                  : 'glass-crystal-dark glass-crystal-dark-hover text-emerald-100'
+                  ? 'bg-[var(--brand-accent)] text-white dark:text-[#1A1202] border-transparent shadow-xs'
+                  : 'field-card field-card-hover text-[var(--text-primary)]'
               }`}
             >
               <Calendar className="w-3.5 h-3.5 shrink-0" />
@@ -513,9 +517,9 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
               <button
                 type="button"
                 onClick={onOpenAddSpecies}
-                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl glass-crystal-dark glass-crystal-dark-hover text-emerald-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full field-card field-card-hover text-[var(--brand-primary)] text-xs font-bold cursor-pointer whitespace-nowrap"
               >
-                <PlusCircle className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{currentLang === 'mr' ? 'जोडा' : currentLang === 'hi' ? 'जोड़ें' : 'Add'}</span>
               </button>
             )}
@@ -523,11 +527,11 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
         </div>
       )}
 
-      {/* Compact Translucent Forest Glass Sticky Search + Primary Plant Type Switcher */}
-      <div className="sticky top-[56px] sm:top-[64px] z-30 glass-sticky-bar -mx-2 px-2.5 sm:mx-0 sm:px-3.5 pt-2.5 pb-3 space-y-2.5 rounded-2xl">
-        {/* Search Input with Hands-Free Voice Search */}
+      {/* Streamlined Sticky Search + Single Horizontal Scrollable Filter Chip Bar */}
+      <div className="sticky top-1 sm:top-2 z-30 glass-sticky-bar w-full max-w-full px-3 sm:px-4 pt-2.5 pb-3 space-y-2.5 rounded-[22px]">
+        {/* Pill Search Input with Voice Search */}
         <div className="relative">
-          <Search className="w-4 h-4 sm:w-5 sm:h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-300/90 pointer-events-none" />
+          <Search className="w-4 h-4 sm:w-5 sm:h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--brand-primary)] pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
@@ -539,14 +543,14 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                 ? 'प्रजाति खोजें या बोलें (उदा. मारवेल, सागौन, गिलोय, Dichanthium)...'
                 : 'Search or speak species (e.g. Marvel, Teak, Dichanthium)...'
             }
-            className="w-full pl-10 pr-20 h-10 sm:h-11 rounded-xl glass-canopy-input text-white placeholder:text-emerald-100/55 focus:outline-none focus:ring-2 focus:ring-emerald-400/45 text-xs sm:text-sm transition-all"
+            className="w-full pl-10 pr-20 h-11 rounded-full bg-[var(--bg-surface-muted)]/75 border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none focus:bg-[var(--bg-surface)] focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary-soft)] text-xs sm:text-sm transition-all"
           />
           <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="min-w-[34px] min-h-[34px] rounded-lg text-emerald-200/80 hover:text-white hover:bg-white/12 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] flex items-center justify-center transition-colors cursor-pointer"
                 title="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -560,64 +564,49 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
           </div>
         </div>
 
-        {/* Single-row scrollable Separate Primary Category Tabs */}
+        {/* Single Smooth Horizontal Scrollable Chip Bar + Active Season Pill */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {/* Dedicated Active Season Filter Pill */}
           <button
+            type="button"
+            onClick={() => setSelectedMonthId(isCurrentMonthActive ? null : currentMonthNum)}
+            aria-pressed={isCurrentMonthActive}
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
+              isCurrentMonthActive
+                ? 'bg-[var(--brand-accent)] text-white dark:text-[#1A1202] border-transparent shadow-xs'
+                : 'bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] border-[var(--brand-accent)]/25 hover:opacity-90'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {currentLang === 'mr'
+                ? 'या महिन्यात सक्रिय'
+                : currentLang === 'hi'
+                ? 'इस माह सक्रिय'
+                : 'Active Season'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setOnlyFavorites(false);
               setPlantTypeFilter('grass');
               setForageFilter('all');
             }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
               !onlyFavorites && plantTypeFilter === 'grass'
-                ? 'bg-emerald-500 text-[#051B10] font-bold shadow-sm'
-                : 'bg-white/8 text-emerald-100 border border-white/12 hover:bg-white/15'
+                ? 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-primary-soft)]'
             }`}
           >
             <Sprout className="w-3.5 h-3.5 shrink-0" />
             <span>{currentLang === 'mr' ? 'गवत' : currentLang === 'hi' ? 'घास' : 'Grasses'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => !isLegumeSpecies(s) && !isMedicinalSpecies(s) && !isTreeSpecies(s) && !isWeedSpecies(s)).length)})</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => !isLegumeSpecies(s) && !isMedicinalSpecies(s) && !isTreeSpecies(s) && !isWeedSpecies(s) && !isClimberParasiteSpecies(s) && !isFungiAlgaeLichenSpecies(s)).length)})</span>
           </button>
 
           <button
-            onClick={() => {
-              setOnlyFavorites(false);
-              setPlantTypeFilter('legume');
-              setForageFilter('all');
-              setTasteFilter('all');
-              setShowTastePills(false);
-            }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
-              !onlyFavorites && plantTypeFilter === 'legume'
-                ? 'bg-lime-400 text-[#051B10] font-bold shadow-sm'
-                : 'bg-white/8 text-emerald-100 border border-white/12 hover:bg-white/15'
-            }`}
-          >
-            <Leaf className="w-3.5 h-3.5 shrink-0" />
-            <span>{currentLang === 'mr' ? 'द्विदल शिंबी' : currentLang === 'hi' ? 'दलहनी' : 'Legumes'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isLegumeSpecies(s)).length)})</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setOnlyFavorites(false);
-              setPlantTypeFilter('medicinal');
-              setForageFilter('all');
-              setTasteFilter('all');
-              setShowTastePills(false);
-            }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
-              !onlyFavorites && plantTypeFilter === 'medicinal'
-                ? 'bg-teal-400 text-[#041E1C] font-bold shadow-sm'
-                : 'bg-white/8 text-teal-100 border border-white/12 hover:bg-white/15'
-            }`}
-          >
-            <HeartPulse className="w-3.5 h-3.5 shrink-0" />
-            <span>{currentLang === 'mr' ? 'वनौषधी' : currentLang === 'hi' ? 'औषधीय' : 'Medicinal'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isMedicinalSpecies(s)).length)})</span>
-          </button>
-
-          <button
+            type="button"
             onClick={() => {
               setOnlyFavorites(false);
               setPlantTypeFilter('tree');
@@ -625,18 +614,59 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
               setTasteFilter('all');
               setShowTastePills(false);
             }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
               !onlyFavorites && plantTypeFilter === 'tree'
-                ? 'bg-amber-400 text-[#1F1404] font-bold shadow-sm'
-                : 'bg-white/8 text-amber-100 border border-white/12 hover:bg-white/15'
+                ? 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-primary-soft)]'
             }`}
           >
             <TreePine className="w-3.5 h-3.5 shrink-0" />
             <span>{currentLang === 'mr' ? 'वनवृक्ष' : currentLang === 'hi' ? 'वन वृक्ष' : 'Forest Trees'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isTreeSpecies(s)).length)})</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isTreeSpecies(s)).length)})</span>
           </button>
 
           <button
+            type="button"
+            onClick={() => {
+              setOnlyFavorites(false);
+              setPlantTypeFilter('medicinal');
+              setForageFilter('all');
+              setTasteFilter('all');
+              setShowTastePills(false);
+            }}
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
+              !onlyFavorites && plantTypeFilter === 'medicinal'
+                ? 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-primary-soft)]'
+            }`}
+          >
+            <HeartPulse className="w-3.5 h-3.5 shrink-0" />
+            <span>{currentLang === 'mr' ? 'वनौषधी' : currentLang === 'hi' ? 'औषधीय' : 'Medicinal'}</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isMedicinalSpecies(s)).length)})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyFavorites(false);
+              setPlantTypeFilter('legume');
+              setForageFilter('all');
+              setTasteFilter('all');
+              setShowTastePills(false);
+            }}
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
+              !onlyFavorites && plantTypeFilter === 'legume'
+                ? 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-primary-soft)]'
+            }`}
+          >
+            <Leaf className="w-3.5 h-3.5 shrink-0" />
+            <span>{currentLang === 'mr' ? 'द्विदल शिंबी' : currentLang === 'hi' ? 'दलहनी' : 'Legumes'}</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isLegumeSpecies(s)).length)})</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setOnlyFavorites(false);
               setPlantTypeFilter('climber_parasite');
@@ -645,18 +675,19 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
               setTasteFilter('all');
               setShowTastePills(false);
             }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
               !onlyFavorites && plantTypeFilter === 'climber_parasite'
-                ? 'bg-fuchsia-400 text-[#22072B] font-bold shadow-sm'
-                : 'bg-white/8 text-fuchsia-100 border border-white/12 hover:bg-white/15'
+                ? 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-primary-soft)]'
             }`}
           >
             <Flower2 className="w-3.5 h-3.5 shrink-0" />
             <span>{currentLang === 'mr' ? 'रानवांदा व वेली' : currentLang === 'hi' ? 'वांदा व लताएँ' : 'Vanda & Creepers'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isClimberParasiteSpecies(s)).length)})</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isClimberParasiteSpecies(s)).length)})</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setOnlyFavorites(false);
               setPlantTypeFilter('fungi_algae_lichen');
@@ -665,18 +696,19 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
               setTasteFilter('all');
               setShowTastePills(false);
             }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
               !onlyFavorites && plantTypeFilter === 'fungi_algae_lichen'
-                ? 'bg-cyan-400 text-[#041F26] font-bold shadow-sm'
-                : 'bg-white/8 text-cyan-100 border border-white/12 hover:bg-white/15'
+                ? 'bg-[var(--brand-primary)] text-white dark:text-[#071A10] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-primary-soft)]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>{currentLang === 'mr' ? 'बुरशी, शैवाल व दगडफूल' : currentLang === 'hi' ? 'कवक, शैवाल व लाइकेन' : 'Fungi, Algae & Lichens'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isFungiAlgaeLichenSpecies(s)).length)})</span>
+            <span>{currentLang === 'mr' ? 'बुरशी व दगडफूल' : currentLang === 'hi' ? 'कवक व लाइकेन' : 'Fungi & Lichens'}</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isFungiAlgaeLichenSpecies(s)).length)})</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setOnlyFavorites(false);
               setPlantTypeFilter('weed');
@@ -684,26 +716,27 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
               setTasteFilter('all');
               setShowTastePills(false);
             }}
-            className={`px-3.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
               !onlyFavorites && plantTypeFilter === 'weed'
-                ? 'bg-rose-400 text-[#280710] font-bold shadow-sm'
-                : 'bg-white/8 text-rose-100 border border-white/12 hover:bg-white/15'
+                ? 'bg-rose-600 text-white border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-rose-500/10'
             }`}
           >
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>{currentLang === 'mr' ? 'तणे' : currentLang === 'hi' ? 'खरपतवार' : 'Weeds'}</span>
-            <span className="text-xs opacity-85 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isWeedSpecies(s)).length)})</span>
+            <span className="text-[11px] opacity-80 font-mono tabular-nums">({toMarathiNumerals(species.filter(s => isWeedSpecies(s)).length)})</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setOnlyFavorites(!onlyFavorites)}
-            className={`px-3 min-h-[36px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1.5 shrink-0 whitespace-nowrap ${
+            className={`px-3.5 min-h-[36px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap border ${
               onlyFavorites
-                ? 'bg-amber-400 text-[#1F1404] font-bold shadow-sm'
-                : 'bg-white/8 text-emerald-100 border border-white/12 hover:bg-white/15'
+                ? 'bg-[var(--brand-accent)] text-white dark:text-[#1A1202] border-transparent font-bold shadow-xs'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--brand-accent-soft)]'
             }`}
           >
-            <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-[#1F1404] text-[#1F1404]' : favorites.length > 0 ? 'fill-amber-400 text-amber-400' : ''}`} />
+            <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-current' : favorites.length > 0 ? 'fill-[var(--brand-accent)] text-[var(--brand-accent)]' : ''}`} />
             <span>{currentLang === 'mr' ? 'आवडते' : currentLang === 'hi' ? 'पसंदीदा' : 'Bookmarks'} ({toMarathiNumerals(favorites.length)})</span>
           </button>
         </div>
@@ -1328,67 +1361,70 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
         )}
       </div>
 
-      {/* Compact Pre-fetch Offline Image Queue & Low-Bandwidth Data Saver Control */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-black/30 border border-white/12 text-xs text-emerald-100/90">
-        <div className="flex items-center gap-2 min-w-0">
-          {imageQueueSnap.networkMode === 'offline' ? (
-            <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-          ) : (
-            <Download className={`w-3.5 h-3.5 text-emerald-300 shrink-0 ${imageQueueSnap.isPrefetching ? 'animate-bounce' : ''}`} />
-          )}
-          <span className="truncate font-medium">
-            {imageQueueSnap.networkMode === 'offline'
-              ? currentLang === 'mr'
-                ? `ऑफलाईन मोड: ${toMarathiNumerals(imageQueueSnap.prefetchedThumbsCount)}/${toMarathiNumerals(imageQueueSnap.totalSpecies || species.length)} प्रजातींचे फोटो ऑफलाईन सज्ज`
-                : currentLang === 'hi'
-                ? `ऑफ़लाइन मोड: ${toMarathiNumerals(imageQueueSnap.prefetchedThumbsCount)}/${toMarathiNumerals(imageQueueSnap.totalSpecies || species.length)} प्रजातियों के थंबनेल सहेजे`
-                : `Offline Mode: ${imageQueueSnap.prefetchedThumbsCount}/${imageQueueSnap.totalSpecies || species.length} offline thumbnails ready`
-              : imageQueueSnap.networkMode === 'low-bandwidth'
-              ? currentLang === 'mr'
-                ? `कमी नेटवर्क / डेटा सेव्हर: हलके थंबनेल सुरू (${toMarathiNumerals(imageQueueSnap.prefetchedThumbsCount)}/${toMarathiNumerals(imageQueueSnap.totalSpecies || species.length)}) · प्रजाती उघडताच HD फोटो`
-                : currentLang === 'hi'
-                ? `कम नेटवर्क / डेटा सेवर: हल्के थंबनेल चालू (${toMarathiNumerals(imageQueueSnap.prefetchedThumbsCount)}/${toMarathiNumerals(imageQueueSnap.totalSpecies || species.length)}) · खोलने पर HD`
-                : `Low-Bandwidth Mode: Showing thumbnails (${imageQueueSnap.prefetchedThumbsCount}/${imageQueueSnap.totalSpecies || species.length}) · Full-res loads on tap`
-              : currentLang === 'mr'
-              ? `ऑफलाईन फोटो रांग: ${toMarathiNumerals(imageQueueSnap.prefetchedThumbsCount)}/${toMarathiNumerals(imageQueueSnap.totalSpecies || species.length)} जतन${imageQueueSnap.isPrefetching ? ' (सुरू...)' : ' ✓'}`
-              : currentLang === 'hi'
-              ? `ऑफ़लाइन फोटो कतार: ${toMarathiNumerals(imageQueueSnap.prefetchedThumbsCount)}/${toMarathiNumerals(imageQueueSnap.totalSpecies || species.length)} सहेजे${imageQueueSnap.isPrefetching ? ' (जारी...)' : ' ✓'}`
-              : `Offline Image Queue: ${imageQueueSnap.prefetchedThumbsCount}/${imageQueueSnap.totalSpecies || species.length} cached${imageQueueSnap.isPrefetching ? ' (prefetching...)' : ' ✓'}`}
-          </span>
-        </div>
+      {/* Sleek Offline Photo Progress Pill with Slim Bar + Data Saver Toggle */}
+      {(() => {
+        const totalCnt = Math.max(1, imageQueueSnap.totalSpecies || species.length);
+        const cachedCnt = Math.min(totalCnt, imageQueueSnap.prefetchedThumbsCount);
+        const pct = Math.round((cachedCnt / totalCnt) * 100);
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-full field-card text-xs">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {imageQueueSnap.networkMode === 'offline' ? (
+                <WifiOff className="w-4 h-4 text-[var(--brand-accent)] shrink-0" />
+              ) : (
+                <Download className={`w-4 h-4 text-[var(--brand-primary)] shrink-0 ${imageQueueSnap.isPrefetching ? 'animate-bounce' : ''}`} />
+              )}
+              <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="font-bold text-[var(--text-primary)] tabular-nums truncate">
+                  {currentLang === 'mr'
+                    ? `ऑफलाइन फोटो संच: ${toMarathiNumerals(cachedCnt)}/${toMarathiNumerals(totalCnt)}`
+                    : currentLang === 'hi'
+                    ? `ऑफ़लाइन फोटो संच: ${toMarathiNumerals(cachedCnt)}/${toMarathiNumerals(totalCnt)}`
+                    : `Offline Photo Cache: ${cachedCnt}/${totalCnt}`}
+                </span>
+                <div className="w-24 sm:w-32 h-1.5 rounded-full bg-[var(--bg-surface-muted)] overflow-hidden shrink-0">
+                  <div
+                    className="h-full rounded-full bg-[var(--brand-primary)] transition-all duration-300"
+                    style={{ width: `${Math.max(4, pct)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => offlineImageQueue.setManualLowBandwidth(!imageQueueSnap.manualLowBandwidth)}
-          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer shrink-0 ${
-            imageQueueSnap.networkMode === 'low-bandwidth' || imageQueueSnap.manualLowBandwidth
-              ? 'bg-amber-400/20 text-amber-200 border-amber-300/40'
-              : 'bg-white/8 text-emerald-100/85 border-white/15 hover:bg-white/15'
-          }`}
-          title={
-            currentLang === 'mr'
-              ? 'कमी इंटरनेटवर फक्त हलके थंबनेल दाखवा; प्रजाती उघडल्यावर पूर्ण फोटो लोड होईल'
-              : 'Toggle Low-Bandwidth thumbnail mode (full-res loads only when a species is opened)'
-          }
-        >
-          <Gauge className="w-3 h-3 shrink-0" />
-          <span>
-            {currentLang === 'mr'
-              ? imageQueueSnap.manualLowBandwidth
-                ? 'डेटा सेव्हर: चालू'
-                : 'डेटा सेव्हर'
-              : currentLang === 'hi'
-              ? imageQueueSnap.manualLowBandwidth
-                ? 'डेटा सेवर: चालू'
-                : 'डेटा सेवर'
-              : imageQueueSnap.manualLowBandwidth
-              ? 'Data Saver: On'
-              : 'Data Saver'}
-          </span>
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={() => offlineImageQueue.setManualLowBandwidth(!imageQueueSnap.manualLowBandwidth)}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer shrink-0 ${
+                imageQueueSnap.networkMode === 'low-bandwidth' || imageQueueSnap.manualLowBandwidth
+                  ? 'bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] border-[var(--brand-accent)]/30'
+                  : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+              }`}
+              title={
+                currentLang === 'mr'
+                  ? 'कमी इंटरनेटवर फक्त हलके थंबनेल दाखवा; प्रजाती उघडल्यावर पूर्ण फोटो लोड होईल'
+                  : 'Toggle Low-Bandwidth thumbnail mode (full-res loads only when a species is opened)'
+              }
+            >
+              <Gauge className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? imageQueueSnap.manualLowBandwidth
+                    ? 'डेटा सेव्हर: चालू'
+                    : 'डेटा सेव्हर'
+                  : currentLang === 'hi'
+                  ? imageQueueSnap.manualLowBandwidth
+                    ? 'डेटा सेवर: चालू'
+                    : 'डेटा सेवर'
+                  : imageQueueSnap.manualLowBandwidth
+                  ? 'Data Saver: On'
+                  : 'Data Saver'}
+              </span>
+            </button>
+          </div>
+        );
+      })()}
 
-      {/* Responsive 2-Column Modern Glassmorphic Modular Species Tiles */}
+      {/* Transparent Frosted Glass Species Tiles (Teak Plus Tree visible right through) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {sortedSpecies.map((sp) => {
           const isTree = isTreeSpecies(sp);
@@ -1400,10 +1436,9 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
           const localizedPalatability =
             palatabilityTranslations[sp.palatability]?.[currentLang] || sp.palatability;
           const localizedSeasonStr = localizeSeason(sp.floweringSeason, currentLang);
-          const tactileFeelStr = getTactileFeelText(sp.leafBladeFeel, currentLang);
           const isPenchLocal = isPenchLocalSpecies(sp);
-          const isLocal = isLocalMaharashtraGrass(sp);
-          const tasteProfile = getSpeciesTasteProfile(sp);
+          const isKeystone = isPenchKeystoneSpecies(sp);
+          const isFav = favorites.includes(sp.id);
 
           const curatedRaw = getCuratedPhotoForSpecies(sp.id, sp.scientificName);
           const curated =
@@ -1462,15 +1497,40 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
           const cardPhotoUrl = orderedUniqueUrls[0] || svgFallback;
           const fallbackUrls = [...orderedUniqueUrls.slice(1), svgFallback];
 
+          const heightPill = formatBotanicalHeight(sp.heightRange, currentLang);
+          const wildlifeOrForagePill = isTree
+            ? (currentLang === 'en'
+                ? [...(sp.treeWildlife?.animalsEn || []), ...(sp.treeWildlife?.birdsEn || [])].slice(0, 2).join(', ') || 'Wildlife Host'
+                : [...(sp.treeWildlife?.animalsMr || []), ...(sp.treeWildlife?.birdsMr || [])].slice(0, 2).join(', ') || 'वन्यजीव आधार')
+            : isMed
+            ? currentLang === 'mr'
+              ? sp.partsUsedMr || sp.partsUsed || 'वनौषधी'
+              : sp.partsUsed || 'Medicinal'
+            : isWeed
+            ? sp.palatability === 'Toxic'
+              ? currentLang === 'mr'
+                ? 'विषारी धोका'
+                : 'Toxic Risk'
+              : currentLang === 'mr'
+              ? 'आक्रमक तण'
+              : 'Invasive'
+            : localizedPalatability;
+
+          const seasonPill =
+            getSeedHarvestMonths(sp, currentLang) || localizedSeasonStr;
+
           return (
             <div
               key={sp.id}
               id={`species-card-${sp.id}`}
               onClick={() => onSelectSpecies(sp)}
-              className="glass-crystal-dark glass-crystal-dark-hover rounded-[22px] cursor-pointer overflow-hidden flex select-none group p-2.5 sm:p-3 gap-3 text-white"
+              className="species-tile-glass rounded-[22px] p-3 sm:p-3.5 cursor-pointer flex items-start gap-3 sm:gap-3.5 select-none group text-white"
             >
-              {/* Vivid Botanical Photo Thumbnail with Guaranteed Multi-Fallback Cascade */}
-              <div className="w-24 sm:w-28 min-h-[112px] self-stretch shrink-0 rounded-2xl bg-[#0A2618] overflow-hidden relative ring-1 ring-white/15 shadow-md">
+              {/* Left Rounded Square Thumbnail */}
+              <div
+                data-photo-overlay="true"
+                className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shrink-0 bg-[#0A2618]/80 border border-white/15 shadow-md"
+              >
                 <CachedImg
                   src={cardPhotoUrl}
                   fallbackSrcs={fallbackUrls}
@@ -1481,117 +1541,60 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/55 to-transparent" />
-
-                <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-lg bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-emerald-300">
-                  {isTree ? <TreePine className="w-3.5 h-3.5 text-amber-300" /> : isMed ? <HeartPulse className="w-3.5 h-3.5 text-teal-300" /> : isClimber ? <Flower2 className="w-3.5 h-3.5 text-fuchsia-300" /> : isFungi ? <Sparkles className="w-3.5 h-3.5 text-cyan-300" /> : isWeed ? <AlertTriangle className="w-3.5 h-3.5 text-rose-300" /> : <Sprout className="w-3.5 h-3.5 text-emerald-300" />}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/75 to-transparent" />
+                <span className="pointer-events-none absolute bottom-1 left-1.5 right-1.5 text-[10px] font-bold text-white/95 truncate flex items-center gap-1">
+                  {isTree ? (
+                    <TreePine className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                  ) : isMed ? (
+                    <HeartPulse className="w-2.5 h-2.5 text-teal-300 shrink-0" />
+                  ) : isClimber ? (
+                    <Flower2 className="w-2.5 h-2.5 text-fuchsia-300 shrink-0" />
+                  ) : isFungi ? (
+                    <Sparkles className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
+                  ) : isWeed ? (
+                    <AlertTriangle className="w-2.5 h-2.5 text-rose-300 shrink-0" />
+                  ) : (
+                    <Sprout className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {isKeystone
+                      ? currentLang === 'mr' ? 'पेंच प्रमुख' : 'Keystone'
+                      : isPenchLocal
+                      ? currentLang === 'mr' ? 'पेंच स्थानिक' : 'Pench'
+                      : currentLang === 'mr' ? 'महाराष्ट्र' : 'MH'}
+                  </span>
                 </span>
               </div>
 
-              {/* Modular Card Body */}
-              <div className="flex-1 flex flex-col justify-between space-y-2 min-w-0 py-0.5">
-                {/* Header Row: Name + Unboxed Locality & Taxonomy Metadata + Action Buttons */}
-                <div className="flex items-start justify-between gap-1.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                      <h3 className="font-display-atlas font-bold text-[15px] sm:text-lg text-white break-words whitespace-normal group-hover:text-emerald-300 transition-colors leading-snug">
+              {/* Right Scannable Transparent Tile Content */}
+              <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <h3 className="font-display-atlas font-bold text-base sm:text-[17px] text-white break-words whitespace-normal group-hover:text-emerald-300 transition-colors leading-snug">
                         {localizedName}
                       </h3>
                       <SpeciesSafetyChip species={sp} currentLang={currentLang} />
                     </div>
 
-                    <p className="text-xs sm:text-sm text-emerald-100/80 break-words whitespace-normal leading-snug mt-0.5" data-no-dom-translate="true">
-                      <span className="italic font-medium text-emerald-200/95">{sp.scientificName}</span>
-                      <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                      <span className="text-emerald-100/70">
-                        {isTree || isMed || isWeed || isClimber || isFungi ? sp.family : isLegume ? 'Fabaceae' : (sp.tribe || 'Poaceae')}
+                    <p
+                      className="text-xs sm:text-[13px] text-emerald-100/75 break-words whitespace-normal leading-snug"
+                      data-no-dom-translate="true"
+                    >
+                      <span className="italic font-medium text-emerald-300">{sp.scientificName}</span>
+                      <span className="mx-1.5 text-white/30" aria-hidden="true">·</span>
+                      <span>
+                        {isTree || isMed || isWeed || isClimber || isFungi
+                          ? sp.family
+                          : isLegume
+                          ? 'Fabaceae'
+                          : sp.tribe || 'Poaceae'}
                       </span>
-                    </p>
-
-                    <p className="text-xs font-medium text-emerald-300/95 truncate mt-0.5">
-                      {isPenchKeystoneSpecies(sp) ? (
-                        <span className="text-amber-300 font-semibold">
-                          {currentLang === 'mr'
-                            ? 'पेंच प्रमुख प्रजाती'
-                            : currentLang === 'hi'
-                            ? 'पेंच प्रमुख प्रजाति'
-                            : 'Pench Keystone'}
-                        </span>
-                      ) : isPenchLocal ? (
-                        currentLang === 'mr' ? 'पेंच स्थानिक' : currentLang === 'hi' ? 'पेंच स्थानीय' : 'Pench Native'
-                      ) : isLocal ? (
-                        currentLang === 'mr' ? 'महाराष्ट्र स्थानिक' : currentLang === 'hi' ? 'महाराष्ट्र स्थानीय' : 'Maharashtra Native'
-                      ) : (
-                        currentLang === 'mr' ? 'अभ्यास नोंद' : 'Reference'
-                      )}
-                      {isTree && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-amber-200">
-                            {currentLang === 'mr' ? 'वनवृक्ष' : currentLang === 'hi' ? 'वन वृक्ष' : 'Forest Tree'}
-                          </span>
-                        </>
-                      )}
-                      {isMed && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-teal-200">
-                            {currentLang === 'mr' ? 'वनौषधी' : currentLang === 'hi' ? 'औषधीय' : 'Medicinal'}
-                          </span>
-                        </>
-                      )}
-                      {isWeed && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-rose-300">
-                            {currentLang === 'mr' ? 'तण प्रजाती' : currentLang === 'hi' ? 'खरपतवार' : 'Weed'}
-                          </span>
-                        </>
-                      )}
-                      {isLegume && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-lime-200">
-                            {currentLang === 'mr' ? 'द्विदल शिंबी' : currentLang === 'hi' ? 'दलहनी' : 'Legume'}
-                          </span>
-                        </>
-                      )}
-                      {isClimber && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-fuchsia-200">
-                            {sp.climberParasiteCategory === 'epiphyte_vanda'
-                              ? (currentLang === 'mr' ? 'रानवांदा (अधिपादप)' : currentLang === 'hi' ? 'वांदा ऑर्किड' : 'Wild Vanda')
-                              : sp.climberParasiteCategory === 'parasitic_plant'
-                              ? (currentLang === 'mr' ? 'परजीवी वनस्पती' : currentLang === 'hi' ? 'परजीवी' : 'Parasitic')
-                              : (currentLang === 'mr' ? 'रानवेल' : currentLang === 'hi' ? 'वन लता' : 'Creeper')}
-                          </span>
-                        </>
-                      )}
-                      {isFungi && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-cyan-200">
-                            {sp.fungiAlgaeLichenCategory === 'forest_algae'
-                              ? (currentLang === 'mr' ? 'वन शैवाल' : currentLang === 'hi' ? 'शैवाल' : 'Forest Algae')
-                              : sp.fungiAlgaeLichenCategory === 'forest_lichen'
-                              ? (currentLang === 'mr' ? 'दगडफूल / लायकेन' : currentLang === 'hi' ? 'लाइकेन' : 'Forest Lichen')
-                              : (currentLang === 'mr' ? 'वन बुरशी व अळंबी' : currentLang === 'hi' ? 'वन कवक' : 'Forest Fungus')}
-                          </span>
-                        </>
-                      )}
-                      {onlyFavorites && !isTree && !isMed && !isWeed && !isLegume && !isClimber && !isFungi && (
-                        <>
-                          <span className="mx-1 text-white/30" aria-hidden="true">·</span>
-                          <span className="text-emerald-200">
-                            {currentLang === 'mr' ? 'गवत' : currentLang === 'hi' ? 'घास' : 'Grass'}
-                          </span>
-                        </>
-                      )}
                     </p>
                   </div>
 
-                  <div className="flex items-center space-x-0.5 shrink-0">
+                  {/* Compact Circular Favorite & Compare Buttons */}
+                  <div className="flex items-center gap-1 shrink-0">
                     {onCompareSpecies && (
                       <button
                         type="button"
@@ -1599,200 +1602,62 @@ export const SpeciesList: React.FC<SpeciesListProps> = ({
                           e.stopPropagation();
                           onCompareSpecies(sp);
                         }}
-                        className="p-1.5 rounded-xl text-emerald-200/70 hover:text-white hover:bg-white/12 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-white/10 hover:bg-emerald-500/30 border border-white/15 text-emerald-100 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-95"
                         title={currentLang === 'mr' ? 'दुसऱ्या प्रजातीशी तुलना करा' : 'Compare species'}
+                        aria-label={currentLang === 'mr' ? 'तुलना करा' : 'Compare'}
                       >
-                        <GitCompare className="w-4 h-4" />
+                        <GitCompare className="w-3.5 h-3.5" />
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={(e) => toggleFavorite(sp.id, e)}
-                      className={`p-1.5 rounded-xl transition-all cursor-pointer ${
-                        favorites.includes(sp.id)
-                          ? 'text-amber-300 bg-amber-400/15 ring-1 ring-amber-400/40'
-                          : 'text-emerald-200/55 hover:text-amber-300 hover:bg-white/10'
+                      className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                        isFav
+                          ? 'bg-amber-400 text-[#1A1202] border-amber-300 shadow-xs'
+                          : 'bg-white/10 hover:bg-white/20 text-white/85 border-white/15'
                       }`}
                       title={
                         currentLang === 'mr'
-                          ? (favorites.includes(sp.id) ? 'आवडत्या यादीतून काढा' : 'आवडत्या यादीत जोडा')
-                          : (favorites.includes(sp.id) ? 'Remove from favorites' : 'Add to favorites')
+                          ? isFav ? 'आवडत्या यादीतून काढा' : 'आवडत्या यादीत जोडा'
+                          : isFav ? 'Remove favorite' : 'Add favorite'
                       }
+                      aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
                     >
-                      <Star className={`w-4 h-4 ${favorites.includes(sp.id) ? 'fill-amber-400 text-amber-400' : ''}`} />
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
                     </button>
-
-                    <div className="p-1 rounded-xl text-emerald-200/60 group-hover:text-emerald-300 group-hover:translate-x-0.5 transition-all">
-                      <ChevronRight className="w-4 h-4" />
-                    </div>
                   </div>
                 </div>
 
-                {/* Clean 3-Column Translucent Glass Trait Modules */}
-                {isTree ? (
-                  <div className="grid grid-cols-3 gap-2 text-xs bg-white/7 px-2.5 py-2 rounded-xl border border-white/10">
-                    <div className="min-w-0">
-                      <span className="text-xs text-emerald-200/75 font-medium block">
-                        {currentLang === 'mr' ? 'वृक्ष उंची' : 'Stature'}
-                      </span>
-                      <span className="font-semibold text-white truncate block text-xs sm:text-sm tabular-nums">
-                        {formatBotanicalHeight(sp.heightRange, currentLang)}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="text-xs text-amber-300/90 font-medium block">
-                        {currentLang === 'mr' ? 'वन्यजीव' : 'Wildlife'}
-                      </span>
-                      <span className="font-semibold text-white truncate block text-xs sm:text-sm">
-                        {currentLang === 'en'
-                          ? [...(sp.treeWildlife?.animalsEn || []), ...(sp.treeWildlife?.birdsEn || [])].slice(0, 2).join(', ') || 'Wildlife Food'
-                          : [...(sp.treeWildlife?.animalsMr || []), ...(sp.treeWildlife?.birdsMr || [])].slice(0, 2).join(', ') || 'वन्यजीव आधार'}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="text-xs text-emerald-300/90 font-medium block">
-                        {currentLang === 'mr' ? 'ऋतुचक्र' : 'Phenology'}
-                      </span>
-                      <span className="font-semibold text-emerald-100 truncate block text-xs sm:text-sm">
-                        {currentLang === 'mr' ? '३ ऋतू · ४ भाग' : '3 Seasons'}
-                      </span>
-                    </div>
-                  </div>
-                ) : isWeed ? (
-                  <div className="grid grid-cols-3 gap-2 text-xs bg-rose-950/35 px-2.5 py-2 rounded-xl border border-rose-400/20">
-                    <div className="min-w-0">
-                      <span className="text-xs text-rose-200/85 font-medium block">
-                        {currentLang === 'mr' ? 'प्रकार' : 'Category'}
-                      </span>
-                      <span className="font-semibold text-white truncate block text-xs sm:text-sm">
-                        {sp.weedCategory === 'invasive_forest' ? (currentLang === 'mr' ? 'जंगल व कुरण' : 'Forest Invasive')
-                          : sp.weedCategory === 'kharif_crop' ? (currentLang === 'mr' ? 'खरीप पीक' : 'Kharif Crop')
-                          : sp.weedCategory === 'rabi_crop' ? (currentLang === 'mr' ? 'रब्बी व बाग' : 'Rabi / Orchard')
-                          : sp.weedCategory === 'parasitic' ? (currentLang === 'mr' ? 'परजीवी तण' : 'Parasitic')
-                          : sp.weedCategory === 'aquatic' ? (currentLang === 'mr' ? 'पाणतण' : 'Aquatic')
-                          : (currentLang === 'mr' ? 'पडीक जमीन' : 'Wasteland')}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="text-xs text-emerald-200/75 font-medium block">
-                        {currentLang === 'mr' ? 'उंची' : 'Height'}
-                      </span>
-                      <span className="font-semibold text-white truncate block text-xs sm:text-sm tabular-nums">
-                        {formatBotanicalHeight(sp.heightRange, currentLang)}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="text-xs text-rose-200/85 font-medium block">
-                        {currentLang === 'mr' ? 'धोका प्रत' : 'Risk'}
-                      </span>
-                      <span className={`font-semibold truncate block text-xs sm:text-sm ${
-                        sp.palatability === 'Toxic' ? 'text-rose-300' : 'text-amber-200'
-                      }`}>
-                        {sp.palatability === 'Toxic'
-                          ? (currentLang === 'mr' ? 'विषारी' : 'Toxic')
-                          : (currentLang === 'mr' ? 'आक्रमक' : 'Invasive')}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-2 text-xs bg-white/7 px-2.5 py-2 rounded-xl border border-white/10">
-                    <div className="min-w-0">
-                      <span className="text-xs text-emerald-200/75 font-medium block">
-                        {currentLang === 'mr' ? 'पर्णस्पर्श' : currentLang === 'hi' ? 'स्पर्श' : 'Surface'}
-                      </span>
-                      <span className="font-semibold text-white truncate block text-xs sm:text-sm">
-                        {tactileFeelStr}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="text-xs text-emerald-200/75 font-medium block">
-                        {currentLang === 'mr' ? 'उंची' : currentLang === 'hi' ? 'ऊंचाई' : 'Height'}
-                      </span>
-                      <span className="font-semibold text-white truncate block text-xs sm:text-sm tabular-nums">
-                        {formatBotanicalHeight(sp.heightRange, currentLang)}
-                      </span>
-                    </div>
-
-                    {isMed ? (
-                      <div className="min-w-0">
-                        <span className="text-xs text-teal-200/85 font-medium block">
-                          {currentLang === 'mr' ? 'उपयोगी भाग' : currentLang === 'hi' ? 'उपयोगी भाग' : 'Part Used'}
-                        </span>
-                        <span className="font-semibold text-teal-100 truncate block text-xs sm:text-sm">
-                          {currentLang === 'mr' ? (sp.partsUsedMr || sp.partsUsed || 'पंचांग') : (sp.partsUsed || 'Whole Plant')}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="min-w-0">
-                        <span className="text-xs text-emerald-200/75 font-medium block">
-                          {currentLang === 'mr' ? 'चारा प्रत' : currentLang === 'hi' ? 'चारा गुणवत्ता' : 'Forage'}
-                        </span>
-                        <span
-                          className={`font-semibold truncate block text-xs sm:text-sm ${
-                            sp.palatability === 'High'
-                              ? 'text-emerald-300'
-                              : sp.palatability === 'Medium'
-                              ? 'text-amber-300'
-                              : 'text-stone-300'
-                          }`}
-                        >
-                          {localizedPalatability}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Concise Field Footer */}
-                {isTree ? (
-                  <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
-                    <span className="truncate font-medium text-amber-200/95">
-                      {(currentLang === 'mr' ? sp.treeWildlife?.birdsMr?.[0] : sp.treeWildlife?.birdsEn?.[0]) || (currentLang === 'mr' ? 'पक्षी व वन्यजीव' : currentLang === 'hi' ? 'पक्षी व वन्यजीव' : 'Avian & Wildlife Host')} · {localizedSeasonStr}
+                {/* Up to 3 Clean Translucent Metadata Pills */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {heightPill && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/10 border border-white/12 text-emerald-50 text-[11px] font-semibold tabular-nums max-w-full truncate">
+                      {heightPill}
                     </span>
-                    <span className="font-semibold text-emerald-300 shrink-0">
-                      {currentLang === 'mr' ? '३ ऋतू →' : currentLang === 'hi' ? '३ ऋतुएँ →' : '3 Seasons →'}
+                  )}
+
+                  {wildlifeOrForagePill && (
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold max-w-[165px] truncate border ${
+                        sp.palatability === 'Toxic' || isWeed
+                          ? 'bg-rose-500/20 text-rose-200 border-rose-400/30'
+                          : sp.palatability === 'High'
+                          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
+                          : 'bg-amber-400/20 text-amber-200 border-amber-300/30'
+                      }`}
+                    >
+                      {wildlifeOrForagePill}
                     </span>
-                  </div>
-                ) : isMed ? (
-                  <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
-                    <span className="truncate font-medium text-teal-200/95">
-                      {(sp.ailmentsTreated || [])[0] || (currentLang === 'mr' ? sp.partsUsedMr || 'औषधी उपयोग' : sp.partsUsed || (currentLang === 'hi' ? 'औषधीय उपयोग' : 'Medicinal Use'))} · {localizedSeasonStr}
+                  )}
+
+                  {seasonPill && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/8 border border-white/12 text-emerald-100/85 text-[11px] font-medium max-w-[155px] truncate">
+                      {seasonPill}
                     </span>
-                    <span className="font-semibold text-teal-300 shrink-0">
-                      {sp.safetyWarningMr ? (currentLang === 'mr' ? 'खबरदारी →' : currentLang === 'hi' ? 'सावधानी →' : 'Precaution →') : (currentLang === 'mr' ? 'उपयोग →' : currentLang === 'hi' ? 'उपयोग →' : 'Uses →')}
-                    </span>
-                  </div>
-                ) : isWeed ? (
-                  <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
-                    <span className="truncate font-medium text-rose-200/95">
-                      {getConciseSnippet((currentLang === 'mr' ? sp.weedImpactMr : sp.weedImpactEn) || sp.ecologicalRole, 58)}
-                    </span>
-                    <span className="font-semibold text-rose-300 shrink-0">
-                      {currentLang === 'mr' ? 'नियंत्रण →' : currentLang === 'hi' ? 'नियंत्रण →' : 'Control →'}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 text-xs text-emerald-100/85 pt-0.5">
-                    {!isLegume ? (
-                      <span className="truncate font-medium text-amber-200/95">
-                        {getTasteNoteLabel(tasteProfile.dominantNote, currentLang)} · {localizedSeasonStr}
-                      </span>
-                    ) : (
-                      <span className="truncate font-medium text-lime-200/95">
-                        {currentLang === 'mr' ? 'द्विदल प्रोटीन चारा' : currentLang === 'hi' ? 'दलहनी प्रोटीन चारा' : 'Protein Legume'} · {localizedSeasonStr}
-                      </span>
-                    )}
-                    <span className="font-semibold text-emerald-300 shrink-0">
-                      {getSeedHarvestMonths(sp, currentLang)}
-                    </span>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           );

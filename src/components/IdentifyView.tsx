@@ -99,7 +99,7 @@ export const IdentifyView: React.FC<IdentifyViewProps> = ({
   const activeTool = tools.find((item) => item.id === subTab) || tools[0];
 
   return (
-    <div className="space-y-4 max-w-6xl mx-auto pb-24 animate-in fade-in duration-150">
+    <div className="space-y-4 w-full max-w-6xl mx-auto pb-6 min-w-0 animate-in fade-in duration-150">
       {/* Streamlined Emerald-Crystal Forest Header + Modular Glassmorphic Sub-Tab Chips */}
       <div className="glass-canopy-tile rounded-[26px] p-4 sm:p-5 space-y-3.5 relative overflow-hidden">
         <div

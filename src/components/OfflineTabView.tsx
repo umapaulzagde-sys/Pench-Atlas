@@ -40,7 +40,7 @@ export const OfflineTabView: React.FC<OfflineTabViewProps> = ({
   });
 
   return (
-    <div className="space-y-5 max-w-3xl mx-auto pb-24 animate-in fade-in duration-150">
+    <div className="space-y-5 w-full max-w-3xl mx-auto pb-6 min-w-0 animate-in fade-in duration-150">
       {/* Big Status Card (Design Spec Part 8) */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E0E8DD] shadow-xs space-y-6">
         <div className="flex items-start justify-between gap-4">

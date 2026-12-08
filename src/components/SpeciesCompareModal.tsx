@@ -187,24 +187,24 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#030F0A]/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="glass-crystal-dark rounded-[28px] max-w-5xl w-full h-[92vh] flex flex-col shadow-2xl border border-white/20 overflow-hidden text-white"
+        className="bg-[var(--bg-canvas)] rounded-[26px] max-w-5xl w-full h-[92vh] flex flex-col shadow-2xl border border-[var(--border-subtle)] overflow-hidden text-[var(--text-primary)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Bar */}
-        <div className="p-4 bg-[#062315]/90 text-white flex items-center justify-between border-b border-white/12 shrink-0">
+        <div className="px-4 py-3.5 bg-[var(--bg-surface)] flex items-center justify-between border-b border-[var(--border-subtle)] shrink-0">
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-amber-300 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[var(--brand-primary-soft)] border border-[var(--brand-primary)]/25 flex items-center justify-center text-[var(--brand-primary)] shrink-0">
               <GitCompare className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-extrabold text-white truncate">
+              <h3 className="text-base sm:text-lg font-extrabold text-[var(--text-primary)] truncate">
                 {t('compareModalTitle', currentLang)}
               </h3>
-              <p className="text-xs text-amber-200/95 font-medium flex items-center gap-1">
+              <p className="text-xs text-[var(--brand-accent)] font-semibold flex items-center gap-1">
                 <Info className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{t('differingCharacteristics', currentLang)}</span>
               </p>
@@ -215,37 +215,39 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close comparison"
-            className="text-emerald-100/80 hover:text-white p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition-colors cursor-pointer shrink-0"
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] w-9 h-9 rounded-full bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] border border-[var(--border-subtle)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Species Selectors Header */}
-        <div className="p-3 bg-black/25 border-b border-white/12 grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0 text-xs">
-          {/* Species 1 */}
-          <div className="bg-white/[0.07] p-2.5 rounded-2xl border border-white/14 flex items-center space-x-2.5">
+        {/* Synchronized 2-Column Species Selector Header */}
+        <div className="p-3 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] grid grid-cols-2 gap-2.5 shrink-0">
+          {/* Species 1 Split Header Card */}
+          <div className="bg-[var(--bg-surface-muted)]/60 p-2.5 rounded-2xl border border-[var(--brand-primary)]/30 flex items-center gap-2.5 min-w-0">
             <CachedImg
               src={photo1 || fallback1}
               speciesId={firstSpecies.id}
               fallbackSrcs={[fallback1]}
               alt={firstSpecies.marathiName}
               referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-xl object-cover shrink-0 bg-[#0A2618] border border-white/15"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]"
             />
-            <div className="min-w-0">
-              <span className="text-xs uppercase font-bold text-emerald-300 tracking-wider">
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] uppercase font-extrabold text-[var(--brand-primary)] tracking-wider block">
                 {currentLang === 'mr' ? 'प्रजाती १' : currentLang === 'hi' ? 'प्रजाति १' : 'Species 1'}
               </span>
-              <p className="font-extrabold text-white truncate text-sm">
+              <p className="font-extrabold text-[var(--text-primary)] truncate text-xs sm:text-sm leading-snug">
                 {currentLang === 'en' ? firstSpecies.englishName : firstSpecies.marathiName}
               </p>
-              <p className="text-emerald-200/80 italic truncate text-xs">{firstSpecies.scientificName}</p>
+              <p className="text-[var(--text-secondary)] italic truncate text-[11px]">
+                {firstSpecies.scientificName}
+              </p>
             </div>
           </div>
 
-          {/* Species 2 Dropdown */}
-          <div className="bg-white/[0.07] p-2.5 rounded-2xl border border-white/14 flex items-center space-x-2.5">
+          {/* Species 2 Split Header Card + Selector */}
+          <div className="bg-[var(--bg-surface-muted)]/60 p-2.5 rounded-2xl border border-[var(--brand-accent)]/35 flex items-center gap-2.5 min-w-0">
             {secondSpecies && (
               <CachedImg
                 src={photo2 || fallback2}
@@ -253,20 +255,20 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
                 fallbackSrcs={[fallback2]}
                 alt={secondSpecies.marathiName}
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-xl object-cover shrink-0 bg-[#0A2618] border border-white/15"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] hidden sm:block"
               />
             )}
             <div className="flex-1 min-w-0">
-              <label className="text-xs uppercase font-bold text-amber-300 tracking-wider block">
-                {currentLang === 'mr' ? 'तुलनेसाठी दुसरी प्रजाती निवडा' : currentLang === 'hi' ? 'तुलना हेतु दूसरी प्रजाति चुनें' : 'Select Species 2'}
+              <label className="text-[10px] uppercase font-extrabold text-[var(--brand-accent)] tracking-wider block truncate">
+                {currentLang === 'mr' ? 'प्रजाती २ निवडा' : currentLang === 'hi' ? 'प्रजाति २ चुनें' : 'Select Species 2'}
               </label>
               <select
                 value={secondSpeciesId}
                 onChange={(e) => setSecondSpeciesId(e.target.value)}
-                className="w-full mt-1 text-xs font-bold text-white border border-white/20 rounded-xl p-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-[#0A291B]"
+                className="w-full mt-1 text-xs font-bold text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-xl px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] bg-[var(--bg-surface)]"
               >
                 {availableSecond.map((sp) => (
-                  <option key={sp.id} value={sp.id} className="bg-[#082216] text-white">
+                  <option key={sp.id} value={sp.id}>
                     {sp.marathiName} ({sp.scientificName})
                   </option>
                 ))}
@@ -275,8 +277,8 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
           </div>
         </div>
 
-        {/* Visual Swipe-to-Split Look-Alike Slider + Side-by-Side Comparison Table */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
+        {/* Synchronized 2-Column Split Body: Interactive Photo Split + Trait Comparison Cards */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
           {secondSpecies && (
             <SwipeSplitPhotoCompare
               firstSpecies={firstSpecies}
@@ -290,83 +292,101 @@ export const SpeciesCompareModal: React.FC<SpeciesCompareModalProps> = ({
             />
           )}
 
+          {/* Synchronized 2-Column Side-by-Side Split Cards */}
           {secondSpecies && (
-            <div className="overflow-x-auto rounded-2xl border border-white/14 bg-black/20">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-white/[0.08] text-emerald-100 border-b border-white/14 font-bold">
-                    <th className="p-3 w-1/4">
-                      {currentLang === 'mr' ? 'लक्षण / गुणधर्म' : currentLang === 'hi' ? 'लक्षण / गुण' : 'Trait / Character'}
-                    </th>
-                    <th className="p-3 w-3/8 text-emerald-300 font-black">
-                      {currentLang === 'en' ? firstSpecies.englishName : firstSpecies.marathiName}
-                    </th>
-                    <th className="p-3 w-3/8 text-amber-300 font-black">
-                      {currentLang === 'en' ? secondSpecies.englishName : secondSpecies.marathiName}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {comparisonRows.map((row, index) => (
-                    <tr
-                      key={index}
-                      className={`transition-colors ${
-                        row.isDiff ? 'bg-amber-400/[0.11] text-white' : 'bg-white/[0.02] text-emerald-50/90'
-                      }`}
-                    >
-                      <td className="p-3 font-bold align-top text-emerald-100">
-                        <div className="flex items-center space-x-1.5">
-                          {row.isDiff && (
-                            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Differing Trait" />
-                          )}
-                          <span>{row.label[currentLang] || row.label.mr}</span>
-                        </div>
-                      </td>
-                      <td className={`p-3 align-top leading-snug ${row.isItalic ? 'italic font-semibold text-emerald-300' : ''}`}>
-                        {row.isItalic ? (
-                          row.val1
-                        ) : (
-                          <ReadableBulletList
-                            text={row.val1}
-                            currentLang={currentLang}
-                            tone="dark"
-                            compact
-                            maxVisible={2}
-                          />
-                        )}
-                      </td>
-                      <td className={`p-3 align-top leading-snug ${row.isItalic ? 'italic font-semibold text-amber-300' : ''}`}>
-                        {row.isItalic ? (
-                          row.val2
-                        ) : (
-                          <ReadableBulletList
-                            text={row.val2}
-                            currentLang={currentLang}
-                            tone="dark"
-                            compact
-                            maxVisible={2}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-2.5">
+              {comparisonRows.map((row, index) => (
+                <div
+                  key={index}
+                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                    row.isDiff
+                      ? 'bg-[var(--bg-surface)] border-[var(--brand-accent)]/40 shadow-[var(--shadow-card)]'
+                      : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+                  }`}
+                >
+                  {/* Trait Header Bar */}
+                  <div
+                    className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 ${
+                      row.isDiff
+                        ? 'bg-[var(--brand-accent-soft)] border-[var(--brand-accent)]/25'
+                        : 'bg-[var(--bg-surface-muted)]/60 border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {row.isDiff && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-[var(--brand-accent)] shrink-0"
+                          title="Differing Trait"
+                        />
+                      )}
+                      <span className="text-xs font-extrabold text-[var(--text-primary)] truncate">
+                        {row.label[currentLang] || row.label.mr}
+                      </span>
+                    </div>
+                    {row.isDiff && (
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--brand-accent)] shrink-0">
+                        {currentLang === 'mr' ? 'फरक' : currentLang === 'hi' ? 'अंतर' : 'Diff'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Synchronized 2-Column Split Content */}
+                  <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)]">
+                    <div className="p-3 min-w-0 space-y-1">
+                      <span className="text-[10px] font-extrabold text-[var(--brand-primary)] block truncate">
+                        {currentLang === 'en' ? firstSpecies.englishName : firstSpecies.marathiName}
+                      </span>
+                      {row.isItalic ? (
+                        <p className="text-xs sm:text-sm italic font-semibold text-[var(--brand-primary)]">
+                          {row.val1}
+                        </p>
+                      ) : (
+                        <ReadableBulletList
+                          text={row.val1}
+                          currentLang={currentLang}
+                          tone="auto"
+                          compact
+                          maxVisible={2}
+                        />
+                      )}
+                    </div>
+
+                    <div className="p-3 min-w-0 space-y-1">
+                      <span className="text-[10px] font-extrabold text-[var(--brand-accent)] block truncate">
+                        {currentLang === 'en' ? secondSpecies.englishName : secondSpecies.marathiName}
+                      </span>
+                      {row.isItalic ? (
+                        <p className="text-xs sm:text-sm italic font-semibold text-[var(--brand-accent)]">
+                          {row.val2}
+                        </p>
+                      ) : (
+                        <ReadableBulletList
+                          text={row.val2}
+                          currentLang={currentLang}
+                          tone="auto"
+                          compact
+                          maxVisible={2}
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="p-3 bg-black/30 border-t border-white/12 flex items-center justify-between shrink-0 gap-2">
-          <div className="flex items-center space-x-2 text-xs text-emerald-100/85 font-semibold">
-            <span className="w-3.5 h-3.5 rounded bg-amber-400/35 border border-amber-300/60 inline-block shrink-0" />
+        <div className="px-4 py-3 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] flex items-center justify-between shrink-0 gap-2">
+          <div className="flex items-center space-x-2 text-xs text-[var(--text-secondary)] font-semibold">
+            <span className="w-3 h-3 rounded-full bg-[var(--brand-accent)] inline-block shrink-0" />
             <span>= {t('differingCharacteristics', currentLang)}</span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#042114] text-xs font-extrabold transition-colors cursor-pointer"
+            className="px-5 py-2 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-extrabold transition-colors cursor-pointer shadow-sm"
           >
             {currentLang === 'mr' ? 'बंद करा' : currentLang === 'hi' ? 'बंद करें' : 'Close'}
           </button>

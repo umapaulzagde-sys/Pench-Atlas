@@ -206,7 +206,7 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-3 pb-28 animate-in fade-in duration-150">
+    <div className="w-full max-w-4xl mx-auto space-y-3 pb-6 min-w-0 animate-in fade-in duration-150">
       {/* Header Banner */}
       <div className="glass-forest-hero text-white rounded-[28px] p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
