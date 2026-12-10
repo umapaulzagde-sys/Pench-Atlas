@@ -23,12 +23,30 @@
   --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.34);
   --shadow-elevated: 0 14px 36px -6px rgba(0, 0, 0, 0.52);
 
-  /* Mobile Safe Areas & Reserved Banner Ad Slot */
-  --ad-height: 60px;
-  --android-ad-offset: 60px;
-  --app-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
-  --app-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
-  --app-bottom-chrome-offset: calc(var(--app-safe-bottom) + 60px);
+  /* Dynamic Safe-Area Insets (Capacitor SystemBars + Browser env() + optional OEM floor) */
+  --sab-floor: 0px;
+  --sat: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --sab: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px), var(--sab-floor, 0px));
+  --sal: max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
+  --sar: max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
+  --app-nav-height: 60px;
+  --banner-height: 0px; /* Updated dynamically from 0px to active ad height */
+  --app-viewport-height: 100dvh;
+
+  /* Synced aliases for modals, overlays & legacy helpers */
+  --ad-height: var(--banner-height);
+  --android-ad-offset: var(--banner-height);
+  --app-safe-top: var(--sat);
+  --app-safe-bottom: var(--sab);
+  --app-safe-left: var(--sal);
+  --app-safe-right: var(--sar);
+  --app-bottom-chrome-offset: calc(var(--app-nav-height) + var(--banner-height) + var(--sab));
+}
+
+/* Collapse bottom inset floor when soft keyboard is visible so no dead gap floats above keys */
+html[data-keyboard-open="true"] {
+  --sab: 0px;
+  --app-safe-bottom: 0px;
 }
 
 /* Global box-sizing & strict horizontal overflow prevention */
@@ -57,37 +75,52 @@ summary,
 html,
 body,
 #root {
-  height: 100dvh;
-  width: 100vw;
-  max-width: 100vw;
   margin: 0;
   padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
   overflow: hidden;
   overflow-x: hidden;
   overscroll-behavior: none;
 }
 
-/* Main Full-Height Flex Column App Shell */
+/* Main Full-Height Flex Column App Shell (top status bar inset applied once here — zero double gap) */
 .app-shell {
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  width: 100vw;
+  height: var(--app-viewport-height, 100dvh);
+  width: 100%;
   max-width: 100vw;
+  padding-top: var(--sat);
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-/* Fixed Top Title Bar with Status Bar / Notch Safe-Area Inset */
+/* Seamless dark forest status-bar backdrop behind --sat so system icons stay legible */
+.app-status-bar-guard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--sat);
+  z-index: 45;
+  background-color: rgba(6, 24, 16, 0.95);
+  pointer-events: none;
+}
+
+/* Fixed Top Title Bar aligned directly below --sat with horizontal cutout clearance */
 .app-top-navbar {
   flex-shrink: 0;
   width: 100%;
   max-width: 100%;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-top: var(--app-safe-top);
+  padding-left: var(--sal);
+  padding-right: var(--sar);
 }
 
 /* ONLY Scrollable Central Content Container */
+.app-scroll-content,
 .app-scroll-viewport {
   flex: 1 1 0%;
   min-height: 0;
@@ -98,43 +131,77 @@ body,
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   overscroll-behavior-x: none;
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+  /* Reserve space for bottom nav + active banner + system gesture/3-button bar */
+  padding-bottom: calc(var(--app-nav-height) + var(--banner-height) + var(--sab) + 12px);
 }
 
-/* Fixed Bottom Dock (Navigation + Dedicated 60px Banner Ad Slot + Safe-Area Guard) */
-.app-bottom-dock {
-  flex-shrink: 0;
+/* Fixed Bottom Stack: sits strictly above Android gesture pill / 3-button nav bar (--sab) */
+.bottom-stack {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--sab);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 100%;
   background-color: #04120B;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-bottom: var(--app-safe-bottom);
 }
 
-/* Fixed Bottom Navigation Bar (Docked in Flex Column) */
+/* Solid safe-area skirt beneath --sab so scrolling content never leaks behind system nav keys */
+.bottom-safe-area-guard {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--sab);
+  z-index: 39;
+  background-color: #04120B;
+  pointer-events: none;
+}
+
+/* App Bottom Navigation Bar (fixed 60px height, horizontal cutout safe) */
 .app-bottom-nav {
-  flex-shrink: 0;
+  height: var(--app-nav-height);
   width: 100%;
   max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  flex-shrink: 0;
+  padding-left: max(0.5rem, var(--sal));
+  padding-right: max(0.5rem, var(--sar));
 }
 
-/* Dedicated Permanent 60px Bottom Banner Ad Slot (always reserved to prevent layout jump) */
-.app-bottom-ad-slot {
-  flex-shrink: 0;
+/* Dynamic Banner Ad Container (0px when idle/hidden; smoothly expands to active AdMob height) */
+.ad-slot {
   width: 100%;
   max-width: 100%;
-  height: 60px;
-  height: max(60px, var(--ad-height, 60px));
+  height: var(--banner-height);
+  flex-shrink: 0;
+  overflow: hidden;
+  background-color: #04120B;
+  transition: height 150ms ease;
 }
 
-/* Fullscreen lightboxes / overlays stay clear of top status bar/notch and bottom navigation keys */
+html[data-banner-active="true"] .ad-slot {
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+/* Fullscreen lightboxes / overlays stay clear of top status bar/notch, side cutouts, and bottom nav */
 .app-safe-overlay {
-  padding-top: max(0.75rem, var(--app-safe-top));
-  padding-bottom: max(0.75rem, var(--app-safe-bottom));
+  padding-top: max(0.75rem, var(--sat));
+  padding-bottom: max(0.75rem, var(--sab));
+  padding-left: max(0.75rem, var(--sal));
+  padding-right: max(0.75rem, var(--sar));
 }
 
 .app-main-content,
 .app-main-content-with-nav {
-  padding-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
 }
 
 @layer base {

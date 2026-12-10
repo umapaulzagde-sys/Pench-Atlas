@@ -9,6 +9,7 @@ import {
   Minus,
   Moon,
   Plus,
+  RefreshCw,
   Smartphone,
   Sun,
   Trees,
@@ -26,6 +27,11 @@ import { triggerHaptic } from '../services/mobileAppCapabilities';
 import { applyFontScale, getSavedFontScale } from '../utils/fontScale';
 import { applySunlightMode, getSavedSunlightMode, SUNLIGHT_MODE_EVENT } from '../utils/sunlightMode';
 import { aiVoicePlayer, AiBriefingMode, AiSpeechSpeed, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import {
+  viewportLayoutService,
+  type DisplayInsetOverride,
+  type ViewportLayoutSnapshot
+} from '../services/viewportLayoutService';
 import { detectMobileDevice } from '../utils/mobileTtsGuide';
 import { OfflineMediaPackManager } from './OfflineMediaPackManager';
 import { TtsSetupGuideModal } from './TtsSetupGuideModal';
@@ -83,11 +89,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [sunlightMode, setSunlightMode] = useState<boolean>(() => getSavedSunlightMode());
   const [fontScale, setFontScale] = useState<number>(() => getSavedFontScale());
   const [voiceSnap, setVoiceSnap] = useState<AiVoiceSnapshot>(() => aiVoicePlayer.getSnapshot());
+  const [layoutSnap, setLayoutSnap] = useState<ViewportLayoutSnapshot>(() =>
+    viewportLayoutService.getSnapshot()
+  );
   const [showLangDialog, setShowLangDialog] = useState(false);
   const [showTtsGuide, setShowTtsGuide] = useState(false);
   const [detectedPhoneLabel, setDetectedPhoneLabel] = useState<string>('');
 
   useEffect(() => aiVoicePlayer.subscribe(setVoiceSnap), []);
+  useEffect(() => viewportLayoutService.subscribe(setLayoutSnap), []);
 
   useEffect(() => {
     let active = true;
@@ -311,6 +321,117 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+
+        {/* Display Safe-Area & Android Navigation Bar Safeguard Row */}
+        <div className="py-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/12 text-emerald-300 flex items-center justify-center shrink-0">
+                <Smartphone className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-xs sm:text-sm font-semibold text-white truncate">
+                  {currentLang === 'mr'
+                    ? 'तळाची नेव्हिगेशन सुरक्षितता'
+                    : currentLang === 'hi'
+                    ? 'निचली नेविगेशन सुरक्षा'
+                    : 'Bottom Bar Safe-Area'}
+                </span>
+                <span className="block text-[11px] text-emerald-200/75 truncate">
+                  {layoutSnap.detectedNavMode === 'three-button'
+                    ? currentLang === 'mr'
+                      ? '३-बटण बार आढळला'
+                      : currentLang === 'hi'
+                      ? '3-बटन बार मिला'
+                      : '3-Button Bar Detected'
+                    : layoutSnap.detectedNavMode === 'gesture'
+                    ? currentLang === 'mr'
+                      ? 'जेश्चर बार आढळला'
+                      : currentLang === 'hi'
+                      ? 'जेस्चर बार मिला'
+                      : 'Gesture Bar Detected'
+                    : currentLang === 'mr'
+                    ? 'स्वयंचलित स्क्रीन जुळवणी'
+                    : currentLang === 'hi'
+                    ? 'स्वचालित स्क्रीन समायोजन'
+                    : 'Auto Screen Fit'}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                viewportLayoutService.forceRecalculate();
+              }}
+              aria-label={
+                currentLang === 'mr'
+                  ? 'लेआउट पुन्हा तपासा'
+                  : currentLang === 'hi'
+                  ? 'लेआउट रीफ्रेश करें'
+                  : 'Refresh layout'
+              }
+              title={
+                currentLang === 'mr'
+                  ? 'लेआउट पुन्हा तपासा'
+                  : currentLang === 'hi'
+                  ? 'लेआउट रीफ्रेश करें'
+                  : 'Refresh layout'
+              }
+              className="w-9 h-9 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] active:scale-95 flex items-center justify-center text-emerald-200 transition-transform cursor-pointer shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-end gap-1.5 pl-12">
+            {(
+              [
+                {
+                  id: 'auto',
+                  mr: 'ऑटो',
+                  hi: 'ऑटो',
+                  en: 'Auto'
+                },
+                {
+                  id: 'gesture',
+                  mr: 'जेश्चर',
+                  hi: 'जेस्चर',
+                  en: 'Gesture'
+                },
+                {
+                  id: 'three-button',
+                  mr: '३-बटण',
+                  hi: '3-बटन',
+                  en: '3-Button'
+                }
+              ] as const
+            ).map((opt) => {
+              const active = layoutSnap.insetOverride === opt.id;
+              const label =
+                currentLang === 'mr' ? opt.mr : currentLang === 'hi' ? opt.hi : opt.en;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    viewportLayoutService.setInsetOverride(opt.id as DisplayInsetOverride);
+                  }}
+                  aria-pressed={active}
+                  className={`h-8 px-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-100'
+                      : 'bg-white/[0.08] border-transparent text-emerald-200/75 hover:bg-white/[0.15]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 

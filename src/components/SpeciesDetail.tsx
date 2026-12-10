@@ -4376,7 +4376,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         const actionBarEl = (
           <nav
             aria-label={currentLang === 'mr' ? 'प्रजाती कृती पट्टी' : currentLang === 'hi' ? 'प्रजाति एक्शन बार' : 'Species actions'}
-            className="shrink-0 w-full max-w-full z-40 print:hidden bg-[#061810]/96 border-t border-white/12 px-2 py-1.5 shadow-[0_-4px_14px_rgba(0,0,0,0.36)]"
+            className="app-bottom-nav print:hidden bg-[#061810]/96 border-t border-white/12 py-1 shadow-[0_-4px_14px_rgba(0,0,0,0.36)]"
           >
             <div className="w-full max-w-4xl mx-auto grid grid-cols-4 gap-1.5">
               {/* 1. Back Button (Restored) */}

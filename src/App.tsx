@@ -75,6 +75,7 @@ import {
 } from './utils/appScroll';
 import { initFontScaleListener } from './utils/fontScale';
 import { initSunlightMode } from './utils/sunlightMode';
+import { viewportLayoutService } from './services/viewportLayoutService';
 
 type TabType = 'species' | 'identify' | 'settings';
 
@@ -182,9 +183,11 @@ export default function App() {
 
   useEffect(() => {
     const cleanupFontScale = initFontScaleListener();
+    const cleanupViewportLayout = viewportLayoutService.init();
     initSunlightMode();
     return () => {
       cleanupFontScale();
+      cleanupViewportLayout();
       forestSoundscape.stop();
     };
   }, []);
@@ -675,7 +678,10 @@ export default function App() {
       {/* Pench Teak Plus Tree Woodland Backdrop */}
       <ForestAmbienceBackdrop />
 
-      {/* 1. Fixed Top Header (flex-shrink: 0, safe-area-inset-top) */}
+      {/* Status-bar safe-area scrim behind --sat so Android status icons remain crisp */}
+      <div aria-hidden="true" className="app-status-bar-guard print:hidden" />
+
+      {/* 1. Fixed Top Header (aligned directly below --sat with zero duplicate gap) */}
       <Navbar
         currentLang={settings.language}
         onLanguageChange={handleLanguageChange}
@@ -688,12 +694,12 @@ export default function App() {
         }}
       />
 
-      {/* 2. ONLY Scrollable Central Content Viewport (flex: 1, overflow-y: auto) */}
+      {/* 2. ONLY Scrollable Central Content Viewport (reserves bottom nav + live ad + system bar) */}
       <main
         id={APP_SCROLL_VIEWPORT_ID}
-        className="app-scroll-viewport"
+        className="app-scroll-content app-scroll-viewport"
       >
-        <div className="w-full max-w-7xl mx-auto px-3 pt-2.5 pb-6 sm:px-5 sm:pt-5 min-w-0">
+        <div className="w-full max-w-7xl mx-auto px-3 pt-2.5 pb-3 sm:px-5 sm:pt-4 min-w-0">
         {inspectedSpecies ? (() => {
           const liveSpecies = speciesByIdMap.get(inspectedSpecies.id) || inspectedSpecies;
           return (
@@ -975,12 +981,12 @@ export default function App() {
         />
       )}
 
-      {/* Docked Bottom Chrome: Main Navigation (or Species Action Bar) + Permanent 60px Banner Ad Slot */}
-      <div className="app-bottom-dock z-40 print:hidden">
+      {/* Fixed Bottom Stack above Android Gesture / 3-Button Navigation Bar (--sab) */}
+      <div className="bottom-stack print:hidden">
         {!inspectedSpecies && (
           <nav
             aria-label="Main navigation"
-            className="app-bottom-nav bg-[#061810]/96 border-t border-white/12 px-2 py-1 shadow-[0_-4px_14px_rgba(0,0,0,0.34)]"
+            className="app-bottom-nav bg-[#061810]/96 border-t border-white/12 py-1 shadow-[0_-4px_14px_rgba(0,0,0,0.34)]"
           >
             <div className="w-full max-w-3xl mx-auto grid grid-cols-3 gap-1">
               {/* Tab 1: Home Hub */}
@@ -1062,16 +1068,19 @@ export default function App() {
           </nav>
         )}
 
-        {/* Portal target for SpeciesDetail 3-action bottom bar (always mounted so first render mounts immediately) */}
+        {/* Portal target for SpeciesDetail 4-action bottom bar (always mounted so first render mounts immediately) */}
         <div id="app-species-action-bar-slot" className="shrink-0 w-full max-w-full" />
 
-        {/* Dedicated Permanent 60px Bottom Banner Ad Slot (always reserved even before/without an ad) */}
+        {/* Dynamic Banner Ad Slot (0px when idle/hidden; smoothly expands to live AdMob banner height) */}
         <div
           id="app-bottom-ad-slot"
           aria-label="Banner advertisement slot"
-          className="app-bottom-ad-slot bg-[#04120B] border-t border-white/10 flex items-center justify-center"
+          className="ad-slot flex items-center justify-center"
         />
       </div>
+
+      {/* Solid safe-area skirt beneath --sab so content never leaks behind Android system nav keys */}
+      <div aria-hidden="true" className="bottom-safe-area-guard print:hidden" />
     </div>
   );
 }

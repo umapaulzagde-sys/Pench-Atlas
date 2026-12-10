@@ -31,7 +31,7 @@ export const OfflineIndicator: React.FC<{ currentLang: Language }> = ({ currentL
   return (
     <div
       data-no-dom-translate="true"
-      className="fixed bottom-[calc(8rem+var(--app-safe-bottom,0px))] left-3 right-3 sm:left-auto sm:right-4 z-40 flex items-center justify-center sm:justify-start gap-2 rounded-xl bg-[#0A2B1C]/95 border border-amber-400/50 px-3 py-1.5 text-xs font-semibold text-amber-200 shadow-lg backdrop-blur-md"
+      className="fixed bottom-[calc(var(--app-nav-height)+var(--banner-height)+var(--sab)+0.75rem)] left-[max(0.75rem,var(--sal))] right-[max(0.75rem,var(--sar))] sm:left-auto sm:right-[max(1rem,var(--sar))] z-40 flex items-center justify-center sm:justify-start gap-2 rounded-xl bg-[#0A2B1C]/95 border border-amber-400/50 px-3 py-1.5 text-xs font-semibold text-amber-200 shadow-lg"
     >
       <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
       <span>

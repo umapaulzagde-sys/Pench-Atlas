@@ -20,6 +20,7 @@ import {
   BannerAdSize,
   type AdMobBannerSize
 } from '@capacitor-community/admob';
+import { viewportLayoutService } from './viewportLayoutService';
 
 export const DEFAULT_ANDROID_BANNER_HEIGHT_PX = 60;
 const FALLBACK_ADMOB_BANNER_ID = 'ca-app-pub-1956942894913079/6255553514';
@@ -44,8 +45,12 @@ export function setDocumentAdHeight(heightPx: number): void {
   if (typeof document === 'undefined') return;
   try {
     const safeHeight = Math.max(0, Math.ceil(heightPx));
-    document.documentElement.style.setProperty('--ad-height', `${safeHeight}px`);
-    document.documentElement.style.setProperty('--android-ad-offset', `${safeHeight}px`);
+    const root = document.documentElement;
+    root.style.setProperty('--banner-height', `${safeHeight}px`);
+    root.style.setProperty('--ad-height', `${safeHeight}px`);
+    root.style.setProperty('--android-ad-offset', `${safeHeight}px`);
+    root.setAttribute('data-banner-active', safeHeight > 0 ? 'true' : 'false');
+    viewportLayoutService.notifyBannerHeightChanged(safeHeight);
   } catch {}
 }
 
@@ -262,17 +267,38 @@ export function initAndroidAdaptiveBanner(
     }
   };
 
+  let resizeTimer: number | null = null;
   const handleViewportResize = () => {
-    if (!disposed && bannerActive && bannerHiddenCount === 0) {
+    if (disposed || !bannerActive || bannerHiddenCount > 0) return;
+    if (resizeTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(resizeTimer);
+    }
+    if (typeof window !== 'undefined') {
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        if (!disposed && bannerActive && bannerHiddenCount === 0) {
+          void syncLiveHeight(false);
+        }
+      }, 120);
+    } else {
       void syncLiveHeight(false);
     }
+  };
+
+  const handleVisibilityOrResume = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    handleViewportResize();
   };
 
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    window.addEventListener('resize', handleViewportResize);
-    window.addEventListener('orientationchange', handleViewportResize);
+    window.addEventListener('resize', handleViewportResize, { passive: true });
+    window.addEventListener('orientationchange', handleViewportResize, { passive: true });
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityOrResume);
+    document.addEventListener('resume', handleVisibilityOrResume);
   }
 
   (async () => {
@@ -324,11 +350,19 @@ export function initAndroidAdaptiveBanner(
 
   return () => {
     disposed = true;
+    if (resizeTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = null;
+    }
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('resize', handleViewportResize);
       window.removeEventListener('orientationchange', handleViewportResize);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityOrResume);
+      document.removeEventListener('resume', handleVisibilityOrResume);
     }
     for (const handle of listenerHandles) {
       void handle.remove().catch(() => {});
