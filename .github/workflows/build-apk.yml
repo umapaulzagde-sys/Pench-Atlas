@@ -1,10 +1,19 @@
-name: Build Play Store Android AAB
+name: Build Play Store Android AAB & APK
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Optional Play Store versionName override (leave blank for automatic 2.0.<run_number>)'
+        required: false
+        default: ''
+      version_code:
+        description: 'Optional Play Store integer versionCode override (leave blank for automatic 1000 + <run_number>)'
+        required: false
+        default: ''
 
 jobs:
   build-android-aab:
@@ -24,17 +33,18 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('package-lock.json', '.github/workflows/build-apk.yml') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json', '.github/workflows/build-apk.yml') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Setup Android SDK (API 35 target / API 36 compile — Google Play Store requirement)
+      - name: Setup Android SDK (API 35 & API 36 — Google Play Store requirement)
         uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
@@ -78,6 +88,9 @@ jobs:
             fi
           done
 
+      - name: TypeScript type-check (prevent broken builds before Gradle)
+        run: npm run lint
+
       - name: Build production web bundle (zero Gemini API keys)
         env:
           GEMINI_API_KEY: ''
@@ -102,10 +115,10 @@ jobs:
       - name: Sync Capacitor Android plugins (@capacitor/filesystem, @capacitor-community/text-to-speech, @capacitor-community/admob)
         run: npx cap sync android
 
-      - name: Install Python Pillow
+      - name: Install Python Pillow for adaptive launcher icons
         run: sudo apt-get update && sudo apt-get install -y python3-pil
 
-      - name: Apply Pench Tiger Reserve custom Android launcher & adaptive icons
+      - name: Apply Pench custom Android launcher & adaptive icons
         run: |
           python3 - <<'PYEOF'
           import os, sys, subprocess
@@ -170,10 +183,12 @@ jobs:
           print(f"Generated custom Android launcher & adaptive icons from {src_path}")
           PYEOF
 
-      - name: Configure Android SDK 35, App Name, AdMob Manifest & Play Store Release Signing
+      - name: Configure Android SDK 36, Edge-to-Edge, AdMob Manifest, 16KB Alignment & Release Signing
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || 'ca-app-pub-1956942894913079~8744704222' }}
           RUN_NUMBER: ${{ github.run_number }}
+          VERSION_NAME_OVERRIDE: ${{ github.event.inputs.version_name }}
+          VERSION_CODE_OVERRIDE: ${{ github.event.inputs.version_code }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -181,7 +196,17 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 1. Enforce Google Play Store mandatory targetSdkVersion = 35 & compileSdkVersion = 35
+          # 0. Ensure generous Gradle JVM heap so AAB/APK packaging never runs out of memory on GitHub runners
+          GRADLE_PROPS="android/gradle.properties"
+          if [ -f "$GRADLE_PROPS" ]; then
+            if grep -q '^org\.gradle\.jvmargs=' "$GRADLE_PROPS"; then
+              sed -i 's|^org\.gradle\.jvmargs=.*|org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8|' "$GRADLE_PROPS"
+            else
+              printf '\norg.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8\n' >> "$GRADLE_PROPS"
+            fi
+          fi
+
+          # 1. Enforce Google Play Store mandatory compileSdkVersion = 36 & targetSdkVersion = 36 safely (regex-only)
           VARS_GRADLE="android/variables.gradle"
           if [ -f "$VARS_GRADLE" ]; then
             python3 - "$VARS_GRADLE" <<'PYEOF'
@@ -189,8 +214,8 @@ jobs:
           path = sys.argv[1]
           with open(path, "r", encoding="utf-8") as f:
               txt = f.read()
-          txt = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', txt)
-          txt = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 35', txt)
+          txt = re.sub(r'(compileSdkVersion\s*=\s*)\d+', r'\g<1>36', txt)
+          txt = re.sub(r'(targetSdkVersion\s*=\s*)\d+', r'\g<1>36', txt)
           with open(path, "w", encoding="utf-8") as f:
               f.write(txt)
           PYEOF
@@ -213,18 +238,18 @@ jobs:
             cat "$STRINGS_XML"
           fi
 
-          # 2b. Configure dark forest window background & clean Android 15/16 edge-to-edge system bars in styles.xml
+          # 2b. Configure dark forest windowBackground in styles.xml (without deprecated API 35+ statusBarColor/navigationBarColor)
           STYLES_XML="android/app/src/main/res/values/styles.xml"
           if [ -f "$STYLES_XML" ]; then
             python3 - "$STYLES_XML" <<'PYEOF'
-          import re, sys
+          import sys
           path = sys.argv[1]
           with open(path, "r", encoding="utf-8") as f:
               xml = f.read()
-          if 'android:windowBackground' not in xml:
+          if 'android:windowBackground' not in xml and '<item name="android:background">@null</item>' in xml:
               xml = xml.replace(
                   '<item name="android:background">@null</item>',
-                  '<item name="android:background">@null</item>\n        <item name="android:windowBackground">#061810</item>\n        <item name="android:statusBarColor">@android:color/transparent</item>\n        <item name="android:navigationBarColor">@android:color/transparent</item>',
+                  '<item name="android:background">@null</item>\n        <item name="android:windowBackground">#061810</item>',
                   1
               )
           with open(path, "w", encoding="utf-8") as f:
@@ -233,19 +258,20 @@ jobs:
             cat "$STYLES_XML"
           fi
 
-          # 3. Configure AndroidManifest.xml (largeHeap, AD_ID permission, NETWORK_STATE, AdMob APPLICATION_ID)
+          # 3. Configure AndroidManifest.xml (largeHeap, HTTPS-only cleartext=false, AD_ID, NETWORK_STATE, AdMob APPLICATION_ID)
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            if ! grep -q 'android:largeHeap="true"' "$MANIFEST"; then
-              sed -i 's/<application /<application android:largeHeap="true" /' "$MANIFEST"
-            fi
             python3 - "$MANIFEST" "$ADMOB_APP_ID" <<'PYEOF'
           import re, sys
           manifest_path, app_id = sys.argv[1], sys.argv[2].strip() or "ca-app-pub-1956942894913079~8744704222"
           with open(manifest_path, "r", encoding="utf-8") as f:
               xml = f.read()
 
-          # Ensure required permissions for Play Store + AdMob on Android 13/14/15 (API 33-35)
+          if 'android:largeHeap=' not in xml:
+              xml = xml.replace('<application', '<application\n        android:largeHeap="true"', 1)
+          if 'android:usesCleartextTraffic=' not in xml:
+              xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="false"', 1)
+
           required_perms = [
               'android.permission.INTERNET',
               'android.permission.ACCESS_NETWORK_STATE',
@@ -276,46 +302,65 @@ jobs:
             cat "$MANIFEST"
           fi
 
-          # 4. Configure auto-incrementing versionCode/versionName + Play Store Release Keystore Signing
+          # 4. Decode & verify Play Store Release Keystore (strips whitespace/newlines safely)
           HAS_KEYSTORE="false"
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/release-keystore.jks
+            keytool -list -keystore android/app/release-keystore.jks -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null
             HAS_KEYSTORE="true"
-            echo "Release keystore decoded successfully for Play Store signing."
+            echo "Release keystore decoded & verified successfully for Play Store signing."
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 / signing secrets are not configured yet. The generated AAB will be unsigned and must be signed before uploading to Google Play Console."
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / signing secrets are not configured yet. Building unsigned AAB + installable Debug APK. Add the 4 signing secrets in GitHub Settings > Secrets to generate Play Store signed AAB & Release APK."
           fi
+          echo "HAS_KEYSTORE=$HAS_KEYSTORE" >> "$GITHUB_ENV"
 
+          # 5. Configure auto-incrementing versionCode (>= 1001) & versionName (2.0.X > 1.0.23), 16KB jniLibs alignment & Release Signing in build.gradle
           BUILD_GRADLE="android/app/build.gradle"
           if [ -f "$BUILD_GRADLE" ]; then
-            python3 - "$BUILD_GRADLE" "${RUN_NUMBER:-1}" "$HAS_KEYSTORE" <<'PYEOF'
+            python3 - "$BUILD_GRADLE" "${RUN_NUMBER:-1}" "$HAS_KEYSTORE" "${VERSION_NAME_OVERRIDE:-}" "${VERSION_CODE_OVERRIDE:-}" <<'PYEOF'
           import re, sys
-          path, run_num_str, has_ks = sys.argv[1], sys.argv[2], sys.argv[3] == "true"
+          path, run_num_str, has_ks, ver_name_ov, ver_code_ov = (
+              sys.argv[1], sys.argv[2], sys.argv[3] == "true", sys.argv[4].strip(), sys.argv[5].strip()
+          )
           run_num = int(run_num_str) if run_num_str.isdigit() else 1
-          version_code = 100 + run_num
-          version_name = f"1.0.{run_num}"
+          # Guaranteed strictly higher than prior 1.0.23 / versionCode 123 / 240 uploads on Google Play Console
+          version_code = int(ver_code_ov) if ver_code_ov.isdigit() and int(ver_code_ov) > 0 else (1000 + run_num)
+          version_name = ver_name_ov if ver_name_ov else f"2.0.{run_num}"
 
           with open(path, "r", encoding="utf-8") as f:
               gradle = f.read()
 
           gradle = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', gradle)
           gradle = re.sub(r'versionName\s+"[^"]*"', f'versionName "{version_name}"', gradle)
-          gradle = re.sub(r'(targetSdk(?:Version)?\s*=?\s*)35', r'\g<1>36', gradle)
-          gradle = re.sub(r'(compileSdk(?:Version)?\s*=?\s*)35', r'\g<1>36', gradle)
+          gradle = re.sub(r'(targetSdk(?:Version)?\s*=?\s*)\d+', r'\g<1>36', gradle)
+          gradle = re.sub(r'(compileSdk(?:Version)?\s*=?\s*)\d+', r'\g<1>36', gradle)
 
+          # Ensure 16 KB page-size alignment for Google Play Store (Android 15+/16 mandatory requirement)
+          if 'useLegacyPackaging' not in gradle and re.search(r'\bbuildTypes\s*\{', gradle):
+              packaging_block = (
+                  "    packaging {\n"
+                  "        jniLibs {\n"
+                  "            useLegacyPackaging = false\n"
+                  "        }\n"
+                  "    }\n"
+              )
+              gradle = re.sub(r'(\n)([ \t]*buildTypes\s*\{)', r'\1' + packaging_block + r'\2', gradle, count=1)
+
+          # Inject release signingConfigs safely when secrets are configured
           if has_ks and 'signingConfigs' not in gradle:
-              signing_block = """    signingConfigs {
-                  release {
-                      storeFile file("release-keystore.jks")
-                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-                  }
-              }
-              buildTypes {"""
-              gradle = gradle.replace('    buildTypes {', signing_block, 1)
+              signing_block = (
+                  "    signingConfigs {\n"
+                  "        release {\n"
+                  "            storeFile file(\"release-keystore.jks\")\n"
+                  "            storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")\n"
+                  "            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")\n"
+                  "            keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")\n"
+                  "        }\n"
+                  "    }\n"
+              )
+              gradle = re.sub(r'(\n)([ \t]*buildTypes\s*\{)', r'\1' + signing_block + r'\2', gradle, count=1)
               gradle = re.sub(
-                  r'(buildTypes\s*\{\s*release\s*\{)',
+                  r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
                   r'\1\n            signingConfig signingConfigs.release',
                   gradle,
                   count=1
@@ -323,29 +368,77 @@ jobs:
 
           with open(path, "w", encoding="utf-8") as f:
               f.write(gradle)
-          print(f"Configured versionCode={version_code}, versionName={version_name}, signed={has_ks}")
+          print(f"Configured versionCode={version_code}, versionName={version_name}, targetSdk=36, signed={has_ks}")
           PYEOF
           fi
-          [ -f android/variables.gradle ] && sed -i 's/35/36/g' android/variables.gradle
 
-      - name: Build Play Store Android App Bundle (.aab) with Gradle
+      - name: Build Android App Bundle (.aab) and APK (.apk) with Gradle
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew bundleRelease assembleDebug --no-daemon --max-workers=2
+          if [ "${HAS_KEYSTORE:-false}" = "true" ]; then
+            ./gradlew bundleRelease assembleRelease --no-daemon --max-workers=2
+          else
+            ./gradlew bundleRelease assembleDebug --no-daemon --max-workers=2
+          fi
 
-      - name: Prepare Play Store AAB artifact
+      - name: Verify Play Store AAB & APK compliance and prepare artifacts
         run: |
+          set -euo pipefail
           mkdir -p release-artifacts
-          cp android/app/build/outputs/bundle/release/app-release.aab release-artifacts/PenchFloraAtlas-PlayStore.aab
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-artifacts/PenchFloraAtlas-Standalone.apk
+
+          AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
+          if [ ! -f "$AAB_SRC" ]; then
+            echo "ERROR: Expected AAB file not found at $AAB_SRC"
+            exit 1
+          fi
+
+          AAB_BYTES=$(stat -c%s "$AAB_SRC")
+          AAB_MB=$((AAB_BYTES / 1048576))
+          echo "Generated AAB size: ${AAB_MB} MB (${AAB_BYTES} bytes)"
+          if [ "$AAB_BYTES" -gt 209715200 ]; then
+            echo "ERROR: AAB exceeds Google Play Store 200 MB compressed bundle limit!"
+            exit 1
+          fi
+
+          if [ "${HAS_KEYSTORE:-false}" = "true" ]; then
+            APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+            if [ ! -f "$APK_SRC" ]; then
+              echo "ERROR: Expected signed Release APK not found at $APK_SRC"
+              exit 1
+            fi
+            AAB_VERIFY_OUT=$(jarsigner -verify "$AAB_SRC")
+            echo "$AAB_VERIFY_OUT"
+            echo "$AAB_VERIFY_OUT" | grep -q "jar verified" || { echo "ERROR: AAB is not properly signed!"; exit 1; }
+            APKSIGNER_BIN=$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -name "apksigner" -type f | sort -V | tail -n 1)
+            if [ -n "$APKSIGNER_BIN" ]; then
+              "$APKSIGNER_BIN" verify --print-certs "$APK_SRC"
+            else
+              jarsigner -verify "$APK_SRC"
+            fi
+            cp "$AAB_SRC" release-artifacts/PenchFloraAtlas-PlayStore.aab
+            cp "$APK_SRC" release-artifacts/PenchFloraAtlas-Release.apk
+            echo "Verified: Signed Play Store AAB and signed Release APK are ready for publishing."
+          else
+            APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+            if [ ! -f "$APK_SRC" ]; then
+              echo "ERROR: Expected Debug APK not found at $APK_SRC"
+              exit 1
+            fi
+            cp "$AAB_SRC" release-artifacts/PenchFloraAtlas-PlayStore-Unsigned.aab
+            cp "$APK_SRC" release-artifacts/PenchFloraAtlas-Debug.apk
+            echo "Prepared unsigned AAB + installable Debug APK (configure GitHub keystore secrets for Play Store upload)."
+          fi
+
+          rm -f android/app/release-keystore.jks
           ls -lh release-artifacts/
 
-      - name: Upload Play Store Android AAB artifact
+      - name: Upload Play Store AAB & APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: PenchFloraAtlas-AAB-and-APK

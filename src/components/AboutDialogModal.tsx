@@ -1073,10 +1073,10 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <p>
                   {currentLang === 'mr'
-                    ? 'कोणतेही खाते किंवा लॉगिन आवश्यक नाही. अ‍ॅप स्वतः तुमची वैयक्तिक माहिती संकलित करत नाही.'
+                    ? 'अ‍ॅप वापरण्यासाठी कोणतेही खाते किंवा Google लॉगिन आवश्यक नाही. आम्ही तुमचा कोणताही वैयक्तिक डेटा किंवा ईमेल गोळा करत नाही.'
                     : currentLang === 'hi'
-                    ? 'किसी खाते या लॉगिन की आवश्यकता नहीं है। ऐप स्वयं आपका व्यक्तिगत डेटा एकत्र नहीं करता।'
-                    : 'No account or login required. The app itself does not collect personal identity data.'}
+                    ? 'ऐप उपयोग के लिए किसी खाते या Google साइन-इन की आवश्यकता नहीं है। हम आपका कोई भी व्यक्तिगत डेटा या ईमेल एकत्र नहीं करते।'
+                    : 'No account or Google Sign-In is required anywhere in the app. We do not collect any personal profile, email, or login credentials.'}
                 </p>
               </div>
               <div className="flex items-start gap-2.5">
@@ -1112,10 +1112,18 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
             </div>
             <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-200/80">
               <a
-                href="mailto:govind.mendhe@gmail.com"
+                href="mailto:umapaulzagde@gmail.com"
                 className="underline hover:text-white"
               >
-                govind.mendhe@gmail.com
+                umapaulzagde@gmail.com
+              </a>
+              <a
+                href="/privacy-policy.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-white"
+              >
+                {currentLang === 'mr' ? 'संपूर्ण गोपनीयता धोरण' : currentLang === 'hi' ? 'पूर्ण गोपनीयता नीति' : 'Full Privacy Policy'}
               </a>
               <a
                 href="https://policies.google.com/technologies/ads"

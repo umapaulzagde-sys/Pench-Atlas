@@ -42,7 +42,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     partsUsedMr: 'संपूर्ण अळंबी (छत्री व कोवळा देठ)',
     medicinalUses: 'Rich in natural dietary protein, B-vitamins, potassium, and antioxidant ergothioneine; valued as seasonal monsoon nutrition in Vidarbha forest villages.',
     medicinalUsesMr: 'पावसाळ्यात प्रथिने व खनिजांनी समृद्ध नैसर्गिक वन-अन्न; वाळवीच्या सहजीवनातून जंगलातील कुजलेले पालापाचोळ्याचे खतात रूपांतर करते.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Termitomyces_heimii.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/570124443/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 4.0',
@@ -87,7 +87,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     partsUsedMr: 'वाळलेली काष्ठबुरशी',
     medicinalUses: 'Globally studied adaptogenic fungus used in traditional Asian medicine for immunity support and liver health; crucial indicator of natural deadwood cycling in tiger reserves.',
     medicinalUsesMr: 'रोगप्रतिकारशक्ती व यकृत आरोग्यासाठी प्रसिद्ध औषधी काष्ठबुरशी; जंगलातील जुने लाकूड कुजवून जमिनीचा कस वाढवते.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ganoderma_lucidum_01.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/318220164/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 4.0',
@@ -128,7 +128,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Sun-exposed fallen Teak, Bamboo, and hardwood logs',
     edibilityOrCautionMr: 'खाण्यायोग्य नाही (चामड्यासारखी टणक काष्ठबुरशी); फक्त निरीक्षण व वन-अभ्यासासाठी.',
     edibilityOrCautionEn: 'Inedible tough leathery bracket fungus; strictly for field observation.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Pycnoporus_sanguineus.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/153140159/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 4.0',
@@ -169,7 +169,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Gravelly red forest soil around Tendu, Terminalia, and Sal tree roots',
     edibilityOrCautionMr: 'केवळ कोवळी पांढऱ्या गाभ्याची रुगडा अळंबी पारंपरिकरीत्या वापरली जाते; आतून काळी पडलेली (परिपक्व) किंवा सारखी दिसणारी विषारी Scleroderma बुरशी खाऊ नये.',
     edibilityOrCautionEn: 'Only young pure-white interior stages are traditionally gathered; mature dark powdery stages and toxic Scleroderma look-alikes must NEVER be eaten.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Astraeus_hygrometricus_31618.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/70560730/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 3.0',
@@ -210,7 +210,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Damp shaded decaying hardwood branches near forest streams',
     edibilityOrCautionMr: 'जंगलातून गोळा केलेल्या कोणत्याही कच्च्या बुरशी खाऊ नयेत; तज्ज्ञ ओळखीशिवाय सेवन टाळावे.',
     edibilityOrCautionEn: 'Never consume raw wild fungi; always verify species with a trained mycologist before any culinary use.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Auricularia_auricula-judae_64484.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/189585427/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 3.0',
@@ -251,7 +251,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Dead tree branches, dry bamboo culms, and fallen logs',
     edibilityOrCautionMr: 'खाण्यासाठी शिफारस नाही — काही प्रकरणांमध्ये श्वसनमार्गात बुरशी संसर्गाचा धोका असल्याने वास जवळून घेणे किंवा कच्चे खाणे टाळावे.',
     edibilityOrCautionEn: 'Not recommended for eating; avoid inhaling dense spores closely or consuming raw.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Schizophyllum_commune_1.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/356956710/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 3.0',
@@ -292,7 +292,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Rotting bamboo leaf litter and rich damp forest humus',
     edibilityOrCautionMr: 'दुर्मीळ निसर्ग चमत्कार — जंगलात फक्त छायाचित्र व निरीक्षणासाठी; उपटू किंवा खाऊ नये.',
     edibilityOrCautionEn: 'Rare short-lived forest marvel — observe and photograph in situ; do not uproot or consume from the wild.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Phallus_indusiatus_96871.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/57269107/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 3.0',
@@ -333,7 +333,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Dead fallen trunks and fire-charred deciduous logs',
     edibilityOrCautionMr: 'पूर्णपणे अखाद्य (कोळशासारखी कडक बुरशी); फक्त वन-ओळखीसाठी.',
     edibilityOrCautionEn: 'Completely inedible woody charcoal-like fungus; for field identification only.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Daldinia_concentrica_1.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/611878344/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Mycology Archive',
       license: 'CC BY-SA 3.0',
@@ -376,7 +376,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Clean sunlit forest streams, rock pools, and slow-flowing waterholes',
     edibilityOrCautionMr: 'स्वच्छ वन-पाणवठ्याचे सूचक शैवाल; थेट खाण्यासाठी नाही — पाण्याच्या गुणवत्तेचे निरीक्षण करण्यासाठी उपयुक्त.',
     edibilityOrCautionEn: 'Indicator of clean sunlit forest water; not for human consumption.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Spirogyra_in_pond.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/28583768/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Phycology Archive',
       license: 'CC BY-SA 4.0',
@@ -417,7 +417,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Rain-soaked bare gravelly soil, open rocky meadows, and forest trails',
     edibilityOrCautionMr: 'जमिनीत नैसर्गिक नत्र (खत) वाढवणारे उपयुक्त शैवाल; जंगलातून गोळा करून खाऊ नये.',
     edibilityOrCautionEn: 'Beneficial natural soil bio-fertilizer; do not harvest or consume from wild trails.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Nostoc_commune.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/58725346/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Phycology Archive',
       license: 'CC BY-SA 3.0',
@@ -458,7 +458,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Humid shaded tree bark (Mango, Jamun, Arjun) and damp gorge rocks',
     edibilityOrCautionMr: 'झाडाचे कोणतेही नुकसान करत नाही — स्वच्छ व आर्द्र जंगलाचे नैसर्गिक लक्षण.',
     edibilityOrCautionEn: 'Completely harmless to host trees — natural indicator of clean humid forest air.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Trentepohlia_aurea_2.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/174957427/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Phycology Archive',
       license: 'CC BY-SA 3.0',
@@ -499,7 +499,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Bottom sediments of clear forest waterholes, check-dams, and shallow reservoirs',
     edibilityOrCautionMr: 'पाणपक्षी व माशांसाठी उपयुक्त जलीय शैवाल; स्वच्छ पाण्याचे निदर्शक.',
     edibilityOrCautionEn: 'Vital wetland food for waterfowl and turtles; indicator of clear unpolluted forest waterholes.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Chara_vulgaris.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/637292082/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Phycology Archive',
       license: 'CC BY-SA 3.0',
@@ -540,7 +540,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Wet seepage mud, damp stones, and warm edges of shrinking forest waterholes',
     edibilityOrCautionMr: 'सावधान: आटलेल्या पाणवठ्यात या निळसर-काळसर शैवालाचा जाड थर जमल्यास पाणी दूषित असू शकते — वन्यजीवांसाठी पाणवठा स्वच्छ ठेवणे गरजेचे.',
     edibilityOrCautionEn: 'Waterhole Alert: Thick dark blue-green blooms in stagnant summer pools can signal poor water quality — clean/refresh artificial wildlife waterholes.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Oscillatoria_sp.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/616207969/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Phycology Archive',
       license: 'CC BY-SA 3.0',
@@ -587,7 +587,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     partsUsedMr: 'संपूर्ण दगडफूल (केवळ परवानाधारक शाश्वत स्रोतातून)',
     medicinalUses: 'Used in Ayurveda (Shaileya) as a cooling astringent for urinary comfort, wound healing paste, and digestive spice aroma; gold-standard bio-indicator of pristine forest air.',
     medicinalUsesMr: 'आयुर्वेदात शैल्य (दगडफूल) म्हणून मूत्रविकार, जखमेचा लेप व पचनासाठी उपयुक्त; तसेच शुद्ध वन-हवेचे सर्वोत्तम जैव-निदर्शक.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Parmotrema_tinctorum_1.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/254485683/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Lichenology Archive',
       license: 'CC BY-SA 4.0',
@@ -628,7 +628,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'High canopy twigs and branches in pristine, misty hill forest air',
     edibilityOrCautionMr: 'अतिशय संवेदनशील शुद्ध-हवेचे जैवनिदर्शक; औषधी उस्निक आम्ल (Usnic acid) अतिप्रमाणात विषारी ठरू शकते — जंगलातून तोडू नये.',
     edibilityOrCautionEn: 'Ultra-sensitive clean-air indicator; usnic acid can be liver-toxic in excess — observe undisturbed in the canopy.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Usnea_florida_01.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/6099770/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Lichenology Archive',
       license: 'CC BY-SA 3.0',
@@ -669,7 +669,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Sunlit bark of Mango, Mahua, Palas, Neem, and Teak trunks',
     edibilityOrCautionMr: 'झाडासाठी पूर्णपणे निरुपद्रवी — झाडाचा रस शोषत नाही; फक्त हवेच्या स्वच्छतेचे निरीक्षण करण्यासाठी महत्त्वाचे.',
     edibilityOrCautionEn: 'Completely harmless to tree bark (non-parasitic); valuable scientific biomonitor for buffer-zone air quality.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Pyxine_cocoes.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/62331867/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Lichenology Archive',
       license: 'CC BY-SA 4.0',
@@ -710,7 +710,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Smooth-barked forest trees (Jamun, Dhawada, Kusum) in shaded forest interiors',
     edibilityOrCautionMr: 'खाण्यायोग्य नाही — झाडाच्या सालीवरील नैसर्गिक निसर्ग-लिपी व स्वच्छ वन-परिसराची खूण.',
     edibilityOrCautionEn: 'Inedible natural bark artwork — indicator of undisturbed shaded forest microclimate.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Graphis_scripta_01.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/246587097/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Lichenology Archive',
       license: 'CC BY-SA 3.0',
@@ -751,7 +751,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     substrateEn: 'Mossy hill boulders and shaded deciduous tree bark',
     edibilityOrCautionMr: 'खडकावर माती तयार करणारी व शुद्ध हवा दर्शवणारी उपयुक्त लायकेन प्रजाती; उपटू नये.',
     edibilityOrCautionEn: 'Pioneer rock-weathering and clean-air indicator lichen; leave undisturbed in forest habitats.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Heterodermia_diademata.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/37469993/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Lichenology Archive',
       license: 'CC BY-SA 4.0',

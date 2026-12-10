@@ -56,7 +56,7 @@ import { healthMonitor } from '../services/healthMonitor';
 import { dbService } from '../services/db';
 import { toMarathiNumerals } from '../utils/translationEngine';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { auth, loginWithGoogle } from '../services/firebase';
+import { auth } from '../services/firebase';
 import { flushPendingRectificationsToFirestore } from '../services/rectificationSync';
 
 interface AiInspectorDashboardProps {
@@ -240,15 +240,12 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
     }
   };
 
-  const handleGoogleSyncSignIn = async () => {
+  const handleSyncPendingRectifications = async () => {
     setIsSigningIn(true);
     try {
-      const u = await loginWithGoogle();
-      if (u) {
-        await flushPendingRectificationsToFirestore();
-      }
+      await flushPendingRectificationsToFirestore();
     } catch (err: any) {
-      setTaskError(err?.message || 'Google login cancelled');
+      setTaskError(err?.message || 'Sync skipped');
     } finally {
       setIsSigningIn(false);
     }
@@ -777,22 +774,15 @@ export const AiInspectorDashboard: React.FC<AiInspectorDashboardProps> = ({
           </div>
 
           <div className="flex items-center space-x-2 shrink-0">
-            {authUser ? (
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
-                <Globe2 className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{currentLang === 'en' ? 'Global Cloud Sync Active' : 'सर्व वापरकर्त्यांसाठी सिंक सक्रिय'}</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={handleGoogleSyncSignIn}
-                disabled={isSigningIn}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 hover:bg-amber-200 text-stone-900 border border-amber-300 transition-colors cursor-pointer"
-              >
-                {isSigningIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogIn className="w-3.5 h-3.5" />}
-                <span>{currentLang === 'en' ? 'Sign in for Cloud Sync' : 'ग्लोबल सिंकसाठी Google लॉगिन'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleSyncPendingRectifications}
+              disabled={isSigningIn}
+              className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 transition-colors cursor-pointer"
+            >
+              {isSigningIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Globe2 className="w-3.5 h-3.5 text-emerald-700" />}
+              <span>{currentLang === 'en' ? 'Local + Cloud Sync' : 'स्थानिक व क्लाउड सिंक'}</span>
+            </button>
           </div>
         </div>
 

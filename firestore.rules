@@ -22,12 +22,39 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped app owner admins (require verified email) + trusted /admins/{uid} collection
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email in ['umapaulzagde@gmail.com', 'govind.mendhe@gmail.com']
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Trusted Administrator Registry (never client-writable to prevent privilege escalation)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
     function isValidObservation(data) {
-      return data.id is string && data.id.size() <= 128 &&
+      return data.keys().hasAll(['id', 'localName', 'imageUrl', 'userId', 'userName']) &&
+             data.keys().hasOnly([
+               'id', 'speciesId', 'localName', 'scientificName', 'imageUrl',
+               'location', 'notes', 'userId', 'userName', 'userEmail', 'userPhoto', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
              data.localName is string && data.localName.size() > 0 && data.localName.size() <= 200 &&
              data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 1000000 &&
-             data.userId is string && data.userId.size() <= 128 &&
-             data.userName is string && data.userName.size() <= 150 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() > 0 && data.userName.size() <= 150 &&
              (!('speciesId' in data) || (data.speciesId is string && data.speciesId.size() <= 128)) &&
              (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 200)) &&
              (!('location' in data) || (data.location is string && data.location.size() <= 200)) &&
@@ -38,10 +65,16 @@ service cloud.firestore {
     }
 
     function isValidChatMessage(data) {
-      return data.id is string && data.id.size() <= 128 &&
+      return data.keys().hasAll(['id', 'text', 'userId', 'userName']) &&
+             data.keys().hasOnly([
+               'id', 'text', 'localName', 'scientificName', 'imageUrl', 'location',
+               'replyToId', 'replyToText', 'replyToUser', 'userId', 'userName',
+               'userEmail', 'userPhoto', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
              data.text is string && data.text.size() > 0 && data.text.size() <= 5000 &&
-             data.userId is string && data.userId.size() <= 128 &&
-             data.userName is string && data.userName.size() <= 150 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() > 0 && data.userName.size() <= 150 &&
              (!('localName' in data) || (data.localName is string && data.localName.size() <= 200)) &&
              (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 200)) &&
              (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000000)) &&
@@ -66,40 +99,36 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(observationId) &&
-                       existing().userId == request.auth.uid &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().id == existing().id &&
-                       isValidObservation(incoming());
+                       isValidObservation(incoming()) &&
+                       (isAdmin() || existing().userId == request.auth.uid) &&
+                       incoming().userId == existing().userId &&
+                       incoming().id == existing().id;
 
       allow delete: if isSignedIn() &&
                        isValidId(observationId) &&
-                       existing().userId == request.auth.uid;
+                       (isAdmin() || existing().userId == request.auth.uid);
     }
 
     // Community Social Chat, Discussions & Questions
     match /community_chats/{messageId} {
-      // Readable by all users
       allow read: if true;
 
-      // Created by authenticated users (Compulsory Login)
       allow create: if isSignedIn() &&
                        isValidId(messageId) &&
                        incoming().id == messageId &&
                        incoming().userId == request.auth.uid &&
                        isValidChatMessage(incoming());
 
-      // Contributor can update their own message
       allow update: if isSignedIn() &&
                        isValidId(messageId) &&
-                       existing().userId == request.auth.uid &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().id == existing().id &&
-                       isValidChatMessage(incoming());
+                       isValidChatMessage(incoming()) &&
+                       (isAdmin() || existing().userId == request.auth.uid) &&
+                       incoming().userId == existing().userId &&
+                       incoming().id == existing().id;
 
-      // Contributor can delete their own message on request
       allow delete: if isSignedIn() &&
                        isValidId(messageId) &&
-                       existing().userId == request.auth.uid;
+                       (isAdmin() || existing().userId == request.auth.uid);
     }
 
     function isValidCommunitySpecies(data) {
@@ -160,8 +189,8 @@ service cloud.firestore {
     match /community_species/{speciesId} {
       allow read: if true;
 
-      // Any user (authenticated or zero-login field user / standalone APK) can submit a new species
-      // strictly validated against isValidCommunitySpecies; immutable for guest submissions.
+      // Authenticated users or zero-login field APK users can submit a new species
+      // strictly validated against isValidCommunitySpecies.
       allow create: if isValidId(speciesId) &&
                        incoming().id == speciesId &&
                        isValidCommunitySpecies(incoming()) &&
@@ -170,17 +199,41 @@ service cloud.firestore {
                          (!isSignedIn() && incoming().addedByUserId == 'community_guest')
                        );
 
+      // Creator OR verified app Admin can edit a user-added species
       allow update: if isSignedIn() &&
                        isValidId(speciesId) &&
                        isValidCommunitySpecies(incoming()) &&
-                       existing().addedByUserId == request.auth.uid &&
+                       (isAdmin() || existing().addedByUserId == request.auth.uid) &&
                        incoming().addedByUserId == existing().addedByUserId &&
                        incoming().id == existing().id &&
                        incoming().createdAt == existing().createdAt;
 
+      // Creator OR verified app Admin can permanently delete a user-added species globally
       allow delete: if isSignedIn() &&
                        isValidId(speciesId) &&
-                       existing().addedByUserId == request.auth.uid;
+                       (isAdmin() || existing().addedByUserId == request.auth.uid);
+    }
+
+    function isValidImageReport(data) {
+      return data.keys().hasAll(['id', 'speciesId', 'reportedImageUrl', 'reportedByUserId']) &&
+             data.keys().hasOnly([
+               'id', 'speciesId', 'speciesName', 'scientificName', 'reportedImageUrl',
+               'userReason', 'status', 'aiVerdict', 'rectifiedImageUrl', 'rectifiedThumbnailUrl',
+               'reportedByUserId', 'reportedByUserName', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.speciesId) &&
+             data.reportedImageUrl is string && data.reportedImageUrl.size() > 0 && data.reportedImageUrl.size() <= 1000000 &&
+             data.reportedByUserId is string && data.reportedByUserId.size() > 0 && data.reportedByUserId.size() <= 128 &&
+             (!('speciesName' in data) || (data.speciesName is string && data.speciesName.size() <= 200)) &&
+             (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 200)) &&
+             (!('userReason' in data) || (data.userReason is string && data.userReason.size() <= 2000)) &&
+             (!('status' in data) || (data.status in ['pending', 'investigating', 'rectified', 'verified_correct'])) &&
+             (!('aiVerdict' in data) || (data.aiVerdict is string && data.aiVerdict.size() <= 2000)) &&
+             (!('rectifiedImageUrl' in data) || (data.rectifiedImageUrl is string && data.rectifiedImageUrl.size() <= 1000000)) &&
+             (!('rectifiedThumbnailUrl' in data) || (data.rectifiedThumbnailUrl is string && data.rectifiedThumbnailUrl.size() <= 1000000)) &&
+             (!('reportedByUserName' in data) || (data.reportedByUserName is string && data.reportedByUserName.size() <= 150)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
     // Species Image Reports investigated & rectified by AI Botanical Inspector
@@ -190,16 +243,19 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
                        isValidId(reportId) &&
                        incoming().id == reportId &&
-                       incoming().reportedByUserId == request.auth.uid;
+                       incoming().reportedByUserId == request.auth.uid &&
+                       isValidImageReport(incoming());
 
       allow update: if isSignedIn() &&
                        isValidId(reportId) &&
-                       existing().reportedByUserId == request.auth.uid &&
-                       incoming().reportedByUserId == request.auth.uid;
+                       isValidImageReport(incoming()) &&
+                       (isAdmin() || existing().reportedByUserId == request.auth.uid) &&
+                       incoming().reportedByUserId == existing().reportedByUserId &&
+                       incoming().id == existing().id;
 
       allow delete: if isSignedIn() &&
                        isValidId(reportId) &&
-                       existing().reportedByUserId == request.auth.uid;
+                       (isAdmin() || existing().reportedByUserId == request.auth.uid);
     }
 
     function isValidSpeciesRectification(data) {
@@ -238,18 +294,16 @@ service cloud.firestore {
     match /species_rectifications/{rectificationId} {
       allow read: if true;
 
-      allow create: if isSignedIn() &&
-                       request.auth.token.email_verified == true &&
+      allow create: if isVerifiedUser() &&
                        isValidId(rectificationId) &&
                        incoming().id == rectificationId &&
                        isValidSpeciesRectification(incoming());
 
       allow update: if false;
 
-      allow delete: if isSignedIn() &&
-                       request.auth.token.email_verified == true &&
+      allow delete: if isVerifiedUser() &&
                        isValidId(rectificationId) &&
-                       existing().submittedByUid == request.auth.uid;
+                       (isAdmin() || existing().submittedByUid == request.auth.uid);
     }
 
     function isValidCommunitySpeciesAudio(data) {
@@ -287,16 +341,16 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(audioId) &&
+                       isValidCommunitySpeciesAudio(incoming()) &&
+                       (isAdmin() || existing().uploadedByUid == request.auth.uid) &&
                        incoming().id == existing().id &&
                        incoming().speciesId == existing().speciesId &&
                        incoming().lang == existing().lang &&
-                       incoming().uploadedByUid == request.auth.uid &&
-                       existing().uploadedByUid == request.auth.uid &&
-                       isValidCommunitySpeciesAudio(incoming());
+                       incoming().uploadedByUid == existing().uploadedByUid;
 
       allow delete: if isSignedIn() &&
                        isValidId(audioId) &&
-                       existing().uploadedByUid == request.auth.uid;
+                       (isAdmin() || existing().uploadedByUid == request.auth.uid);
     }
   }
 }

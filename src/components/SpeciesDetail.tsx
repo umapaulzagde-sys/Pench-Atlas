@@ -4371,19 +4371,35 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         />
       )}
 
-      {/* Simplified 3-Action Bottom Bar (Docked inside Flex Shell strictly above permanent 60px Banner Ad Slot) */}
+      {/* Restored 4-Action Bottom Navigation Bar (Back + Audio + Compare + Share, docked above 60px Banner Ad Slot) */}
       {(() => {
         const actionBarEl = (
           <nav
             aria-label={currentLang === 'mr' ? 'प्रजाती कृती पट्टी' : currentLang === 'hi' ? 'प्रजाति एक्शन बार' : 'Species actions'}
-            className="shrink-0 w-full max-w-full z-40 print:hidden bg-[#061810]/92 backdrop-blur-xl border-t border-white/12 px-3 py-2 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+            className="shrink-0 w-full max-w-full z-40 print:hidden bg-[#061810]/96 border-t border-white/12 px-2 py-1.5 shadow-[0_-4px_14px_rgba(0,0,0,0.36)]"
           >
-            <div className="w-full max-w-4xl mx-auto grid grid-cols-3 gap-2">
-              {/* 1. Audio (Play / Stop) */}
+            <div className="w-full max-w-4xl mx-auto grid grid-cols-4 gap-1.5">
+              {/* 1. Back Button (Restored) */}
+              <button
+                type="button"
+                onClick={() => {
+                  aiVoicePlayer.stop();
+                  onBack();
+                }}
+                className="min-h-[46px] px-1.5 py-1.5 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 bg-[var(--bg-surface-muted)] hover:bg-white/15 text-[var(--text-primary)] border border-[var(--border-subtle)] font-bold text-[11px] sm:text-sm active:scale-95 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0"
+                aria-label={currentLang === 'mr' ? 'मागे जा' : currentLang === 'hi' ? 'वापस जाएँ' : 'Back'}
+              >
+                <ArrowLeft className="w-[18px] h-[18px] text-emerald-300 shrink-0" />
+                <span className="truncate max-w-full">
+                  {currentLang === 'mr' ? 'मागे' : currentLang === 'hi' ? 'वापस' : 'Back'}
+                </span>
+              </button>
+
+              {/* 2. Audio (Play / Stop) */}
               <button
                 type="button"
                 onClick={handleToggleTopVoice}
-                className={`min-h-[46px] px-2.5 py-2 rounded-2xl flex items-center justify-center gap-1.5 sm:gap-2 font-extrabold text-xs sm:text-sm shadow-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0 ${
+                className={`min-h-[46px] px-1.5 py-1.5 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 font-extrabold text-[11px] sm:text-sm shadow-sm active:scale-95 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0 ${
                   isVoicePlaying || isVoiceConnecting
                     ? 'bg-[var(--brand-accent)] text-[#1A1202]'
                     : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-[#041B0F]'
@@ -4401,36 +4417,36 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 ) : (
                   <Volume2 className="w-[18px] h-[18px] shrink-0" />
                 )}
-                <span className="truncate">
+                <span className="truncate max-w-full">
                   {isVoicePlaying || isVoiceConnecting
                     ? currentLang === 'mr' ? 'थांबवा' : currentLang === 'hi' ? 'रोकें' : 'Stop'
                     : currentLang === 'mr' ? 'ऐका' : currentLang === 'hi' ? 'सुनें' : 'Listen'}
                 </span>
               </button>
 
-              {/* 2. Compare */}
+              {/* 3. Compare */}
               <button
                 type="button"
                 onClick={() => onCompareWith(species)}
-                className="min-h-[46px] px-2.5 py-2 rounded-2xl flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] text-[var(--text-primary)] hover:text-[var(--brand-primary)] border border-[var(--border-subtle)] font-bold text-xs sm:text-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0"
+                className="min-h-[46px] px-1.5 py-1.5 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-primary-soft)] text-[var(--text-primary)] hover:text-[var(--brand-primary)] border border-[var(--border-subtle)] font-bold text-[11px] sm:text-sm active:scale-95 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] min-w-0"
                 aria-label={t('compareWith', currentLang)}
               >
                 <GitCompare className="w-[18px] h-[18px] text-[var(--brand-primary)] shrink-0" />
-                <span className="truncate">
+                <span className="truncate max-w-full">
                   {currentLang === 'mr' ? 'तुलना' : currentLang === 'hi' ? 'तुलना' : 'Compare'}
                 </span>
               </button>
 
-              {/* 3. Share */}
+              {/* 4. Share */}
               <button
                 type="button"
                 onClick={handleShareSpecies}
-                className="min-h-[46px] px-2.5 py-2 rounded-2xl flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-accent-soft)] text-[var(--text-primary)] hover:text-[var(--brand-accent)] border border-[var(--border-subtle)] font-bold text-xs sm:text-sm active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] min-w-0"
+                className="min-h-[46px] px-1.5 py-1.5 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 bg-[var(--bg-surface-muted)] hover:bg-[var(--brand-accent-soft)] text-[var(--text-primary)] hover:text-[var(--brand-accent)] border border-[var(--border-subtle)] font-bold text-[11px] sm:text-sm active:scale-95 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] min-w-0"
                 aria-label={currentLang === 'mr' ? 'शेअर करा' : currentLang === 'hi' ? 'शेयर करें' : 'Share'}
               >
                 <Share2 className="w-[18px] h-[18px] text-[var(--brand-accent)] shrink-0" />
-                <span className="truncate">
-                  {currentLang === 'mr' ? 'शेअर करा' : currentLang === 'hi' ? 'शेयर करें' : 'Share'}
+                <span className="truncate max-w-full">
+                  {currentLang === 'mr' ? 'शेअर' : currentLang === 'hi' ? 'शेयर' : 'Share'}
                 </span>
               </button>
             </div>

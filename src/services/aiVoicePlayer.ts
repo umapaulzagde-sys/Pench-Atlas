@@ -87,6 +87,7 @@ class AiVoicePlayerService {
   private streamFinished = false;
   private pcmMemoryCache = new Map<string, Uint8Array>();
   private bundledAudioMissCache = new Set<string>();
+  private bundledAudioAvailability: 'unknown' | 'available' | 'absent' = 'unknown';
   private listeners = new Set<Listener>();
   private pendingReplayArgs: {
     speciesId: string;
@@ -136,13 +137,18 @@ class AiVoicePlayerService {
         }
       } catch {}
 
+      // Pre-probe whether bundled Kore AI clips exist in ./bundled-media/audio/ (APK/AAB) so tile taps never wait on 404s
+      void this.probeBundledAudioAvailability();
+
       window.addEventListener(NATIVE_MEDIA_UPDATED_EVENT, (ev: Event) => {
         const detail = (ev as CustomEvent<{ kind?: string }>).detail;
         if (!detail?.kind || detail.kind === 'audio') {
           this.pcmMemoryCache.clear();
           this.bundledAudioMissCache.clear();
+          this.bundledAudioAvailability = 'unknown';
           clearOfflineVoiceKeyIndex();
           void hydrateOfflineVoiceKeyIndex();
+          void this.probeBundledAudioAvailability();
         }
       });
 
@@ -312,6 +318,12 @@ class AiVoicePlayerService {
    */
   public unlockAudio(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    // Eagerly warm device TTS voice list inside user gesture so fallback TTS has 0ms voice-lookup delay
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices?.();
+      } catch {}
+    }
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return null;
     if (!this.audioCtx) {
@@ -601,13 +613,49 @@ class AiVoicePlayerService {
   }
 
   /**
-   * Priority 2: Attempts to load bundled static Kore audio from `public/bundled-media/audio/`
+   * Startup fast probe: checks once whether `./bundled-media/audio/` Kore AI clips are bundled
+   * inside the APK/AAB (takes ~3ms locally). When present, first-tap playback plays genuine Kore AI
+   * sound immediately; when absent (dev web preview), skips 404 probes for 0ms instant speech.
+   */
+  private async probeBundledAudioAvailability(): Promise<void> {
+    const sampleUrls = [
+      './bundled-media/audio/dichanthium_annulatum.mp3',
+      './bundled-media/audio/madhuca_longifolia.mp3',
+      './bundled-media/audio/tectona_grandis.mp3',
+      './bundled-media/audio/dichanthium_annulatum.wav'
+    ];
+    try {
+      const checks = await Promise.all(
+        sampleUrls.map(async (url) => {
+          try {
+            const res = await fetch(url, {
+              method: 'HEAD',
+              signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(300) : undefined
+            });
+            if (!res.ok) return false;
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            return !ct.includes('text/html');
+          } catch {
+            return false;
+          }
+        })
+      );
+      this.bundledAudioAvailability = checks.some(Boolean) ? 'available' : 'absent';
+    } catch {
+      this.bundledAudioAvailability = 'absent';
+    }
+  }
+
+  /**
+   * Priority 2: Loads bundled static Kore AI audio from `public/bundled-media/audio/`
    * (supports ultra-compact `.mp3`, `.ogg`, `.m4a` as well as legacy `.wav` / `.pcm`).
    */
   private async tryReadBundledStaticAudio(
     speciesId: string,
     lang: Language
   ): Promise<Uint8Array | null> {
+    if (this.bundledAudioAvailability === 'absent') return null;
+
     const safeId = speciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
     const cacheKey = `${safeId}::${lang}`;
     if (this.bundledAudioMissCache.has(cacheKey)) return null;
@@ -628,7 +676,7 @@ class AiVoicePlayerService {
       candidates.map(async (url) => {
         try {
           const res = await fetch(url, {
-            signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(400) : undefined
+            signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(320) : undefined
           });
           if (!res.ok) return null;
           const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -642,7 +690,10 @@ class AiVoicePlayerService {
     );
 
     const hit = results.find((r) => r !== null) ?? null;
-    if (hit) return hit;
+    if (hit) {
+      this.bundledAudioAvailability = 'available';
+      return hit;
+    }
 
     this.bundledAudioMissCache.add(cacheKey);
     return null;
@@ -1221,7 +1272,7 @@ class AiVoicePlayerService {
       this.offlinePauseTimer = setTimeout(() => {
         this.offlinePauseTimer = null;
         go();
-      }, 220);
+      }, 60);
     }
   }
 
@@ -1425,15 +1476,20 @@ class AiVoicePlayerService {
       return;
     }
 
-    // FAST PATH 1 (0ms Synchronous): If no local Kore clip is installed on device/vault,
-    // start Native Android / Browser TTS IMMEDIATELY inside the user's click gesture (zero await, zero network stall!)
+    // FAST PATH 1 (0ms Synchronous): Only skip straight to device TTS when we KNOW
+    // there is no extracted native Kore file, no IndexedDB Kore clip, AND no bundled Kore audio pack
     const hasNativeSync = hasNativeAudioFileSync(params.speciesId, params.lang);
     const vaultHydrated = isOfflineVoiceKeyIndexHydrated();
     const hasVaultSync = vaultHydrated
       ? hasOfflineVoiceClipSync(params.speciesId, params.lang, voice)
       : false;
+    const mightHaveBundled =
+      this.bundledAudioAvailability !== 'absent' &&
+      !this.bundledAudioMissCache.has(
+        `${params.speciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}::${params.lang}`
+      );
 
-    if (!hasNativeSync && vaultHydrated && !hasVaultSync) {
+    if (!hasNativeSync && vaultHydrated && !hasVaultSync && !mightHaveBundled) {
       // Mark active immediately so SpeciesDetail handoff knows playback has already started
       this.setState({
         status: 'playing',
@@ -1449,25 +1505,20 @@ class AiVoicePlayerService {
         deferAfterCancel: wasWebSpeechActive
       });
 
-      // Non-blocking background check: cache any bundled or cloud Kore clip for instant Kore voice on next open
-      void this.tryReadBundledStaticAudio(params.speciesId, params.lang).then((bundled) => {
-        if (bundled && bundled.byteLength > 200) {
-          this.pcmMemoryCache.set(memKey, bundled);
-          void saveOfflineVoiceClip(params.speciesId, params.lang, voice, bundled).catch(() => {});
-        } else if (hasNetwork) {
-          void fetchCommunitySpeciesAudio(params.speciesId, params.lang)
-            .then((cloudKoreWav) => {
-              if (cloudKoreWav && cloudKoreWav.byteLength > 200) {
-                this.pcmMemoryCache.set(memKey, cloudKoreWav);
-              }
-            })
-            .catch(() => {});
-        }
-      });
+      // Non-blocking background check: cache any cloud community Kore clip for next tap
+      if (hasNetwork) {
+        void fetchCommunitySpeciesAudio(params.speciesId, params.lang)
+          .then((cloudKoreWav) => {
+            if (cloudKoreWav && cloudKoreWav.byteLength > 200) {
+              this.pcmMemoryCache.set(memKey, cloudKoreWav);
+            }
+          })
+          .catch(() => {});
+      }
       return;
     }
 
-    // Mark connecting immediately while local Kore bytes load (~5-15ms)
+    // Mark connecting immediately while local Kore AI bytes load (~3-12ms from APK/IndexedDB/Native)
     this.setState({
       status: 'connecting',
       activeSpeciesId: params.speciesId,
@@ -1480,7 +1531,7 @@ class AiVoicePlayerService {
       try {
         await Promise.race([
           ctx.resume(),
-          new Promise((resolve) => setTimeout(resolve, 120))
+          new Promise((resolve) => setTimeout(resolve, 90))
         ]);
       } catch {}
     }
@@ -1504,18 +1555,38 @@ class AiVoicePlayerService {
     }
 
     // PRIORITY 1B: IndexedDB Offline AI Voice Vault (strictly Kore persona)
-    const vaultPcm = await getOfflineVoiceClip(params.speciesId, params.lang, voice);
-    if (token !== this.playbackToken) return;
-    if (ctx && vaultPcm && vaultPcm.byteLength > 200) {
-      this.pcmMemoryCache.set(memKey, vaultPcm);
-      if (ctx.state === 'suspended' && params.isAutoStart) {
-        this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
-        this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
-        this.attachOneTimeGestureResume();
+    if (!vaultHydrated || hasVaultSync) {
+      const vaultPcm = await getOfflineVoiceClip(params.speciesId, params.lang, voice).catch(() => null);
+      if (token !== this.playbackToken) return;
+      if (ctx && vaultPcm && vaultPcm.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, vaultPcm);
+        if (ctx.state === 'suspended' && params.isAutoStart) {
+          this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
+          this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
+          this.attachOneTimeGestureResume();
+          return;
+        }
+        this.playCachedPcm(params.speciesId, vaultPcm, ctx, token, 'offline_ai_vault');
         return;
       }
-      this.playCachedPcm(params.speciesId, vaultPcm, ctx, token, 'offline_ai_vault');
-      return;
+    }
+
+    // PRIORITY 1C: Bundled Static Kore AI Audio inside the APK/AAB (`./bundled-media/audio/<species_id>.mp3`)
+    if (mightHaveBundled) {
+      const bundledBytes = await this.tryReadBundledStaticAudio(params.speciesId, params.lang).catch(() => null);
+      if (token !== this.playbackToken) return;
+      if (ctx && bundledBytes && bundledBytes.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, bundledBytes);
+        void saveOfflineVoiceClip(params.speciesId, params.lang, voice, bundledBytes).catch(() => {});
+        if (ctx.state === 'suspended' && params.isAutoStart) {
+          this.pendingReplayArgs = { speciesId: params.speciesId, text: cleanText, lang: params.lang, voiceName: voice };
+          this.setState({ status: 'awaiting_gesture', activeSpeciesId: params.speciesId, engine: 'offline_ai_vault', isCurrentSavedOffline: true });
+          this.attachOneTimeGestureResume();
+          return;
+        }
+        this.playCachedPcm(params.speciesId, bundledBytes, ctx, token, 'offline_ai_vault');
+        return;
+      }
     }
 
     // PRIORITY 2: Instant Offline Native Android TTS / Browser SpeechSynthesis (never block on Firestore!)

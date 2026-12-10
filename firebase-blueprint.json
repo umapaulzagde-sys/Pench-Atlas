@@ -280,9 +280,24 @@
         "uploadedByUid",
         "createdAt"
       ]
+    },
+    "admin_role": {
+      "title": "AdminRole",
+      "description": "Trusted administrator grant document used by Firestore security rules for global moderation of community species, observations, and chat",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "grantedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "role"]
     }
   },
   "firestore": {
+    "/admins/{adminUid}": {
+      "schema": "admin_role",
+      "description": "Server-provisioned administrator access list; read-only to self or admin and never client-writable."
+    },
     "/observations/{observationId}": {
       "schema": "species_observation",
       "description": "Public community submissions of grass and legume photos, local names, and field observations visible to all users."

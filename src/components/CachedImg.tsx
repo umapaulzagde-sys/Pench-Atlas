@@ -430,10 +430,13 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
     return null;
   }
 
-  const progressiveBlurClass =
+  const progressiveClass =
     lowBandwidthMode === 'progressive' && isShowingPlaceholderThumb && queueMode !== 'offline'
-      ? 'blur-[2px] scale-[1.01] transition-all duration-300'
-      : 'transition-all duration-300';
+      ? 'opacity-85 transition-opacity duration-200'
+      : 'transition-opacity duration-200';
+
+  const effectiveLoading = rest.loading ?? (lowBandwidthMode === 'thumbnail' ? 'lazy' : 'eager');
+  const effectiveDecoding = rest.decoding ?? 'async';
 
   return (
     <img
@@ -441,9 +444,11 @@ export const CachedImg = React.forwardRef<HTMLImageElement, CachedImgProps>(({
       src={resolvedSrc || currentCandidate || undefined}
       alt={alt}
       referrerPolicy={referrerPolicy}
+      loading={effectiveLoading}
+      decoding={effectiveDecoding}
       onLoad={onLoad}
       onError={handleImgError}
-      className={`${className} ${progressiveBlurClass}`.trim()}
+      className={`${className} ${progressiveClass}`.trim()}
       {...rest}
     />
   );

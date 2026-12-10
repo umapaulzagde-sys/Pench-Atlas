@@ -40,7 +40,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     partsUsedMr: 'मुळे व जाडसर पाने (पारंपरिक रास्ना औषधी वापर)',
     medicinalUses: 'Traditionally used in Vidarbha and Satpura folk medicine as Rasna for joint pain, earache (warmed leaf juice), and nervous disorders. Protected wild orchid — observe without uprooting.',
     medicinalUsesMr: 'विदर्भ व सातपुड्यात पारंपरिकदृष्ट्या सांधेदुखीवर (रास्ना) व कानदुखीवर कोमट पानांचा रस वापरला जातो. हे दुर्मीळ वन्य ऑर्किड असल्याने जंगलातून उपटू नये.',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Vanda_tessellata_02.JPG',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/698512418/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -79,7 +79,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'epiphyte_vanda',
     hostTreesMr: 'सागवान, मोह, ऐन व धावडा वृक्षांच्या उंच फांद्यांवर (अधिपादप)',
     hostTreesEn: 'Teak, Mahua, Terminalia & Anogeissus upper branches (Epiphyte)',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Vanda_testacea_flower.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/120176114/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -118,7 +118,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'epiphyte_vanda',
     hostTreesMr: 'आंबा, जांभूळ, ऐन व शेवाळलेल्या जुन्या झाडांवर (अधिपादप)',
     hostTreesEn: 'Mango, Jamun, Terminalia & mossy old-growth branches (Epiphyte)',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Aerides_maculosa.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/680054854/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -276,7 +276,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'parasitic_plant',
     hostTreesMr: 'पळस, सागवान, ऐन, धावडा व आवळा वृक्षांच्या फांद्यांवर (अर्ध-परजीवी)',
     hostTreesEn: 'Butea, Teak, Terminalia, Anogeissus & Amla branches (Stem Hemi-Parasite)',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Scurrula_parasitica_01.JPG',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/249896857/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -358,7 +358,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'सागवान, ऐन, सालई व दऱ्यांमधील उंच वनवृक्षांवर चढणारी महावेल',
     hostTreesEn: 'Climbs tall Teak, Terminalia & valley canopy trees via strong tendrils',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Bauhinia_vahlii_leaves.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/675596850/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -395,7 +395,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'सागवान, ऐन, पळस व बिबळा वृक्षांच्या खोडाभोवती गुंडाळणारी महावेल',
     hostTreesEn: 'Twines robustly around Teak, Terminalia, Palas & canopy trees',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ventilago_denticulata_fruit.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/249127586/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -432,7 +432,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'नाल्याकाठची झाडे, बांबू व जंगल कडेच्या वृक्षांवर पसरणारी काष्ठमय वेल',
     hostTreesEn: 'Drapes over streamside trees, bamboo clumps & woodland margins',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Combretum_albidum_fruits.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/114833306/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -469,7 +469,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'जंगल कडेची झाडे, झुडपे व कुरण सीमेवर आधार घेऊन वाढणारी काटेरी वेल',
     hostTreesEn: 'Scrambles over forest-edge shrubs, meadow borders & small trees',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ziziphus_oenopolia_fruits.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/448530047/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -510,7 +510,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'जंगलातील झुडपे, बांबू व मध्यम वृक्षांच्या सावलीत वाढणारी वेल',
     hostTreesEn: 'Twines over forest undergrowth shrubs, bamboo & shaded saplings',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ichnocarpus_frutescens_flowers.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/436748746/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -547,7 +547,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'झुडपे, बाभळ, बोर व जंगल कडेच्या वृक्षांवर चढणारी दूधवेल',
     hostTreesEn: 'Climbs forest-edge shrubs, Acacias, Ziziphus & dry deciduous trees',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Cryptolepis_buchananii_fruit.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/256879655/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -588,7 +588,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'जंगल कडेची झुडपे, बोर, हिवर व कुंपणांवर पसरणारी वेल',
     hostTreesEn: 'Twines over dry scrub bushes, hedges & meadow-edge trees',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Cocculus_hirsutus_01.JPG',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/344224895/large.jpg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -628,7 +628,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'दऱ्यांमधील उंच सागवान, ऐन व धावडा वृक्षांवर चढणारी महावेल',
     hostTreesEn: 'Climbs tall Teak, Terminalia & moist ravine forest canopies',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Millettia_extensa_flowers.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/105508263/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',
@@ -665,7 +665,7 @@ export const creepersAndParasitesSpecies: GrassSpecies[] = [
     climberParasiteCategory: 'forest_creeper',
     hostTreesMr: 'बांबू, नाल्याकाठची झुडपे व ओलसर दऱ्यांतील वृक्षांवर तंतूंनी चढणारी वेल',
     hostTreesEn: 'Climbs bamboo, streamside shrubs & moist valley trees with paired tendrils',
-    defaultPhotoUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Smilax_zeylanica_berries.jpg',
+    defaultPhotoUrl: 'https://inaturalist-open-data.s3.amazonaws.com/photos/35536944/large.jpeg',
     photoAttribution: {
       photographer: 'Wikimedia Botanical Archive',
       license: 'CC BY-SA 4.0',

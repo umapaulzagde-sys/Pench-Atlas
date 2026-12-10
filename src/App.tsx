@@ -4,12 +4,11 @@
  * Compiled by Govind Mendhe, Forest Guard, Pench Tiger Reserve
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, startTransition } from 'react';
 import {
   Home,
   Compass,
-  Settings,
-  PlusCircle
+  Settings
 } from 'lucide-react';
 import {
   GrassSpecies,
@@ -38,7 +37,6 @@ import { SpeciesDetail } from './components/SpeciesDetail';
 import { SpeciesCompareModal } from './components/SpeciesCompareModal';
 import { IdentifyView } from './components/IdentifyView';
 import { SettingsView } from './components/SettingsView';
-import { AddSpeciesView } from './components/AddSpeciesView';
 import { AppSplashScreen } from './components/AppSplashScreen';
 import { AboutDialogModal } from './components/AboutDialogModal';
 import { HealthMonitorModal } from './components/HealthMonitorModal';
@@ -48,7 +46,8 @@ import { purgeSvgPhotosFromCache } from './services/wikimedia';
 import {
   subscribeToCommunitySpecies,
   fetchServerCustomSpecies,
-  flushPendingCommunitySpecies
+  flushPendingCommunitySpecies,
+  getPendingCommunitySpeciesIds
 } from './services/communitySpecies';
 import { aiVoicePlayer } from './services/aiVoicePlayer';
 import { buildDetailedSpeciesVoiceScript } from './utils/speciesVoiceScript';
@@ -57,11 +56,7 @@ import { subscribeToCommunityObservations, CommunityObservation } from './servic
 import { mapObservationsToSpeciesPhotos } from './utils/speciesResolver';
 import { triggerGoogleTranslate, rescanGoogleTranslate } from './utils/googleTranslateHelper';
 import { initAndroidAdaptiveBanner, isNativeAndroidPlatform } from './services/admobService';
-import { onAuthStateChanged } from 'firebase/auth';
-import {
-  auth,
-  isFirestoreOfflineMode
-} from './services/firebase';
+import { isFirestoreOfflineMode } from './services/firebase';
 import { applyBotanicalCorrections } from './services/aiInspector';
 import {
   subscribeToGlobalRectifications,
@@ -81,7 +76,7 @@ import {
 import { initFontScaleListener } from './utils/fontScale';
 import { initSunlightMode } from './utils/sunlightMode';
 
-type TabType = 'species' | 'identify' | 'add_species' | 'settings';
+type TabType = 'species' | 'identify' | 'settings';
 
 export default function App() {
   // Navigation
@@ -222,7 +217,7 @@ export default function App() {
         setActiveTab('species');
         setPlantTypeFilter(shortcutCategory as PlantTypeFilterType);
         setSpeciesViewMode('category');
-      } else if (shortcutTab === 'identify' || shortcutTab === 'settings' || shortcutTab === 'add_species') {
+      } else if (shortcutTab === 'identify' || shortcutTab === 'settings') {
         setActiveTab(shortcutTab);
       }
 
@@ -434,18 +429,55 @@ export default function App() {
         .catch(() => {});
     });
 
-    const unsubSpecies = subscribeToCommunitySpecies((cloudSpecies) => {
-      if (cloudSpecies.length > 0) {
-        setAllSpecies((prev) => {
-          const map = new Map(prev.map((s) => [s.id, s]));
-          cloudSpecies.forEach((cs) => {
-            map.set(cs.id, cs);
-          });
-          return Array.from(map.values());
+    const coreSpeciesIdSet = new Set(coreGrassSpecies.map((s) => s.id));
+    const unsubSpecies = subscribeToCommunitySpecies((cloudSpecies, meta) => {
+      const cloudIdSet = new Set(cloudSpecies.map((cs) => cs.id));
+      const pendingIdSet = getPendingCommunitySpeciesIds();
+      const isAuthoritativeServerSnapshot = !meta?.fromCache;
+
+      setAllSpecies((prev) => {
+        const map = new Map<string, GrassSpecies>();
+        // Keep all built-in core species and any local unsynced pending drafts
+        prev.forEach((s) => {
+          const isCommunityDynamic = Boolean(s.isDynamicallyLoaded || s.addedByUserId) && !coreSpeciesIdSet.has(s.id);
+          if (!isCommunityDynamic) {
+            map.set(s.id, s);
+          } else if (!isAuthoritativeServerSnapshot || cloudIdSet.has(s.id) || pendingIdSet.has(s.id)) {
+            map.set(s.id, s);
+          }
         });
-        // Persist incoming community species to local IndexedDB so all users keep viewing them offline
+        // Apply all current Cloud Firestore community species
         cloudSpecies.forEach((cs) => {
-          dbService.saveDynamicSpecies(cs).catch(() => {});
+          map.set(cs.id, cs);
+        });
+        return Array.from(map.values());
+      });
+
+      // Persist active cloud community species to local IndexedDB for offline access
+      cloudSpecies.forEach((cs) => {
+        dbService.saveDynamicSpecies(cs).catch(() => {});
+      });
+
+      // When an authoritative server snapshot arrives, purge any community species deleted by Admin/creator from IndexedDB
+      if (isAuthoritativeServerSnapshot) {
+        dbService.getAllDynamicSpecies()
+          .then((localDynamic) => {
+            localDynamic.forEach((ds) => {
+              const isCore = coreSpeciesIdSet.has(ds.id);
+              if (!isCore && !cloudIdSet.has(ds.id) && !pendingIdSet.has(ds.id)) {
+                dbService.deleteDynamicSpecies(ds.id).catch(() => {});
+              }
+            });
+          })
+          .catch(() => {});
+
+        setInspectedSpecies((current) => {
+          if (!current) return current;
+          const isCommunityDynamic = Boolean(current.isDynamicallyLoaded || current.addedByUserId) && !coreSpeciesIdSet.has(current.id);
+          if (isCommunityDynamic && !cloudIdSet.has(current.id) && !pendingIdSet.has(current.id)) {
+            return null;
+          }
+          return current;
         });
       }
     });
@@ -460,20 +492,11 @@ export default function App() {
     }
     const handleOnlineFlush = () => {
       flushPendingCommunitySpecies().catch(() => {});
-      if (auth.currentUser && !isFirestoreOfflineMode()) {
+      if (!isFirestoreOfflineMode()) {
         flushPendingRectificationsToFirestore().catch(() => {});
       }
     };
     window.addEventListener('online', handleOnlineFlush);
-
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
-      if (user && !isFirestoreOfflineMode()) {
-        flushPendingRectificationsToFirestore().catch(() => {});
-      }
-      if (!isFirestoreOfflineMode()) {
-        flushPendingCommunitySpecies().catch(() => {});
-      }
-    });
 
     const unsubscribe = healthMonitor.subscribe((state) => {
       setMonitorState(state);
@@ -484,7 +507,6 @@ export default function App() {
       unsubSpecies();
       unsubObservations();
       unsubRectifications();
-      unsubAuth();
       unsubscribe();
       healthMonitor.stopAutonomousLoop();
     };
@@ -556,27 +578,82 @@ export default function App() {
     }
   };
 
-  const handleLanguageChange = (lang: Language) => {
-    userSelectedLangThisSessionRef.current = true;
-    const updated = { ...settings, language: lang };
-    setSettings(updated);
-    dbService.saveSettings(updated);
-    try {
-      localStorage.setItem('lang', lang);
-      localStorage.setItem('app_language', lang);
-    } catch {}
-    document.documentElement.lang = lang;
-  };
+  const speciesByIdMap = useMemo(() => {
+    const map = new Map<string, GrassSpecies>();
+    for (const sp of allSpecies) {
+      map.set(sp.id, sp);
+    }
+    return map;
+  }, [allSpecies]);
 
-  // Run full-page Layer 2 DOM translation strictly AFTER React commits language changes
+  const handleLanguageChange = useCallback((lang: Language) => {
+    userSelectedLangThisSessionRef.current = true;
+    document.documentElement.lang = lang;
+    startTransition(() => {
+      setSettings((prev) => {
+        const updated = { ...prev, language: lang };
+        setTimeout(() => {
+          dbService.saveSettings(updated);
+          try {
+            localStorage.setItem('lang', lang);
+            localStorage.setItem('app_language', lang);
+          } catch {}
+        }, 0);
+        return updated;
+      });
+    });
+  }, []);
+
+  const openSpeciesDetail = useCallback(
+    (sp: GrassSpecies, saveScroll: boolean = true) => {
+      if (saveScroll) {
+        savedScrollPos.current = getAppViewportScrollTop();
+      }
+      // Keep audio unlock & playback trigger synchronous inside the tap gesture for instant 0ms AI sound
+      aiVoicePlayer.unlockAudio();
+      const lang = settings.language;
+      const target = speciesByIdMap.get(sp.id) || sp;
+
+      const vSnap = aiVoicePlayer.getSnapshot();
+      if (vSnap.autoPlayEnabled) {
+        const briefing = buildDetailedSpeciesVoiceScript(target, lang);
+        const isQuick = vSnap.briefingMode === 'quick';
+        const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
+        if (spokenText) {
+          void aiVoicePlayer.speak({
+            speciesId: target.id,
+            text: spokenText,
+            lang,
+            voiceName: vSnap.voicePersona,
+            isAutoStart: false,
+            isQuickMode: isQuick
+          });
+        }
+      }
+
+      // Paint SpeciesDetail immediately (audio is already active so SpeciesDetail's useEffect won't restart it)
+      setLastViewedSpeciesId(target.id);
+      setInspectedSpecies(target);
+      scrollAppViewportTo(0, 'instant');
+    },
+    [settings.language, speciesByIdMap]
+  );
+
+  // Run Layer 2 DOM translation strictly AFTER React paints language changes (non-blocking)
   useEffect(() => {
     document.documentElement.lang = settings.language;
-    triggerGoogleTranslate(settings.language);
+    const timer = window.setTimeout(() => {
+      triggerGoogleTranslate(settings.language);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [settings.language]);
 
-  // Rescan newly mounted views/modals cleanly
+  // Rescan newly mounted views/modals cleanly off the tap frame
   useEffect(() => {
-    rescanGoogleTranslate(settings.language);
+    const timer = window.setTimeout(() => {
+      rescanGoogleTranslate(settings.language);
+    }, 16);
+    return () => window.clearTimeout(timer);
   }, [
     activeTab,
     speciesViewMode,
@@ -618,7 +695,7 @@ export default function App() {
       >
         <div className="w-full max-w-7xl mx-auto px-3 pt-2.5 pb-6 sm:px-5 sm:pt-5 min-w-0">
         {inspectedSpecies ? (() => {
-          const liveSpecies = allSpecies.find((s) => s.id === inspectedSpecies.id) || inspectedSpecies;
+          const liveSpecies = speciesByIdMap.get(inspectedSpecies.id) || inspectedSpecies;
           return (
             <SpeciesDetail
               species={liveSpecies}
@@ -631,29 +708,7 @@ export default function App() {
                 setInspectedSpecies(null);
               }}
               onCompareWith={(sp, lookAlike) => setComparingPair({ first: sp, second: lookAlike })}
-              onSelectSpecies={(nextSp) => {
-                aiVoicePlayer.unlockAudio();
-                const vSnap = aiVoicePlayer.getSnapshot();
-                if (vSnap.autoPlayEnabled) {
-                  const target = allSpecies.find((s) => s.id === nextSp.id) || nextSp;
-                  const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                  const isQuick = vSnap.briefingMode === 'quick';
-                  const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
-                  if (spokenText) {
-                    void aiVoicePlayer.speak({
-                      speciesId: target.id,
-                      text: spokenText,
-                      lang: settings.language,
-                      voiceName: vSnap.voicePersona,
-                      isAutoStart: false,
-                      isQuickMode: isQuick
-                    });
-                  }
-                }
-                setLastViewedSpeciesId(nextSp.id);
-                setInspectedSpecies(nextSp);
-                scrollAppViewportTo(0, 'instant');
-              }}
+              onSelectSpecies={(nextSp) => openSpeciesDetail(nextSp, false)}
               onPhotosUpdated={reloadPhotos}
             />
           );
@@ -668,56 +723,74 @@ export default function App() {
                   currentLang={settings.language}
                   lastViewedSpeciesId={lastViewedSpeciesId}
                   onOpenCategory={(category, options) => {
-                    setPlantTypeFilter(category);
+                    scrollAppViewportTo(0, 'instant');
+                    startTransition(() => {
+                      setPlantTypeFilter(category);
+                      setForageFilter('all');
+                      setTreeSubFilter('all');
+                      setWeedSubFilter('all');
+                      setMedicinalSubFilter(options?.medicinalSub ?? 'all');
+                      setTasteFilter('all');
+                      setShowTastePills(false);
+                      setOnlyFavorites(Boolean(options?.onlyFavs));
+                      setSelectedMonthId(options?.monthId ?? null);
+                      setOpenCalendarOnCategory(Boolean(options?.openCalendar));
+                      setSpeciesSearchTerm('');
+                      setSpeciesViewMode('category');
+                    });
+                  }}
+                  onSelectSpecies={(sp) => openSpeciesDetail(sp, true)}
+                  onOpenIdentify={(subTab = 'toughKey') => {
+                    scrollAppViewportTo(0, 'instant');
+                    startTransition(() => {
+                      setIdentifyInitialSubTab(subTab);
+                      setInspectedSpecies(null);
+                      setActiveTab('identify');
+                    });
+                  }}
+                  onOpenTranslator={() => setShowTranslatorModal(true)}
+                  onOpenSettings={() => {
+                    scrollAppViewportTo(0, 'instant');
+                    startTransition(() => {
+                      setInspectedSpecies(null);
+                      setActiveTab('settings');
+                    });
+                  }}
+                  onOpenAbout={() => setShowAboutModal(true)}
+                  onOpenOfflineDownload={() => {
+                    setIsFirstTimeOfflinePrompt(false);
+                    setShowOfflineDownloadModal(true);
+                  }}
+                  onNewSpeciesAdded={(newSp) => {
+                    // Append cleanly (never prepend to top) so SpeciesList arrangement rules place it in its proper category order
+                    setAllSpecies((prev) => [...prev.filter((s) => s.id !== newSp.id), newSp]);
+                    reloadPhotos();
+                  }}
+                  onOpenInCategoryList={(sp) => {
+                    const targetCat: PlantTypeFilterType =
+                      sp.plantType === 'tree' ||
+                      sp.plantType === 'medicinal' ||
+                      sp.plantType === 'weed' ||
+                      sp.plantType === 'climber_parasite' ||
+                      sp.plantType === 'fungi_algae_lichen' ||
+                      sp.plantType === 'legume'
+                        ? sp.plantType
+                        : 'grass';
+                    setPlantTypeFilter(targetCat);
                     setForageFilter('all');
                     setTreeSubFilter('all');
                     setWeedSubFilter('all');
-                    setMedicinalSubFilter(options?.medicinalSub ?? 'all');
+                    setMedicinalSubFilter('all');
                     setTasteFilter('all');
-                    setShowTastePills(false);
-                    setOnlyFavorites(Boolean(options?.onlyFavs));
-                    setSelectedMonthId(options?.monthId ?? null);
-                    setOpenCalendarOnCategory(Boolean(options?.openCalendar));
+                    setOnlyFavorites(false);
+                    setSelectedMonthId(null);
                     setSpeciesSearchTerm('');
+                    setLastViewedSpeciesId(sp.id);
+                    setInspectedSpecies(null);
+                    setActiveTab('species');
                     setSpeciesViewMode('category');
                     scrollAppViewportTo(0, 'instant');
                   }}
-                  onSelectSpecies={(sp) => {
-                    savedScrollPos.current = getAppViewportScrollTop();
-                    aiVoicePlayer.unlockAudio();
-                    const vSnap = aiVoicePlayer.getSnapshot();
-                    if (vSnap.autoPlayEnabled) {
-                      const target = allSpecies.find((s) => s.id === sp.id) || sp;
-                      const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                      const isQuick = vSnap.briefingMode === 'quick';
-                      const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
-                      if (spokenText) {
-                        void aiVoicePlayer.speak({
-                          speciesId: target.id,
-                          text: spokenText,
-                          lang: settings.language,
-                          voiceName: vSnap.voicePersona,
-                          isAutoStart: false,
-                          isQuickMode: isQuick
-                        });
-                      }
-                    }
-                    setLastViewedSpeciesId(sp.id);
-                    setInspectedSpecies(sp);
-                    scrollAppViewportTo(0, 'instant');
-                  }}
-                  onOpenIdentify={(subTab = 'toughKey') => {
-                    setIdentifyInitialSubTab(subTab);
-                    setInspectedSpecies(null);
-                    setActiveTab('identify');
-                    scrollAppViewportTo(0, 'instant');
-                  }}
-                  onOpenAddSpecies={() => {
-                    setInspectedSpecies(null);
-                    setActiveTab('add_species');
-                    scrollAppViewportTo(0, 'instant');
-                  }}
-                  onOpenTranslator={() => setShowTranslatorModal(true)}
                 />
               ) : (
                 <SpeciesList
@@ -728,14 +801,11 @@ export default function App() {
                   initialScrollTop={savedScrollPos.current}
                   initialShowMonthBar={openCalendarOnCategory}
                   onBackToHome={() => {
-                    setOpenCalendarOnCategory(false);
-                    setSpeciesViewMode('home');
                     scrollAppViewportTo(0, 'instant');
-                  }}
-                  onOpenAddSpecies={() => {
-                    setInspectedSpecies(null);
-                    setActiveTab('add_species');
-                    scrollAppViewportTo(0, 'instant');
+                    startTransition(() => {
+                      setOpenCalendarOnCategory(false);
+                      setSpeciesViewMode('home');
+                    });
                   }}
                   searchTerm={speciesSearchTerm}
                   onSearchTermChange={setSpeciesSearchTerm}
@@ -757,30 +827,7 @@ export default function App() {
                   onOnlyFavoritesChange={setOnlyFavorites}
                   selectedMonthId={selectedMonthId}
                   onSelectedMonthIdChange={setSelectedMonthId}
-                  onSelectSpecies={(sp) => {
-                    savedScrollPos.current = getAppViewportScrollTop();
-                    aiVoicePlayer.unlockAudio();
-                    const vSnap = aiVoicePlayer.getSnapshot();
-                    if (vSnap.autoPlayEnabled) {
-                      const target = allSpecies.find((s) => s.id === sp.id) || sp;
-                      const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                      const isQuick = vSnap.briefingMode === 'quick';
-                      const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
-                      if (spokenText) {
-                        void aiVoicePlayer.speak({
-                          speciesId: target.id,
-                          text: spokenText,
-                          lang: settings.language,
-                          voiceName: vSnap.voicePersona,
-                          isAutoStart: false,
-                          isQuickMode: isQuick
-                        });
-                      }
-                    }
-                    setLastViewedSpeciesId(sp.id);
-                    setInspectedSpecies(sp);
-                    scrollAppViewportTo(0, 'instant');
-                  }}
+                  onSelectSpecies={(sp) => openSpeciesDetail(sp, true)}
                   onCompareSpecies={(sp) => setComparingPair({ first: sp })}
                 />
               )
@@ -794,99 +841,11 @@ export default function App() {
                 species={allSpecies}
                 cachedPhotos={mergedSpeciesPhotos}
                 currentLang={settings.language}
-                onSelectSpecies={(sp) => {
-                  savedScrollPos.current = getAppViewportScrollTop();
-                  aiVoicePlayer.unlockAudio();
-                  const vSnap = aiVoicePlayer.getSnapshot();
-                  if (vSnap.autoPlayEnabled) {
-                    const target = allSpecies.find((s) => s.id === sp.id) || sp;
-                    const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                    const isQuick = vSnap.briefingMode === 'quick';
-                    const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
-                    if (spokenText) {
-                      void aiVoicePlayer.speak({
-                        speciesId: target.id,
-                        text: spokenText,
-                        lang: settings.language,
-                        voiceName: vSnap.voicePersona,
-                        isAutoStart: false,
-                        isQuickMode: isQuick
-                      });
-                    }
-                  }
-                  setLastViewedSpeciesId(sp.id);
-                  setInspectedSpecies(sp);
-                  scrollAppViewportTo(0, 'instant');
-                }}
+                onSelectSpecies={(sp) => openSpeciesDetail(sp, true)}
               />
             )}
 
-            {/* 3. Add New Species Tab (Bottom Navigation Tab — Zero Login Required) */}
-            {activeTab === 'add_species' && (
-              <AddSpeciesView
-                species={allSpecies}
-                cachedPhotos={mergedSpeciesPhotos}
-                currentLang={settings.language}
-                observerName={settings.defaultObserverName}
-                onSelectSpecies={(sp) => {
-                  savedScrollPos.current = getAppViewportScrollTop();
-                  aiVoicePlayer.unlockAudio();
-                  const vSnap = aiVoicePlayer.getSnapshot();
-                  if (vSnap.autoPlayEnabled) {
-                    const target = allSpecies.find((s) => s.id === sp.id) || sp;
-                    const briefing = buildDetailedSpeciesVoiceScript(target, settings.language);
-                    const isQuick = vSnap.briefingMode === 'quick';
-                    const spokenText = isQuick ? briefing.quickScript : briefing.fullScript;
-                    if (spokenText) {
-                      void aiVoicePlayer.speak({
-                        speciesId: target.id,
-                        text: spokenText,
-                        lang: settings.language,
-                        voiceName: vSnap.voicePersona,
-                        isAutoStart: false,
-                        isQuickMode: isQuick
-                      });
-                    }
-                  }
-                  setLastViewedSpeciesId(sp.id);
-                  setInspectedSpecies(sp);
-                  scrollAppViewportTo(0, 'instant');
-                }}
-                onOpenInCategoryList={(sp) => {
-                  const targetCat: PlantTypeFilterType =
-                    sp.plantType === 'tree' ||
-                    sp.plantType === 'medicinal' ||
-                    sp.plantType === 'weed' ||
-                    sp.plantType === 'climber_parasite' ||
-                    sp.plantType === 'fungi_algae_lichen' ||
-                    sp.plantType === 'legume'
-                      ? sp.plantType
-                      : 'grass';
-                  setPlantTypeFilter(targetCat);
-                  setForageFilter('all');
-                  setTreeSubFilter('all');
-                  setWeedSubFilter('all');
-                  setTasteFilter('all');
-                  setOnlyFavorites(false);
-                  setSelectedMonthId(null);
-                  setSpeciesSearchTerm('');
-                  setLastViewedSpeciesId(sp.id);
-                  setInspectedSpecies(null);
-                  setActiveTab('species');
-                  setSpeciesViewMode('category');
-                  scrollAppViewportTo(0, 'instant');
-                }}
-                onNewSpeciesAdded={(newSp) => {
-                  setAllSpecies((prev) => [newSp, ...prev.filter((s) => s.id !== newSp.id)]);
-                  reloadPhotos();
-                }}
-                onSpeciesDeleted={(deletedId) => {
-                  setAllSpecies((prev) => prev.filter((s) => s.id !== deletedId));
-                }}
-              />
-            )}
-
-            {/* 4. Settings & Offline Data Management Tab */}
+            {/* 3. Settings & Offline Data Management Tab */}
             {activeTab === 'settings' && (
               <SettingsView
                 settings={settings}
@@ -1021,19 +980,21 @@ export default function App() {
         {!inspectedSpecies && (
           <nav
             aria-label="Main navigation"
-            className="app-bottom-nav bg-[#061810]/94 backdrop-blur-xl border-t border-white/12 px-2 py-1 shadow-[0_-8px_24px_rgba(0,0,0,0.42)]"
+            className="app-bottom-nav bg-[#061810]/96 border-t border-white/12 px-2 py-1 shadow-[0_-4px_14px_rgba(0,0,0,0.34)]"
           >
-            <div className="w-full max-w-3xl mx-auto grid grid-cols-4 gap-1">
+            <div className="w-full max-w-3xl mx-auto grid grid-cols-3 gap-1">
               {/* Tab 1: Home Hub */}
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('species');
-                  setSpeciesViewMode('home');
-                  setInspectedSpecies(null);
                   scrollAppViewportTo(0, 'instant');
+                  startTransition(() => {
+                    setActiveTab('species');
+                    setSpeciesViewMode('home');
+                    setInspectedSpecies(null);
+                  });
                 }}
-                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-transform active:scale-95 cursor-pointer min-w-0 ${
                   activeTab === 'species'
                     ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
@@ -1052,11 +1013,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('identify');
-                  setInspectedSpecies(null);
                   scrollAppViewportTo(0, 'instant');
+                  startTransition(() => {
+                    setActiveTab('identify');
+                    setInspectedSpecies(null);
+                  });
                 }}
-                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-transform active:scale-95 cursor-pointer min-w-0 ${
                   activeTab === 'identify'
                     ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
@@ -1071,38 +1034,17 @@ export default function App() {
                 </span>
               </button>
 
-              {/* Tab 3: Add Species (Zero Login Required) */}
+              {/* Tab 3: Settings */}
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('add_species');
-                  setInspectedSpecies(null);
                   scrollAppViewportTo(0, 'instant');
+                  startTransition(() => {
+                    setActiveTab('settings');
+                    setInspectedSpecies(null);
+                  });
                 }}
-                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
-                  activeTab === 'add_species'
-                    ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'
-                }`}
-              >
-                {activeTab === 'add_species' && (
-                  <span className="absolute top-0.5 w-6 h-[2.5px] rounded-full bg-[var(--brand-primary)]" />
-                )}
-                <PlusCircle className="w-[19px] h-[19px] shrink-0" />
-                <span className="text-[11px] mt-0.5 whitespace-nowrap truncate max-w-full">
-                  {settings.language === 'mr' ? 'प्रजाती जोडा' : settings.language === 'hi' ? 'प्रजाति जोड़ें' : 'Add Species'}
-                </span>
-              </button>
-
-              {/* Tab 4: Settings */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('settings');
-                  setInspectedSpecies(null);
-                  scrollAppViewportTo(0, 'instant');
-                }}
-                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer min-w-0 ${
+                className={`relative min-h-[46px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-transform active:scale-95 cursor-pointer min-w-0 ${
                   activeTab === 'settings'
                     ? 'bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] font-bold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]/60'

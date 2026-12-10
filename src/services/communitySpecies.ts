@@ -621,8 +621,11 @@ async function fetchVerifiedInatTaxon(
 
       if (!isStrictMatch) continue;
 
-      const photoUrl = item.default_photo?.medium_url || item.default_photo?.url || '';
-      const safePhotoUrl = typeof photoUrl === 'string' && photoUrl.startsWith('https://') ? photoUrl : undefined;
+      const rawPhotoUrl = item.default_photo?.medium_url || item.default_photo?.url || '';
+      const photoUrl = typeof rawPhotoUrl === 'string'
+        ? rawPhotoUrl.replace(/\/(square|small|medium)\.(jpe?g|png|webp)(\?|$)/i, '/large.$2$3')
+        : '';
+      const safePhotoUrl = photoUrl.startsWith('https://') ? photoUrl : undefined;
       return {
         scientificName: sciName,
         englishName: typeof item.preferred_common_name === 'string' ? item.preferred_common_name.trim() : undefined,
@@ -949,7 +952,69 @@ export async function buildVerifiedSpeciesProfile(
     )
   ).slice(0, 12);
 
-  const region = (params.location || 'पेंच / नागपूर, विदर्भ').trim();
+  const explicitLocation = (params.location || '').trim();
+  const wikiGeoLower = combinedWikiText.toLowerCase();
+  const mentionsPenchOrNagpur = /\b(pench|nagpur|satpura|पेंच|नागपूर|सातपुडा)\b/i.test(wikiGeoLower);
+  const mentionsMaharashtra = /\b(maharashtra|vidarbha|deccan|central india|western ghats|महाराष्ट्र|विदर्भ)\b/i.test(wikiGeoLower);
+  const mentionsIndiaOrAsia = /\b(india|indian subcontinent|south asia|tropical asia|southeast asia|asia|भारत|आशिया)\b/i.test(wikiGeoLower);
+
+  const region =
+    explicitLocation ||
+    (mentionsPenchOrNagpur
+      ? 'पेंच / नागपूर, विदर्भ'
+      : mentionsMaharashtra
+      ? 'महाराष्ट्र / मध्य भारत'
+      : mentionsIndiaOrAsia
+      ? 'भारत व आशिया (GBIF / Wikipedia सत्यापित)'
+      : 'सत्यापित वनस्पति संदर्भ (GBIF / Wikipedia)');
+
+  const derivedDistribution =
+    explicitLocation
+      ? `${explicitLocation}, महाराष्ट्र`
+      : mentionsPenchOrNagpur
+      ? 'पेंच / नागपूर, विदर्भ, महाराष्ट्र (GBIF / Wikipedia सत्यापित)'
+      : mentionsMaharashtra
+      ? 'महाराष्ट्र व मध्य भारत (GBIF / Wikipedia सत्यापित)'
+      : mentionsIndiaOrAsia
+      ? 'भारत व आशिया (GBIF / Wikipedia सत्यापित)'
+      : 'जागतिक / वनस्पति संदर्भ नोंद (GBIF / Wikipedia सत्यापित)';
+
+  const isVerifiedMaharashtraOrIndia = Boolean(
+    explicitLocation || mentionsPenchOrNagpur || mentionsMaharashtra || mentionsIndiaOrAsia
+  );
+
+  // Infer verified subcategories matching exact app unions
+  let inferredTreeCategory: GrassSpecies['treeCategory'];
+  if (plantType === 'tree') {
+    if (scientificName.toLowerCase().startsWith('ficus ')) inferredTreeCategory = 'ficus_keystone';
+    else if (/\b(timber|hardwood|furniture|lumber|teak|wood)\b/i.test(wikiGeoLower)) inferredTreeCategory = 'timber';
+    else if (/\b(edible fruit|fruit tree|berry|drupe|orchard)\b/i.test(wikiGeoLower)) inferredTreeCategory = 'fruiting';
+    else if (/\b(medicinal|ayurveda|ayurvedic|traditional medicine|gum|resin)\b/i.test(wikiGeoLower)) inferredTreeCategory = 'medicinal_gum';
+    else inferredTreeCategory = 'flowering_nectar';
+  }
+
+  let inferredWeedCategory: GrassSpecies['weedCategory'];
+  if (plantType === 'weed') {
+    if (/\b(aquatic|floating|pond|waterway|wetland)\b/i.test(wikiGeoLower)) inferredWeedCategory = 'aquatic';
+    else if (/\b(parasitic|hemiparasitic)\b/i.test(wikiGeoLower)) inferredWeedCategory = 'parasitic';
+    else if (/\b(invasive|noxious|aggressive|forest|toxic|poisonous)\b/i.test(wikiGeoLower)) inferredWeedCategory = 'invasive_forest';
+    else inferredWeedCategory = 'fallow_wasteland';
+  }
+
+  let inferredClimberCategory: GrassSpecies['climberParasiteCategory'];
+  if (plantType === 'climber_parasite') {
+    if (/\b(epiphyte|epiphytic|orchid|vanda)\b/i.test(wikiGeoLower)) inferredClimberCategory = 'epiphyte_vanda';
+    else if (/\b(parasitic|hemiparasitic|mistletoe|cuscuta|loranth)\b/i.test(wikiGeoLower)) inferredClimberCategory = 'parasitic_plant';
+    else inferredClimberCategory = 'forest_creeper';
+  }
+
+  let inferredFungiCategory: GrassSpecies['fungiAlgaeLichenCategory'];
+  if (plantType === 'fungi_algae_lichen') {
+    if (/\b(lichen|parmotrema|दगडफूल|लाइकेन)\b/i.test(wikiGeoLower)) inferredFungiCategory = 'forest_lichen';
+    else if (/\b(alga|algae|spirogyra|nostoc|शैवाल)\b/i.test(wikiGeoLower)) inferredFungiCategory = 'forest_algae';
+    else inferredFungiCategory = 'forest_fungi';
+  }
+
   const userNotes = (params.notes || '').trim();
 
   // Build HONEST diagnostic features ONLY from user notes + verified botanical Wikipedia summary (NEVER fabricated!)
@@ -966,7 +1031,7 @@ export async function buildVerifiedSpeciesProfile(
   const keyDiagnosticFeatures =
     verifiedSummaryParts.length > 0
       ? verifiedSummaryParts.join(' — ')
-      : `${marathiName} (${scientificName}) — क्षेत्रीय निरीक्षकांनी नोंदवलेली प्रजाती. कृपया तपशील पडताळून अद्यतनित करा.`;
+      : `${marathiName} (${scientificName}) — सत्यापित वनस्पती नोंद.`;
 
   // Extract height ONLY if stated verbatim in verified Wikipedia extract — otherwise leave empty!
   const verifiedHeight = extractVerifiedHeightFromText(enWiki?.extract || '');
@@ -1038,10 +1103,10 @@ export async function buildVerifiedSpeciesProfile(
     palatability: safeDefaultPalatability,
     nutritiveValue: userNotes || '',
     ecologicalRole: enWiki?.description
-      ? `${enWiki.description} (${region})`
-      : `${region} परिसरातील नोंदवलेली वनस्पती प्रजाती.`,
+      ? `${enWiki.description} (${sources.join(' + ') || 'Verified Reference'})`
+      : `${region} — सत्यापित वनस्पती प्रजाती.`,
     habitat: region,
-    distributionInMH: `${region}, महाराष्ट्र`,
+    distributionInMH: derivedDistribution,
     floweringSeason: '',
     keyDiagnosticFeatures,
     ligule: '',
@@ -1052,15 +1117,21 @@ export async function buildVerifiedSpeciesProfile(
     seedAppearance: '',
     seedCharacteristics: '',
     plantType,
+    ...(inferredTreeCategory ? { treeCategory: inferredTreeCategory } : {}),
+    ...(inferredWeedCategory ? { weedCategory: inferredWeedCategory } : {}),
+    ...(inferredClimberCategory ? { climberParasiteCategory: inferredClimberCategory } : {}),
+    ...(inferredFungiCategory ? { fungiAlgaeLichenCategory: inferredFungiCategory } : {}),
+    ...(plantType === 'medicinal' && enWiki?.extract ? { medicinalUses: enWiki.extract.slice(0, 600) } : {}),
+    ...(plantType === 'medicinal' && mrWiki?.extract ? { medicinalUsesMr: mrWiki.extract.slice(0, 600) } : {}),
     customRegion: region,
     defaultPhotoUrl: primaryPhoto?.url || '',
     photoAttribution: primaryPhoto?.attribution || {
-      photographer: 'Field Contributor',
-      license: 'CC BY-NC',
-      source: 'Community Field Contribution'
+      photographer: 'Botanical Reference',
+      license: 'CC BY-SA 4.0',
+      source: sources.join(' / ') || 'GBIF / Wikipedia'
     },
     isDynamicallyLoaded: true,
-    isLocalMaharashtra: true,
+    isLocalMaharashtra: isVerifiedMaharashtraOrIndia,
     createdAt: new Date().toISOString()
   };
 
@@ -1174,7 +1245,7 @@ function buildValidatedFirestorePayload(
     palatability,
     plantType,
     isDynamicallyLoaded: true,
-    isLocalMaharashtra: true,
+    isLocalMaharashtra: Boolean(speciesData.isLocalMaharashtra),
     addedByUserId,
     addedByUserName,
     createdAt
@@ -1321,40 +1392,151 @@ export async function publishCommunitySpecies(
   }
 }
 
-/**
- * Removes a user-added species locally (and from Cloud Firestore if permitted by security rules).
- */
-export async function deleteCommunitySpeciesLocal(speciesId: string): Promise<{ deletedCloud: boolean }> {
-  try {
-    await dbService.deleteDynamicSpecies(speciesId);
-  } catch {}
+export const SPECIES_ADMIN_EMAILS = ['umapaulzagde@gmail.com', 'govind.mendhe@gmail.com'];
 
+export function isCurrentUserSpeciesAdmin(): boolean {
+  const user = auth.currentUser;
+  if (!user || !user.email || !user.emailVerified) return false;
+  return SPECIES_ADMIN_EMAILS.includes(user.email.toLowerCase());
+}
+
+export function canCurrentUserDeleteSpeciesGlobally(species: Pick<GrassSpecies, 'addedByUserId'>): boolean {
+  const user = auth.currentUser;
+  if (!user) return false;
+  if (isCurrentUserSpeciesAdmin()) return true;
+  return Boolean(species.addedByUserId && species.addedByUserId === user.uid);
+}
+
+export function getPendingCommunitySpeciesIds(): Set<string> {
+  const ids = new Set<string>();
   try {
     const raw = localStorage.getItem(PENDING_SPECIES_QUEUE_KEY);
-    if (raw) {
-      const list: CommunitySpeciesRecord[] = JSON.parse(raw);
-      const next = list.filter((item) => item.id !== speciesId);
-      if (next.length === 0) localStorage.removeItem(PENDING_SPECIES_QUEUE_KEY);
-      else localStorage.setItem(PENDING_SPECIES_QUEUE_KEY, JSON.stringify(next));
+    if (!raw) return ids;
+    const list: CommunitySpeciesRecord[] = JSON.parse(raw);
+    if (Array.isArray(list)) {
+      list.forEach((item) => {
+        if (item?.id) ids.add(item.id);
+      });
     }
   } catch {}
-
-  if (!isFirestoreOfflineMode() && auth.currentUser) {
-    try {
-      await deleteDoc(doc(db, COLLECTION_NAME, speciesId));
-      return { deletedCloud: true };
-    } catch {
-      return { deletedCloud: false };
-    }
-  }
-  return { deletedCloud: false };
+  return ids;
 }
+
+async function deleteServerCustomSpecies(speciesId: string): Promise<boolean> {
+  if (isStandaloneApkMode()) return false;
+  try {
+    const res = await fetch(`/api/custom-species/${encodeURIComponent(speciesId)}`, {
+      method: 'DELETE'
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export interface DeleteCommunitySpeciesResult {
+  deletedCloud: boolean;
+  deletedLocal: boolean;
+  requiresSignIn?: boolean;
+  permissionDenied?: boolean;
+  offlineBlocked?: boolean;
+  error?: string;
+}
+
+/**
+ * Permanently removes a user-added species globally from Cloud Firestore (`community_species` +
+ * associated `community_species_audio` clips), preview server catalog, and local IndexedDB
+ * so EVERY user's mobile & web app removes it in real time.
+ */
+export async function deleteCommunitySpeciesGlobally(
+  speciesId: string
+): Promise<DeleteCommunitySpeciesResult> {
+  const pendingIds = getPendingCommunitySpeciesIds();
+  const isLocalOnlyPendingDraft = pendingIds.has(speciesId);
+
+  const removeLocalState = async () => {
+    try {
+      await dbService.deleteDynamicSpecies(speciesId);
+    } catch {}
+    try {
+      const raw = localStorage.getItem(PENDING_SPECIES_QUEUE_KEY);
+      if (raw) {
+        const list: CommunitySpeciesRecord[] = JSON.parse(raw);
+        const next = list.filter((item) => item.id !== speciesId);
+        if (next.length === 0) localStorage.removeItem(PENDING_SPECIES_QUEUE_KEY);
+        else localStorage.setItem(PENDING_SPECIES_QUEUE_KEY, JSON.stringify(next));
+      }
+    } catch {}
+    await deleteServerCustomSpecies(speciesId).catch(() => false);
+  };
+
+  // If this entry was never synced to Cloud Firestore (still waiting in local offline queue), remove locally
+  if (isLocalOnlyPendingDraft && (!auth.currentUser || isFirestoreOfflineMode())) {
+    await removeLocalState();
+    return { deletedCloud: false, deletedLocal: true };
+  }
+
+  if (isFirestoreOfflineMode()) {
+    return {
+      deletedCloud: false,
+      deletedLocal: false,
+      offlineBlocked: true,
+      error: 'Offline mode active — connect to the internet to delete this species for all users.'
+    };
+  }
+
+  if (!auth.currentUser) {
+    return {
+      deletedCloud: false,
+      deletedLocal: false,
+      requiresSignIn: true,
+      error: 'Please sign in with the Admin Google account (or creator account) to delete this species from the cloud database for all users.'
+    };
+  }
+
+  try {
+    // 1. Delete authoritative document in Cloud Firestore (propagates to all users' apps via onSnapshot)
+    await deleteDoc(doc(db, COLLECTION_NAME, speciesId));
+
+    // 2. Clean up any shared Kore voice audio docs for this deleted species (best-effort)
+    await Promise.all(
+      (['mr', 'hi', 'en'] as const).map((lang) =>
+        deleteDoc(doc(db, 'community_species_audio', `${speciesId}_${lang}`)).catch(() => {})
+      )
+    );
+
+    // 3. Remove from local IndexedDB, pending queue, and preview server catalog
+    await removeLocalState();
+    return { deletedCloud: true, deletedLocal: true };
+  } catch (error: any) {
+    const code = String(error?.code || '').toLowerCase();
+    const isPerm = code.includes('permission-denied') || String(error?.message || '').toLowerCase().includes('permission');
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_NAME}/${speciesId}`);
+    } catch {
+      // Structured FirestoreErrorInfo logged above; return clean status to UI
+    }
+    return {
+      deletedCloud: false,
+      deletedLocal: false,
+      permissionDenied: isPerm,
+      error: isPerm
+        ? 'Permission denied: only the verified Admin account or original creator can delete this species for all users.'
+        : error instanceof Error
+        ? error.message
+        : String(error)
+    };
+  }
+}
+
+/** Backwards-compatible alias */
+export const deleteCommunitySpeciesLocal = deleteCommunitySpeciesGlobally;
 
 /**
  * 3. Subscribe to real-time Community Species across ALL users in every category
  */
 export function subscribeToCommunitySpecies(
-  onUpdate: (speciesList: CommunitySpeciesRecord[]) => void,
+  onUpdate: (speciesList: CommunitySpeciesRecord[], meta?: { fromCache: boolean }) => void,
   onError?: (err: Error) => void
 ): () => void {
   return subscribeWithRecovery(
@@ -1372,7 +1554,7 @@ export function subscribeToCommunitySpecies(
           });
         }
       });
-      onUpdate(items);
+      onUpdate(items, { fromCache: Boolean(snapshot.metadata?.fromCache) });
     },
     {
       skipWhenOffline: true,

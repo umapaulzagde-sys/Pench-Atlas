@@ -1233,17 +1233,17 @@ export const VIDARBHA_TREE_VISUALS: Record<string, RawTreeMediaSet> = {
       "source": "Wikimedia Commons"
     },
     "flowers": {
-      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Lannea_coromandelica_%28Houtt.%29_Merr.%3B_branch_with_leaves%2C_flo_Wellcome_V0042611.jpg/960px-Lannea_coromandelica_%28Houtt.%29_Merr.%3B_branch_with_leaves%2C_flo_Wellcome_V0042611.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Lannea_coromandelica_%28Houtt.%29_Merr.%3B_branch_with_leaves%2C_flo_Wellcome_V0042611.jpg/960px-Lannea_coromandelica_%28Houtt.%29_Merr.%3B_branch_with_leaves%2C_flo_Wellcome_V0042611.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "photographer": "Wikimedia Contributor",
-      "license": "CC BY 4.0",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Lannea_coromandelica_%2811543921026%29.jpg/1280px-Lannea_coromandelica_%2811543921026%29.jpg",
+      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Lannea_coromandelica_%2811543921026%29.jpg/1280px-Lannea_coromandelica_%2811543921026%29.jpg",
+      "photographer": "Dinesh Valke",
+      "license": "CC BY-SA 2.0",
       "source": "Wikimedia Commons"
     },
     "fruit": {
-      "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Indian_Golden_Oriole_%28Oriolus_kundoo%29%2C_eyeing_Lannea_coromandelica_fruit_W_IMG_7421.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/6/69/Indian_Golden_Oriole_%28Oriolus_kundoo%29%2C_eyeing_Lannea_coromandelica_fruit_W_IMG_7421.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "photographer": "J.M.Garg",
-      "license": "CC BY 3.0",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Lannea_coromandelica_Indian_ash_tree_fruits.jpg/1280px-Lannea_coromandelica_Indian_ash_tree_fruits.jpg",
+      "thumbnailUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Lannea_coromandelica_Indian_ash_tree_fruits.jpg/1280px-Lannea_coromandelica_Indian_ash_tree_fruits.jpg",
+      "photographer": "Vinayaraj",
+      "license": "CC BY-SA 4.0",
       "source": "Wikimedia Commons"
     }
   },

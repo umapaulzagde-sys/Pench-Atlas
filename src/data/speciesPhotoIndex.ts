@@ -14,6 +14,7 @@ export interface SpeciesPhotoEntry {
 }
 
 import { VIDARBHA_NEW_PRIMARY_PHOTOS, VIDARBHA_NEW_GALLERIES } from './vidarbhaNewMedia';
+import { AUDITED_PRIMARY_PHOTOS, AUDITED_GALLERIES } from './auditedPhotoOverrides';
 
 export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
   "dichanthium_foveolatum": {
@@ -1865,7 +1866,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "source": "iNaturalist"
   },
   "senna_occidentalis": {
-    "photoUrl": "https://static.inaturalist.org/photos/94938432/medium.jpeg",
+    "photoUrl": "https://static.inaturalist.org/photos/94938432/large.jpeg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/94938432/small.jpeg",
     "photographer": "Khushman Kaur",
     "license": "CC BY-NC",
@@ -1873,7 +1874,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Senna occidentalis (Nagala, Uttarakhand, India)"
   },
   "leucaena_leucocephala": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174541683/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174541683/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174541683/small.jpeg",
     "photographer": "felixf",
     "license": "CC BY-NC",
@@ -1881,7 +1882,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Leucaena leucocephala (Hora Sfakion, Greece)"
   },
   "mikania_micrantha": {
-    "photoUrl": "https://static.inaturalist.org/photos/260999415/medium.jpg",
+    "photoUrl": "https://static.inaturalist.org/photos/260999415/large.jpg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/260999415/small.jpg",
     "photographer": "LEIGH PATRICK MAMISAY",
     "license": "CC BY-NC",
@@ -1889,7 +1890,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Mikania micrantha (Ateneo de Manila University, Quezon City, Metro Manila, PH)"
   },
   "mimosa_diplotricha": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031672/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031672/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031672/small.jpg",
     "photographer": "Bun Ng",
     "license": "CC BY-NC",
@@ -1897,7 +1898,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Mimosa diplotricha (林村谷, , 香港, HK)"
   },
   "dendrophthoe_falcata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250599864/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250599864/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250599864/small.jpeg",
     "photographer": "Radha Veach",
     "license": "CC BY-NC",
@@ -1905,7 +1906,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Dendrophthoe falcata (Satirje, Maharashtra 402201, India)"
   },
   "viscum_articulatum": {
-    "photoUrl": "https://static.inaturalist.org/photos/257189906/medium.jpeg",
+    "photoUrl": "https://static.inaturalist.org/photos/257189906/large.jpeg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/257189906/small.jpeg",
     "photographer": ".",
     "license": "CC BY-NC",
@@ -1913,7 +1914,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Viscum articulatum (Pasir Ris, Singapore)"
   },
   "cassytha_filiformis": {
-    "photoUrl": "https://static.inaturalist.org/photos/58488967/medium.jpg",
+    "photoUrl": "https://static.inaturalist.org/photos/58488967/large.jpg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/58488967/small.jpg",
     "photographer": "Juliana Lins",
     "license": "CC BY-NC",
@@ -1921,7 +1922,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Cassytha filiformis (Aracaju, SE, BR)"
   },
   "striga_densiflora": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/94601938/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/94601938/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/94601938/small.jpeg",
     "photographer": "Aniruddha Singhamahapatra",
     "license": "CC BY-NC",
@@ -1929,7 +1930,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Striga densiflora (Bankura, West Bengal, India)"
   },
   "salvinia_molesta": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881458/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881458/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881458/small.jpg",
     "photographer": "devnet",
     "license": "CC BY-NC",
@@ -1937,7 +1938,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Salvinia molesta (70047, Destrehan, LA, US)"
   },
   "alternanthera_philoxeroides": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964940/medium.JPG",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964940/large.JPG",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964940/small.JPG",
     "photographer": "Judith Ellen Lopez",
     "license": "CC BY-NC",
@@ -1945,7 +1946,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Alternanthera philoxeroides (Colleyville Nature Center, TX)"
   },
   "lemna_minor": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228682/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228682/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228682/small.jpg",
     "photographer": "Joseph Knight",
     "license": "CC BY-NC",
@@ -1953,7 +1954,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Lemna minor (Auckland, New Zealand)"
   },
   "ceratophyllum_demersum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226640/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226640/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226640/small.jpg",
     "photographer": "Avelino Vieira",
     "license": "CC BY-NC",
@@ -1961,7 +1962,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Ceratophyllum demersum (Rio Paiva, Arouca, Aveiro, PT)"
   },
   "potamogeton_crispus": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826271/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826271/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826271/small.jpg",
     "photographer": "Susan Elliott",
     "license": "CC BY-NC",
@@ -1969,7 +1970,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Potamogeton crispus (Ferrisburgh, VT, USA)"
   },
   "acanthospermum_hispidum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/251935609/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/251935609/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/251935609/small.jpg",
     "photographer": "Payton Lott",
     "license": "CC BY-NC",
@@ -1977,7 +1978,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Acanthospermum hispidum (Babati, TZ)"
   },
   "cyanthillium_cinereum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181314327/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181314327/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181314327/small.jpeg",
     "photographer": "Shang-Kwei Wang",
     "license": "CC BY-NC",
@@ -1985,7 +1986,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Cyanthillium cinereum (804台灣高雄市鼓山區西子灣)"
   },
   "sonchus_oleraceus": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/756227032/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/756227032/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/756227032/small.jpg",
     "photographer": "zebedeugalinha",
     "license": "CC BY",
@@ -1993,7 +1994,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Sonchus oleraceus (Montes Claros, Coimbra, Portugal)"
   },
   "xanthium_strumarium": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/48111580/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/48111580/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/48111580/small.jpeg",
     "photographer": "Nathan Taylor",
     "license": "CC BY-NC",
@@ -2001,7 +2002,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Xanthium strumarium (Gaines County, TX, USA)"
   },
   "lagascea_mollis": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/625849410/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/625849410/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/625849410/small.jpg",
     "photographer": "Lucas Carbone",
     "license": "CC BY",
@@ -2009,7 +2010,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Lagascea mollis (Ojo de Agua, Santiago del Estero, Argentina)"
   },
   "blumea_lacera": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/317591271/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/317591271/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/317591271/small.jpeg",
     "photographer": "pbsg",
     "license": "CC BY",
@@ -2017,7 +2018,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Blumea lacera (Marina Bay)"
   },
   "digera_muricata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729571014/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729571014/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729571014/small.jpg",
     "photographer": "Noopur🍀",
     "license": "CC BY-NC",
@@ -2025,7 +2026,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Digera muricata (Rajasthan, IN)"
   },
   "alternanthera_sessilis": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/122032799/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/122032799/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/122032799/small.jpg",
     "photographer": "botswanabugs",
     "license": "CC BY-NC",
@@ -2033,7 +2034,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Alternanthera sessilis (Gaborone)"
   },
   "amaranthus_spinosus": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116814727/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116814727/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116814727/small.jpeg",
     "photographer": "Sergei Mosyakin",
     "license": "CC BY-NC",
@@ -2041,7 +2042,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Amaranthus spinosus (Hlevakha, Kyivs'ka oblast, Ukraine)"
   },
   "amaranthus_viridis": {
-    "photoUrl": "https://static.inaturalist.org/photos/432065074/medium.jpeg",
+    "photoUrl": "https://static.inaturalist.org/photos/432065074/large.jpeg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/432065074/small.jpeg",
     "photographer": "Stefan Dobrescu",
     "license": "CC BY-NC",
@@ -2049,7 +2050,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Amaranthus viridis (Old Town, Bucharest, Romania)"
   },
   "croton_bonplandianus": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346367240/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346367240/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346367240/small.jpg",
     "photographer": "Naufal Urfi Dhiya'ulhaq",
     "license": "CC BY-NC",
@@ -2057,7 +2058,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Croton bonplandianus (Palu, Palu City, Central Sulawesi, Indonesia)"
   },
   "trianthema_portulacastrum": {
-    "photoUrl": "https://static.inaturalist.org/photos/13826419/medium.jpg",
+    "photoUrl": "https://static.inaturalist.org/photos/13826419/large.jpg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/13826419/small.jpg",
     "photographer": "Pablo L Ruiz",
     "license": "CC BY-NC",
@@ -2065,7 +2066,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Trianthema portulacastrum (Everglades National Park, Monroe, Florida, United States)"
   },
   "euphorbia_heterophylla": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/39012061/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/39012061/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/39012061/small.jpeg",
     "photographer": "Ben Machado",
     "license": "CC BY",
@@ -2073,7 +2074,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Euphorbia heterophylla (Hope Town, The Bahamas)"
   },
   "euphorbia_prostrata": {
-    "photoUrl": "https://static.inaturalist.org/photos/443360013/medium.jpg",
+    "photoUrl": "https://static.inaturalist.org/photos/443360013/large.jpg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/443360013/small.jpg",
     "photographer": "Alenilson",
     "license": "CC BY-NC",
@@ -2081,7 +2082,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Euphorbia prostrata (Olho d'Água das Flores, AL, 57442-000, Brasil)"
   },
   "chenopodium_album": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30305743/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30305743/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30305743/small.jpeg",
     "photographer": "Alyssa Russell",
     "license": "CC BY-NC",
@@ -2089,7 +2090,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Chenopodium album (705 Riverplace Dr, Arlington, TX 76006, USA)"
   },
   "merremia_emarginata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257239300/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257239300/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257239300/small.jpeg",
     "photographer": "Radha Veach",
     "license": "CC BY-NC",
@@ -2097,7 +2098,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Merremia emarginata (Ganeshpuri, Maharashtra, India)"
   },
   "sida_acuta": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104208488/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104208488/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104208488/small.jpg",
     "photographer": "Aditya Bari",
     "license": "CC BY-NC",
@@ -2105,7 +2106,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Sida acuta (Mundada Hills, Wagh Nagar, Jalgaon, Maharashtra, India)"
   },
   "malvastrum_coromandelianum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66673354/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66673354/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66673354/small.jpeg",
     "photographer": "Dewald du Plessis",
     "license": "CC BY-NC",
@@ -2113,7 +2114,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Malvastrum coromandelianum (Phase V-4, Francistown, Botswana)"
   },
   "ipomoea_pes_tigridis": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/307678707/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/307678707/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/307678707/small.jpeg",
     "photographer": "chiuluan",
     "license": "CC BY",
@@ -2121,7 +2122,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Ipomoea pes-tigridis (Taiwan)"
   },
   "convolvulus_arvensis": {
-    "photoUrl": "https://static.inaturalist.org/photos/47954665/medium.jpeg",
+    "photoUrl": "https://static.inaturalist.org/photos/47954665/large.jpeg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/47954665/small.jpeg",
     "photographer": "Harm",
     "license": "CC BY-NC",
@@ -2129,7 +2130,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Convolvulus arvensis (71000 Sancé, Frankrijk)"
   },
   "calotropis_gigantea": {
-    "photoUrl": "https://static.inaturalist.org/photos/55285470/medium.jpeg",
+    "photoUrl": "https://static.inaturalist.org/photos/55285470/large.jpeg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/55285470/small.jpeg",
     "photographer": "Arman Kumar",
     "license": "CC BY-NC",
@@ -2137,7 +2138,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Calotropis gigantea (Ghazipur, Bihar, India)"
   },
   "corchorus_trilocularis": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/470903336/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/470903336/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/470903336/small.jpg",
     "photographer": "botswanabugs",
     "license": "CC BY-NC",
@@ -2145,7 +2146,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Corchorus trilocularis (Serowe Botswana)"
   },
   "solanum_americanum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95900662/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95900662/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95900662/small.jpg",
     "photographer": "Frederick Nunley",
     "license": "CC BY",
@@ -2153,7 +2154,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Solanum americanum (Tenth St SE, Washington, DC, US)"
   },
   "datura_stramonium": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/453550004/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/453550004/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/453550004/small.jpg",
     "photographer": "jltasset",
     "license": "CC BY-NC",
@@ -2161,7 +2162,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Datura stramonium (93240 Stains, France)"
   },
   "martynia_annua": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/113492670/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/113492670/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/113492670/small.jpeg",
     "photographer": "Carlos Jiménez",
     "license": "CC BY",
@@ -2169,7 +2170,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Martynia annua (Guastatoya, Guatemala)"
   },
   "cyperus_difformis": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/608925910/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/608925910/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/608925910/small.jpg",
     "photographer": "Franck Le Driant",
     "license": "CC BY-NC",
@@ -2177,7 +2178,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Cyperus difformis (Saint-Gilles, France)"
   },
   "cyperus_iria": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/96534011/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/96534011/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/96534011/small.jpg",
     "photographer": "Pat Deacon",
     "license": "CC BY-NC",
@@ -2185,7 +2186,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Cyperus iria (Oxford County, ON, Canada)"
   },
   "albizia_odoratissima": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422285085/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422285085/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422285085/small.jpeg",
     "photographer": "Aruna Gamuz",
     "license": "CC0",
@@ -2193,7 +2194,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Albizia odoratissima (Coimbatore, IN-AP, IN)"
   },
   "terminalia_chebula": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/236757944/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/236757944/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/236757944/small.jpg",
     "photographer": "Dinesh Valke",
     "license": "CC BY-SA",
@@ -2201,7 +2202,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Terminalia chebula (Mahuli, Maharashtra 421601)"
   },
   "albizia_lebbeck": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/37650934/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/37650934/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/37650934/small.jpg",
     "photographer": "LauraReginaAC",
     "license": "CC BY-NC",
@@ -2209,7 +2210,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Albizia lebbeck (Mazatlán, Sinaloa, Mexico)"
   },
   "hardwickia_binata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/745157561/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/745157561/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/745157561/small.jpg",
     "photographer": "Denzil Britto",
     "license": "CC BY-NC",
@@ -2217,7 +2218,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Hardwickia binata (8239+J24, Jodhpur, Rajasthan 342001, India)"
   },
   "albizia_procera": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252108116/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252108116/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252108116/small.jpeg",
     "photographer": "ritirene",
     "license": "CC BY",
@@ -2225,7 +2226,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Albizia procera (Palmas, Arroyo, Puerto Rico)"
   },
   "dalbergia_sissoo": {
-    "photoUrl": "https://static.inaturalist.org/photos/455016657/medium.jpeg",
+    "photoUrl": "https://static.inaturalist.org/photos/455016657/large.jpeg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/455016657/small.jpeg",
     "photographer": "shiaokao",
     "license": "CC BY-NC",
@@ -2233,7 +2234,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Dalbergia sissoo (臺灣島, 彰化市, 彰化縣, TW)"
   },
   "desmodium_oojeinense": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/444027603/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/444027603/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/444027603/small.jpeg",
     "photographer": "Kobita Dass Kolli",
     "license": "CC BY-NC",
@@ -2241,7 +2242,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Desmodium oojeinense (Chinnashapur, Telangana 501504, India)"
   },
   "dalbergia_paniculata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/156070848/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/156070848/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/156070848/small.jpeg",
     "photographer": "shivaprakash",
     "license": "CC BY-NC",
@@ -2249,7 +2250,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Dalbergia paniculata (Lingambudhi Lake, Lingambudhi Kere, Ramakrishnanagar, Mysuru, Karnataka 570023)"
   },
   "garuga_pinnata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719021821/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719021821/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719021821/small.jpg",
     "photographer": "Ravuri Krishna Chaitanya",
     "license": "CC BY",
@@ -2257,7 +2258,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Garuga pinnata (Kotakonda, Andhra Pradesh 518583, India)"
   },
   "bridelia_retusa": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/487436319/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/487436319/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/487436319/small.jpg",
     "photographer": "Dinesh Valke",
     "license": "CC BY-SA",
@@ -2265,7 +2266,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Bridelia retusa (Bhambiya, Maharashtra, India)"
   },
   "gardenia_resinifera": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248668134/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248668134/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248668134/small.jpeg",
     "photographer": "Radha Veach",
     "license": "CC BY-NC",
@@ -2273,7 +2274,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Gardenia resinifera (Mumbai, Maharashtra, India)"
   },
   "ziziphus_mauritiana": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/114183430/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/114183430/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/114183430/small.jpeg",
     "photographer": "Dr Anh Galat-Luong",
     "license": "CC BY-NC",
@@ -2281,7 +2282,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Ziziphus mauritiana (Arli réserve, Tapoa, Burkina Faso)"
   },
   "gardenia_latifolia": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/153522377/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/153522377/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/153522377/small.jpg",
     "photographer": "Dinesh Valke",
     "license": "CC BY-SA",
@@ -2289,7 +2290,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Gardenia latifolia (Karmoda, Madhya Pradesh, India)"
   },
   "schrebera_swietenioides": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248308330/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248308330/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248308330/small.jpeg",
     "photographer": "Radha Veach",
     "license": "CC BY-NC",
@@ -2297,7 +2298,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Schrebera swietenioides (Lohape, Maharashtra 421312, India)"
   },
   "flacourtia_indica": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/12053487/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/12053487/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/12053487/small.jpeg",
     "photographer": "Anderson Mesa C",
     "license": "CC BY-NC",
@@ -2305,7 +2306,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Flacourtia indica (Medellín, Antioquia, Colombia)"
   },
   "strychnos_nux_vomica": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/273995796/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/273995796/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/273995796/small.jpg",
     "photographer": "lanlin_lollipop",
     "license": "CC BY-NC",
@@ -2313,7 +2314,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Strychnos nux-vomica (อุทยานแห่งชาติดอยสุเทพ-ปุย, อำเภอเมืองเชียงใหม่, จ.เชียงใหม่, TH)"
   },
   "mallotus_philippensis": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89556389/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89556389/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89556389/small.jpeg",
     "photographer": "Greg Tasney",
     "license": "CC BY-SA",
@@ -2321,7 +2322,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Mallotus philippensis (Corinda, Queensland, Australia)"
   },
   "casearia_elliptica": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250373345/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250373345/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250373345/small.jpeg",
     "photographer": "Radha Veach",
     "license": "CC BY-NC",
@@ -2329,7 +2330,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Casearia elliptica (Chinchoti, Maharashtra, India)"
   },
   "miliusa_tomentosa": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/77418684/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/77418684/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/77418684/small.jpeg",
     "photographer": "Haneesh K M",
     "license": "CC0",
@@ -2337,7 +2338,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Miliusa tomentosa (Bengaluru, Karnataka, India)"
   },
   "ficus_virens": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/161904696/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/161904696/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/161904696/small.jpeg",
     "photographer": "Shiwalee Samant",
     "license": "CC BY-NC",
@@ -2345,7 +2346,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Ficus virens (Ahmednagar, Maharashtra, India)"
   },
   "cochlospermum_religiosum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90595166/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90595166/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90595166/small.jpeg",
     "photographer": "Rujuta Vinod",
     "license": "CC BY-NC",
@@ -2353,7 +2354,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Cochlospermum religiosum (Pune, Maharashtra, India)"
   },
   "limonia_acidissima": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/689160176/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/689160176/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/689160176/small.jpg",
     "photographer": "saskya",
     "license": "CC BY-NC",
@@ -2361,7 +2362,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Limonia acidissima (Chitradurga, Karnataka, IN)"
   },
   "strychnos_potatorum": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512751688/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512751688/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512751688/small.jpg",
     "photographer": "Aruna Gamuz",
     "license": "CC0",
@@ -2369,7 +2370,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Strychnos potatorum (Annamalai R.F., Tamil Nadu, India)"
   },
   "vachellia_leucophloea": {
-    "photoUrl": "https://static.inaturalist.org/photos/1888755/medium.jpg",
+    "photoUrl": "https://static.inaturalist.org/photos/1888755/large.jpg",
     "thumbnailUrl": "https://static.inaturalist.org/photos/1888755/small.jpg",
     "photographer": "Chandan Pandey",
     "license": "CC BY-NC",
@@ -2377,7 +2378,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Vachellia leucophloea (Bangalore, IN-KA, IN)"
   },
   "gmelina_arborea": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/714245217/medium.jpg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/714245217/large.jpg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/714245217/small.jpg",
     "photographer": "Om prakash",
     "license": "CC BY-NC",
@@ -2385,7 +2386,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Gmelina arborea (Padajhar Khurd, Rajasthan 323307, India)"
   },
   "diospyros_montana": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715486/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715486/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715486/small.jpeg",
     "photographer": "Vikas D Prasad",
     "license": "CC BY-SA",
@@ -2393,7 +2394,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Diospyros montana (Bangalore, IN-KA, IN)"
   },
   "kydia_calycina": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327343884/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327343884/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327343884/small.jpeg",
     "photographer": "Rujuta Vinod",
     "license": "CC BY-NC",
@@ -2401,7 +2402,7 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "caption": "Kydia calycina (Pune Division, Maharashtra, India)"
   },
   "pongamia_pinnata": {
-    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67898007/medium.jpeg",
+    "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67898007/large.jpeg",
     "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67898007/small.jpeg",
     "photographer": "Chen Shu",
     "license": "CC BY-NC",
@@ -2456,7 +2457,8 @@ export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
     "source": "iNaturalist",
     "caption": "Acmella paniculata (Toothache Plant / अक्कलकारा)"
   },
-  ...VIDARBHA_NEW_PRIMARY_PHOTOS
+  ...VIDARBHA_NEW_PRIMARY_PHOTOS,
+  ...AUDITED_PRIMARY_PHOTOS
 };
 
 export function toWikimediaUrl(url?: string, _width?: number): string {
@@ -2477,7 +2479,17 @@ const BAD_HOSTS_OR_TOKENS = [
   'iseilema_vaginiflorum_habit',
   'iseilema_membranaceum',
   'iseilema_macratherum',
-  'dichanthium_annulatum_%28marvel_grass%29'
+  'dichanthium_annulatum_%28marvel_grass%29',
+  'collections.nmnh.si.edu',
+  'object.jacq.org',
+  'huhspecimenimages',
+  'openherbarium.org',
+  'iiif.rbge.org.uk',
+  'data.nhm.ac.uk',
+  'd2jcv3kl45hlgi.cloudfront.net',
+  'nmnhbotany',
+  'wellcome_v00',
+  'indian_golden_oriole'
 ];
 
 function isCleanEntry(entry: SpeciesPhotoEntry | undefined, speciesId: string): boolean {
@@ -15675,7 +15687,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "senna_occidentalis": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/94938432/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/94938432/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/94938432/small.jpeg",
       "photographer": "Khushman Kaur",
       "license": "CC BY-NC",
@@ -15683,7 +15695,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Senna occidentalis (Nagala, Uttarakhand, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/94917360/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/94917360/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/94917360/small.jpeg",
       "photographer": "Anchal Rana",
       "license": "CC BY-NC",
@@ -15691,7 +15703,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Senna occidentalis (Nagala, Uttarakhand, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/94913781/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/94913781/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/94913781/small.jpeg",
       "photographer": "Gourav Joshi",
       "license": "CC BY-NC",
@@ -15701,7 +15713,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "leucaena_leucocephala": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174541683/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174541683/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/174541683/small.jpeg",
       "photographer": "felixf",
       "license": "CC BY-NC",
@@ -15709,7 +15721,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Leucaena leucocephala (Hora Sfakion, Greece)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/341341166/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/341341166/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/341341166/small.jpeg",
       "photographer": "Nikolett Tóth",
       "license": "CC BY-NC",
@@ -15717,7 +15729,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Leucaena leucocephala (Akumal)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/341341206/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/341341206/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/341341206/small.jpeg",
       "photographer": "Nikolett Tóth",
       "license": "CC BY-NC",
@@ -15727,7 +15739,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "mikania_micrantha": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/260999415/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/260999415/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/260999415/small.jpg",
       "photographer": "LEIGH PATRICK MAMISAY",
       "license": "CC BY-NC",
@@ -15735,7 +15747,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mikania micrantha (Ateneo de Manila University, Quezon City, Metro Manila, PH)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/251427490/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/251427490/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/251427490/small.jpg",
       "photographer": "shiaokao",
       "license": "CC BY-NC",
@@ -15743,7 +15755,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mikania micrantha (蔣渭水高速公路, 石碇區, TW)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/251427499/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/251427499/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/251427499/small.jpg",
       "photographer": "shiaokao",
       "license": "CC BY-NC",
@@ -15753,7 +15765,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "mimosa_diplotricha": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031672/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031672/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031672/small.jpg",
       "photographer": "Bun Ng",
       "license": "CC BY-NC",
@@ -15761,7 +15773,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mimosa diplotricha (林村谷, , 香港, HK)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031687/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031687/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031687/small.jpg",
       "photographer": "Bun Ng",
       "license": "CC BY-NC",
@@ -15769,7 +15781,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mimosa diplotricha (林村谷, , 香港, HK)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031661/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031661/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/21031661/small.jpg",
       "photographer": "Bun Ng",
       "license": "CC BY-NC",
@@ -15779,7 +15791,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "dendrophthoe_falcata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250599864/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250599864/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250599864/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -15787,7 +15799,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Dendrophthoe falcata (Satirje, Maharashtra 402201, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250600047/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250600047/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250600047/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -15795,7 +15807,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Dendrophthoe falcata (Satirje, Maharashtra 402201, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250600910/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250600910/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250600910/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -15805,7 +15817,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "viscum_articulatum": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/257189906/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/257189906/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/257189906/small.jpeg",
       "photographer": ".",
       "license": "CC BY-NC",
@@ -15813,7 +15825,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Viscum articulatum (Pasir Ris, Singapore)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/257189924/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/257189924/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/257189924/small.jpeg",
       "photographer": ".",
       "license": "CC BY-NC",
@@ -15821,7 +15833,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Viscum articulatum (Pasir Ris, Singapore)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/325729955/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/325729955/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/325729955/small.jpg",
       "photographer": "dorayoyo",
       "license": "CC BY-NC",
@@ -15831,7 +15843,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "cassytha_filiformis": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/58488967/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/58488967/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/58488967/small.jpg",
       "photographer": "Juliana Lins",
       "license": "CC BY-NC",
@@ -15839,7 +15851,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cassytha filiformis (Aracaju, SE, BR)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/58488974/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/58488974/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/58488974/small.jpg",
       "photographer": "Juliana Lins",
       "license": "CC BY-NC",
@@ -15847,7 +15859,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cassytha filiformis (Aracaju, SE, BR)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/58489012/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/58489012/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/58489012/small.jpg",
       "photographer": "Juliana Lins",
       "license": "CC BY-NC",
@@ -15857,7 +15869,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "striga_densiflora": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/94601938/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/94601938/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/94601938/small.jpeg",
       "photographer": "Aniruddha Singhamahapatra",
       "license": "CC BY-NC",
@@ -15865,7 +15877,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Striga densiflora (Bankura, West Bengal, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/421537889/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/421537889/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/421537889/small.jpeg",
       "photographer": "Dheeraj Bhardwaj",
       "license": "CC BY-NC",
@@ -15873,7 +15885,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Striga densiflora (3V6V+VHQ, Binnayaga, Rajasthan 326514, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/567210467/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/567210467/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/567210467/small.jpg",
       "photographer": "SONU KUMAR",
       "license": "CC BY-NC",
@@ -15883,7 +15895,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "salvinia_molesta": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881458/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881458/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881458/small.jpg",
       "photographer": "devnet",
       "license": "CC BY-NC",
@@ -15891,7 +15903,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Salvinia molesta (70047, Destrehan, LA, US)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881471/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881471/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/41881471/small.jpg",
       "photographer": "devnet",
       "license": "CC BY-NC",
@@ -15899,7 +15911,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Salvinia molesta (70047, Destrehan, LA, US)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/89124297/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/89124297/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/89124297/small.jpeg",
       "photographer": "www.rodrigodiazlab.com",
       "license": "CC BY-NC",
@@ -15909,7 +15921,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "alternanthera_philoxeroides": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964940/medium.JPG",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964940/large.JPG",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964940/small.JPG",
       "photographer": "Judith Ellen Lopez",
       "license": "CC BY-NC",
@@ -15917,7 +15929,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Alternanthera philoxeroides (Colleyville Nature Center, TX)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964941/medium.JPG",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964941/large.JPG",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/3964941/small.JPG",
       "photographer": "Judith Ellen Lopez",
       "license": "CC BY-NC",
@@ -15925,7 +15937,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Alternanthera philoxeroides (Colleyville Nature Center, TX)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/234101693/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/234101693/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/234101693/small.jpg",
       "photographer": "sehnature",
       "license": "CC BY-NC",
@@ -15935,7 +15947,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "lemna_minor": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228682/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228682/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228682/small.jpg",
       "photographer": "Joseph Knight",
       "license": "CC BY-NC",
@@ -15943,7 +15955,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Lemna minor (Auckland, New Zealand)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228428/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228428/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673228428/small.jpg",
       "photographer": "Joseph Knight",
       "license": "CC BY-NC",
@@ -15951,7 +15963,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Lemna minor (Auckland, New Zealand)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673229132/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673229132/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/673229132/small.jpg",
       "photographer": "Joseph Knight",
       "license": "CC BY-NC",
@@ -15961,7 +15973,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "ceratophyllum_demersum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226640/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226640/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226640/small.jpg",
       "photographer": "Avelino Vieira",
       "license": "CC BY-NC",
@@ -15969,7 +15981,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ceratophyllum demersum (Rio Paiva, Arouca, Aveiro, PT)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226660/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226660/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116226660/small.jpg",
       "photographer": "Avelino Vieira",
       "license": "CC BY-NC",
@@ -15977,7 +15989,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ceratophyllum demersum (Rio Paiva, Arouca, Aveiro, PT)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/83138843/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/83138843/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/83138843/small.jpeg",
       "photographer": "michelagabrieli",
       "license": "CC BY-NC",
@@ -15987,7 +15999,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "potamogeton_crispus": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826271/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826271/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826271/small.jpg",
       "photographer": "Susan Elliott",
       "license": "CC BY-NC",
@@ -15995,7 +16007,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Potamogeton crispus (Ferrisburgh, VT, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826283/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826283/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/4826283/small.jpg",
       "photographer": "Susan Elliott",
       "license": "CC BY-NC",
@@ -16003,7 +16015,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Potamogeton crispus (Ferrisburgh, VT, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/169292355/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/169292355/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/169292355/small.jpg",
       "photographer": "Kim Cabrera",
       "license": "CC BY-NC-ND",
@@ -16013,7 +16025,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "acanthospermum_hispidum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/251935609/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/251935609/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/251935609/small.jpg",
       "photographer": "Payton Lott",
       "license": "CC BY-NC",
@@ -16021,7 +16033,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Acanthospermum hispidum (Babati, TZ)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/57075809/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/57075809/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/57075809/small.jpeg",
       "photographer": "Sushant More",
       "license": "CC0",
@@ -16029,7 +16041,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Acanthospermum hispidum (Junnar, Maharashtra 410502, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/265955193/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/265955193/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/265955193/small.jpeg",
       "photographer": "Ornica Mashanzhi",
       "license": "CC BY-NC",
@@ -16039,7 +16051,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "cyanthillium_cinereum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181314327/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181314327/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181314327/small.jpeg",
       "photographer": "Shang-Kwei Wang",
       "license": "CC BY-NC",
@@ -16047,7 +16059,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cyanthillium cinereum (804台灣高雄市鼓山區西子灣)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/179477118/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/179477118/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/179477118/small.jpeg",
       "photographer": "董力銓",
       "license": "CC BY-NC",
@@ -16055,7 +16067,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cyanthillium cinereum (600台灣嘉義市東區嘉義市東區泰安里)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/375436275/medium.png",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/375436275/large.png",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/375436275/small.png",
       "photographer": "greenshank",
       "license": "CC BY-NC",
@@ -16065,7 +16077,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "sonchus_oleraceus": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/756227032/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/756227032/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/756227032/small.jpg",
       "photographer": "zebedeugalinha",
       "license": "CC BY",
@@ -16073,7 +16085,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Sonchus oleraceus (Montes Claros, Coimbra, Portugal)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131297420/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131297420/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131297420/small.jpg",
       "photographer": "Jean-Philippe BASUYAUX",
       "license": "CC BY-NC",
@@ -16081,7 +16093,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Sonchus oleraceus (Antibes, France)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/247903710/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/247903710/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/247903710/small.jpg",
       "photographer": "Susan J. Hewitt",
       "license": "CC BY-NC",
@@ -16091,7 +16103,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "xanthium_strumarium": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/48111580/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/48111580/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/48111580/small.jpeg",
       "photographer": "Nathan Taylor",
       "license": "CC BY-NC",
@@ -16099,7 +16111,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Xanthium strumarium (Gaines County, TX, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/53080424/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/53080424/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/53080424/small.jpeg",
       "photographer": "Julia V. Shner",
       "license": "CC BY-NC",
@@ -16107,7 +16119,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Xanthium strumarium (Ramenskiy rayon, Moskva, Russia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/482251914/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/482251914/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/482251914/small.jpeg",
       "photographer": "Corey Koala",
       "license": "CC BY",
@@ -16117,7 +16129,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "lagascea_mollis": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/625849410/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/625849410/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/625849410/small.jpg",
       "photographer": "Lucas Carbone",
       "license": "CC BY",
@@ -16125,7 +16137,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Lagascea mollis (Ojo de Agua, Santiago del Estero, Argentina)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/158283202/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/158283202/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/158283202/small.jpg",
       "photographer": "elpatitojuan",
       "license": "CC BY-NC",
@@ -16133,7 +16145,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Lagascea mollis (San Antonio, 93, Cancún, Q.R., México)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/56171510/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/56171510/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/56171510/small.jpeg",
       "photographer": "Ruth Ripley",
       "license": "CC BY-NC",
@@ -16143,7 +16155,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "blumea_lacera": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/317591271/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/317591271/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/317591271/small.jpeg",
       "photographer": "pbsg",
       "license": "CC BY",
@@ -16151,7 +16163,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Blumea lacera (Marina Bay)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95588850/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95588850/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95588850/small.jpeg",
       "photographer": "Edgar Heim",
       "license": "CC BY-NC",
@@ -16159,7 +16171,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Blumea lacera (Ubud, Bezirk Ubud, Gianyar, Bali, Indonesien)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/345984948/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/345984948/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/345984948/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -16169,7 +16181,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "digera_muricata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729571014/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729571014/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729571014/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -16177,7 +16189,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Digera muricata (Rajasthan, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/146630440/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/146630440/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/146630440/small.jpeg",
       "photographer": "Aditya Bari",
       "license": "CC BY-NC",
@@ -16185,7 +16197,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Digera muricata (Mundada Hills, Wagh Nagar, Jalgaon, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/559706605/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/559706605/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/559706605/small.jpg",
       "photographer": "Jugal Patel",
       "license": "CC BY-NC",
@@ -16195,7 +16207,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "alternanthera_sessilis": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/122032799/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/122032799/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/122032799/small.jpg",
       "photographer": "botswanabugs",
       "license": "CC BY-NC",
@@ -16203,7 +16215,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Alternanthera sessilis (Gaborone)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/434985684/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/434985684/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/434985684/small.jpg",
       "photographer": "SONU KUMAR",
       "license": "CC BY-NC",
@@ -16211,7 +16223,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Alternanthera sessilis (Amalsara, Rajasthan 325202, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346723318/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346723318/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346723318/small.jpeg",
       "photographer": "Brendan Kosnik",
       "license": "CC BY-NC-ND",
@@ -16221,7 +16233,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "amaranthus_spinosus": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116814727/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116814727/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116814727/small.jpeg",
       "photographer": "Sergei Mosyakin",
       "license": "CC BY-NC",
@@ -16229,7 +16241,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Amaranthus spinosus (Hlevakha, Kyivs'ka oblast, Ukraine)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/531531305/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/531531305/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/531531305/small.jpg",
       "photographer": "R. I. Slaton",
       "license": "CC BY-NC",
@@ -16237,7 +16249,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Amaranthus spinosus (Alabama, US)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116812841/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116812841/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/116812841/small.jpeg",
       "photographer": "Sergei Mosyakin",
       "license": "CC BY-NC",
@@ -16247,7 +16259,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "amaranthus_viridis": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/432065074/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/432065074/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/432065074/small.jpeg",
       "photographer": "Stefan Dobrescu",
       "license": "CC BY-NC",
@@ -16255,7 +16267,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Amaranthus viridis (Old Town, Bucharest, Romania)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/99213257/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/99213257/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/99213257/small.jpeg",
       "photographer": "Marta",
       "license": "CC BY-NC",
@@ -16263,7 +16275,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Amaranthus viridis (142 00 Praha-Libuš, Česko)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/571299692/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/571299692/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/571299692/small.jpg",
       "photographer": "Faisal Jama",
       "license": "CC BY-NC",
@@ -16273,7 +16285,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "croton_bonplandianus": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346367240/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346367240/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/346367240/small.jpg",
       "photographer": "Naufal Urfi Dhiya'ulhaq",
       "license": "CC BY-NC",
@@ -16281,7 +16293,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Croton bonplandianus (Palu, Palu City, Central Sulawesi, Indonesia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/238008841/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/238008841/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/238008841/small.jpg",
       "photographer": "Larry Chen",
       "license": "CC BY-NC",
@@ -16289,7 +16301,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Croton bonplandianus (Buru Island, Kabupaten Buru, Maluku, ID)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/349634760/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/349634760/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/349634760/small.jpg",
       "photographer": "Naufal Urfi Dhiya'ulhaq",
       "license": "CC BY-NC",
@@ -16299,7 +16311,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "trianthema_portulacastrum": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/13826419/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/13826419/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/13826419/small.jpg",
       "photographer": "Pablo L Ruiz",
       "license": "CC BY-NC",
@@ -16307,7 +16319,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Trianthema portulacastrum (Everglades National Park, Monroe, Florida, United States)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/329630659/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/329630659/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/329630659/small.jpg",
       "photographer": "pinkspoonbill",
       "license": "CC BY-NC",
@@ -16315,7 +16327,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Trianthema portulacastrum (Harris County, TX, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/157281074/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/157281074/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/157281074/small.jpeg",
       "photographer": "Salvador Sánchez",
       "license": "CC BY-NC",
@@ -16325,7 +16337,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "euphorbia_heterophylla": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/39012061/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/39012061/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/39012061/small.jpeg",
       "photographer": "Ben Machado",
       "license": "CC BY",
@@ -16333,7 +16345,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Euphorbia heterophylla (Hope Town, The Bahamas)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/40198294/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/40198294/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/40198294/small.jpeg",
       "photographer": "Ben Machado",
       "license": "CC BY",
@@ -16341,7 +16353,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Euphorbia heterophylla (North Abaco, The Bahamas)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/94740383/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/94740383/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/94740383/small.jpeg",
       "photographer": "Møhìţ Bhãțţ",
       "license": "CC BY-NC",
@@ -16351,7 +16363,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "euphorbia_prostrata": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/443360013/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/443360013/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/443360013/small.jpg",
       "photographer": "Alenilson",
       "license": "CC BY-NC",
@@ -16359,7 +16371,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Euphorbia prostrata (Olho d'Água das Flores, AL, 57442-000, Brasil)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/406443873/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/406443873/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/406443873/small.jpeg",
       "photographer": "Paul Marcum",
       "license": "CC BY-NC",
@@ -16367,7 +16379,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Euphorbia prostrata (University of Illinois - Champaign Campus, Champaign, IL, US)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/11591610/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/11591610/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/11591610/small.jpeg",
       "photographer": "Nathan Taylor",
       "license": "CC BY-NC",
@@ -16377,7 +16389,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "chenopodium_album": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30305743/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30305743/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/30305743/small.jpeg",
       "photographer": "Alyssa Russell",
       "license": "CC BY-NC",
@@ -16385,7 +16397,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Chenopodium album (705 Riverplace Dr, Arlington, TX 76006, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/6316399/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/6316399/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/6316399/small.jpg",
       "photographer": "Susan J. Hewitt",
       "license": "CC BY-NC",
@@ -16393,7 +16405,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Chenopodium album (Wave Hill, Bronx, NYC)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/203593406/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/203593406/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/203593406/small.jpg",
       "photographer": "stefanherda",
       "license": "CC BY-NC",
@@ -16403,7 +16415,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "merremia_emarginata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257239300/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257239300/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257239300/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -16411,7 +16423,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Merremia emarginata (Ganeshpuri, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/292208014/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/292208014/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/292208014/small.jpeg",
       "photographer": "Teguh",
       "license": "CC BY-NC",
@@ -16419,7 +16431,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Merremia emarginata (Jawa Tengah, ID)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/738285366/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/738285366/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/738285366/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -16429,7 +16441,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "sida_acuta": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104208488/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104208488/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/104208488/small.jpg",
       "photographer": "Aditya Bari",
       "license": "CC BY-NC",
@@ -16437,7 +16449,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Sida acuta (Mundada Hills, Wagh Nagar, Jalgaon, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/164614834/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/164614834/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/164614834/small.jpeg",
       "photographer": "gena of Jesus",
       "license": "CC BY-NC",
@@ -16445,7 +16457,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Sida acuta (Carolina)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/569392825/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/569392825/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/569392825/small.jpg",
       "photographer": "dicksonmunka",
       "license": "CC BY-NC",
@@ -16455,7 +16467,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "malvastrum_coromandelianum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66673354/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66673354/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/66673354/small.jpeg",
       "photographer": "Dewald du Plessis",
       "license": "CC BY-NC",
@@ -16463,7 +16475,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Malvastrum coromandelianum (Phase V-4, Francistown, Botswana)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/456372470/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/456372470/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/456372470/small.jpeg",
       "photographer": "Sue Carnahan",
       "license": "CC BY",
@@ -16471,7 +16483,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Malvastrum coromandelianum (Pima County, AZ, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/124892963/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/124892963/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/124892963/small.jpg",
       "photographer": "Antonio W. Salas",
       "license": "CC BY",
@@ -16481,7 +16493,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "ipomoea_pes_tigridis": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/307678707/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/307678707/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/307678707/small.jpeg",
       "photographer": "chiuluan",
       "license": "CC BY",
@@ -16489,7 +16501,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ipomoea pes-tigridis (Taiwan)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/27863895/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/27863895/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/27863895/small.jpeg",
       "photographer": "葉子",
       "license": "CC0",
@@ -16497,7 +16509,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ipomoea pes-tigridis (台灣高雄市)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61950971/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61950971/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/61950971/small.jpg",
       "photographer": "Robert Taylor",
       "license": "CC BY",
@@ -16507,7 +16519,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "convolvulus_arvensis": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/47954665/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/47954665/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/47954665/small.jpeg",
       "photographer": "Harm",
       "license": "CC BY-NC",
@@ -16515,7 +16527,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Convolvulus arvensis (71000 Sancé, Frankrijk)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/400954053/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/400954053/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/400954053/small.jpg",
       "photographer": "sasita",
       "license": "CC BY-NC",
@@ -16523,7 +16535,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Convolvulus arvensis (Reserve Cir, Oviedo, FL, US)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/150208645/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/150208645/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/150208645/small.jpg",
       "photographer": "troja0014",
       "license": "CC BY-NC",
@@ -16533,7 +16545,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "calotropis_gigantea": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/55285470/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/55285470/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/55285470/small.jpeg",
       "photographer": "Arman Kumar",
       "license": "CC BY-NC",
@@ -16541,7 +16553,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Calotropis gigantea (Ghazipur, Bihar, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/191331309/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/191331309/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/191331309/small.jpg",
       "photographer": "Susan J. Hewitt",
       "license": "CC BY-NC",
@@ -16549,7 +16561,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Calotropis gigantea (Nevis, Saint Kitts and Nevis, KN)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/95824486/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/95824486/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/95824486/small.jpeg",
       "photographer": "Khushman Kaur",
       "license": "CC BY-NC",
@@ -16559,7 +16571,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "corchorus_trilocularis": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/470903336/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/470903336/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/470903336/small.jpg",
       "photographer": "botswanabugs",
       "license": "CC BY-NC",
@@ -16567,7 +16579,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Corchorus trilocularis (Serowe Botswana)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/256282380/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/256282380/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/256282380/small.jpeg",
       "photographer": "Bruce McLennan",
       "license": "CC BY-NC",
@@ -16575,7 +16587,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Corchorus trilocularis (Moranbah QLD 4744, Australia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/233062556/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/233062556/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/233062556/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -16585,7 +16597,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "solanum_americanum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95900662/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95900662/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/95900662/small.jpg",
       "photographer": "Frederick Nunley",
       "license": "CC BY",
@@ -16593,7 +16605,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Solanum americanum (Tenth St SE, Washington, DC, US)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/5107937/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/5107937/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/5107937/small.jpeg",
       "photographer": "Cedric Lee",
       "license": "CC BY-NC",
@@ -16601,7 +16613,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Solanum americanum (San Elijo Lagoon Ecological Reserve, San Diego, California, United States)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/584854070/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/584854070/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/584854070/small.jpg",
       "photographer": "garlice99",
       "license": "CC BY-NC",
@@ -16611,7 +16623,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "datura_stramonium": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/453550004/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/453550004/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/453550004/small.jpg",
       "photographer": "jltasset",
       "license": "CC BY-NC",
@@ -16619,7 +16631,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Datura stramonium (93240 Stains, France)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/440102319/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/440102319/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/440102319/small.jpeg",
       "photographer": "Remington Tengs Jackson",
       "license": "CC BY-NC",
@@ -16627,7 +16639,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Datura stramonium (Easy St, Everett, WA, US)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/153738013/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/153738013/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/153738013/small.jpeg",
       "photographer": "Kevin Hale Boyes",
       "license": "CC BY-NC",
@@ -16637,7 +16649,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "martynia_annua": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/113492670/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/113492670/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/113492670/small.jpeg",
       "photographer": "Carlos Jiménez",
       "license": "CC BY",
@@ -16645,7 +16657,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Martynia annua (Guastatoya, Guatemala)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/2430440/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/2430440/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/2430440/small.jpg",
       "photographer": "Anne",
       "license": "CC BY-NC",
@@ -16653,7 +16665,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Martynia annua (Paco´s Reserva Natural de Flora y Fauna )"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131996531/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131996531/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131996531/small.jpeg",
       "photographer": "Garba",
       "license": "CC BY-NC",
@@ -16663,7 +16675,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "cyperus_difformis": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/608925910/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/608925910/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/608925910/small.jpg",
       "photographer": "Franck Le Driant",
       "license": "CC BY-NC",
@@ -16671,7 +16683,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cyperus difformis (Saint-Gilles, France)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/318649659/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/318649659/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/318649659/small.jpeg",
       "photographer": "Joao Tiago Tavares",
       "license": "CC BY-NC",
@@ -16679,7 +16691,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cyperus difformis (Loulé, Portugal)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/97855278/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/97855278/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/97855278/small.jpeg",
       "photographer": "Vladimir Yu. Arkhipov",
       "license": "CC BY-NC",
@@ -16689,7 +16701,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "cyperus_iria": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/96534011/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/96534011/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/96534011/small.jpg",
       "photographer": "Pat Deacon",
       "license": "CC BY-NC",
@@ -16697,7 +16709,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cyperus iria (Oxford County, ON, Canada)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/428234212/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/428234212/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/428234212/small.jpeg",
       "photographer": "audrey005",
       "license": "CC BY-NC",
@@ -16705,7 +16717,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cyperus iria (Bristol)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/82657652/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/82657652/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/82657652/small.jpg",
       "photographer": "Douglas Goldman",
       "license": "CC BY-SA",
@@ -16715,7 +16727,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "albizia_odoratissima": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422285085/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422285085/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422285085/small.jpeg",
       "photographer": "Aruna Gamuz",
       "license": "CC0",
@@ -16723,7 +16735,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia odoratissima (Coimbatore, IN-AP, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/215169343/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/215169343/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/215169343/small.jpeg",
       "photographer": "Wangworn Sankamethawee",
       "license": "CC BY-NC",
@@ -16731,7 +16743,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia odoratissima (Sap Yai, Sap Yai District, Chaiyaphum, Thailand)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/372492856/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/372492856/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/372492856/small.jpeg",
       "photographer": "Nagarjun uttur",
       "license": "CC BY-NC",
@@ -16739,7 +16751,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia odoratissima (GFW4+QXH T S Forest Academy, Dulapally, Hyderabad, Kaziguda, Telangana 500014, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/516057114/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/516057114/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/516057114/small.jpg",
       "photographer": "Khant Ye Yint ( Lord Khanevyr ov Mandralyx)",
       "license": "CC BY-NC",
@@ -16747,7 +16759,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia odoratissima (Shan, MM)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512774134/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512774134/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512774134/small.jpg",
       "photographer": "Pubudini Jayakody",
       "license": "CC BY-NC",
@@ -16757,7 +16769,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "terminalia_chebula": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/236757944/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/236757944/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/236757944/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -16765,7 +16777,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Terminalia chebula (Mahuli, Maharashtra 421601)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/260470540/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/260470540/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/260470540/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -16773,7 +16785,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Terminalia chebula (Sondewadi, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/646198747/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/646198747/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/646198747/small.jpg",
       "photographer": "Aniruddha Joshi",
       "license": "CC BY-NC",
@@ -16781,7 +16793,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Terminalia chebula (Velhe, Pune, Maharashtra, IN)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/274124987/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/274124987/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/274124987/small.jpg",
       "photographer": "Aom Khuanphirom",
       "license": "CC BY-NC",
@@ -16789,7 +16801,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Terminalia chebula (Doi Suthep-Pui National Park, Mueang Chiang Mai, Chiang Mai, TH)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/454668917/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/454668917/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/454668917/small.jpeg",
       "photographer": "Abhishek Timothy Gopal",
       "license": "CC BY-NC",
@@ -16799,7 +16811,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "albizia_lebbeck": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/37650934/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/37650934/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/37650934/small.jpg",
       "photographer": "LauraReginaAC",
       "license": "CC BY-NC",
@@ -16807,7 +16819,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia lebbeck (Mazatlán, Sinaloa, Mexico)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/658334882/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/658334882/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/658334882/small.jpg",
       "photographer": "J. Richard Abbott",
       "license": "CC BY-NC",
@@ -16815,7 +16827,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia lebbeck (LaBelle, FL 33935, USA)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/455057046/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/455057046/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/455057046/small.jpeg",
       "photographer": "shiaokao",
       "license": "CC BY-NC",
@@ -16823,7 +16835,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia lebbeck (臺灣島, 彰化市, 彰化縣, TW)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/37991799/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/37991799/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/37991799/small.jpeg",
       "photographer": "Victor Manuel Arano Sierra",
       "license": "CC BY-NC",
@@ -16831,7 +16843,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia lebbeck (Galileo 3172, Villa Satélite, Mazatlán, Sin., México)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/115143301/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/115143301/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/115143301/small.jpg",
       "photographer": "allenhuang",
       "license": "CC BY-NC",
@@ -16841,7 +16853,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "hardwickia_binata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/745157561/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/745157561/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/745157561/small.jpg",
       "photographer": "Denzil Britto",
       "license": "CC BY-NC",
@@ -16849,7 +16861,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Hardwickia binata (8239+J24, Jodhpur, Rajasthan 342001, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719022765/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719022765/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719022765/small.jpg",
       "photographer": "Ravuri Krishna Chaitanya",
       "license": "CC BY",
@@ -16857,7 +16869,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Hardwickia binata (Kotakonda, Andhra Pradesh 518583, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/553121617/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/553121617/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/553121617/small.jpg",
       "photographer": "Swarochi Tathagath",
       "license": "CC BY",
@@ -16865,7 +16877,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Hardwickia binata (Nagarjunasagar Srisailam Wildlife Sanctuary, Nagarkurnool, Telangana, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/58474695/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/58474695/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/58474695/small.jpg",
       "photographer": "Mittal Gala",
       "license": "CC BY",
@@ -16873,7 +16885,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Hardwickia binata (Mahbubnagar, Telangana, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/263519852/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/263519852/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/263519852/small.jpeg",
       "photographer": "Shiwalee Samant",
       "license": "CC BY-NC",
@@ -16883,7 +16895,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "albizia_procera": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252108116/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252108116/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252108116/small.jpeg",
       "photographer": "ritirene",
       "license": "CC BY",
@@ -16891,7 +16903,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia procera (Palmas, Arroyo, Puerto Rico)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/702672135/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/702672135/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/702672135/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -16899,7 +16911,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia procera (2PP4+F4W, Kota, Rajasthan 324010, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/651652801/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/651652801/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/651652801/small.jpg",
       "photographer": "gborealis",
       "license": "CC BY-NC",
@@ -16907,7 +16919,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia procera (Botanical Observation)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/696317710/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/696317710/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/696317710/small.jpg",
       "photographer": "Cane and Camera",
       "license": "CC BY-NC",
@@ -16915,7 +16927,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Albizia procera (Rajasthan, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/712488919/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/712488919/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/712488919/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -16925,7 +16937,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "dalbergia_sissoo": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/455016657/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/455016657/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/455016657/small.jpeg",
       "photographer": "shiaokao",
       "license": "CC BY-NC",
@@ -16933,7 +16945,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Dalbergia sissoo (臺灣島, 彰化市, 彰化縣, TW)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/386344307/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/386344307/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/386344307/small.jpeg",
       "photographer": "Azan Khan",
       "license": "CC BY-NC",
@@ -16941,7 +16953,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Dalbergia sissoo (P9V6+M3C, Saidu Sharif, Swat, Khyber Pakhtunkhwa, Pakistan)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/304502924/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/304502924/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/304502924/small.jpg",
       "photographer": "Vivek Patel",
       "license": "CC BY-NC",
@@ -16949,7 +16961,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Dalbergia sissoo (Kensara, Chhattisgarh, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/569394852/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/569394852/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/569394852/small.jpg",
       "photographer": "zainabmusa_hassan2000",
       "license": "CC BY-NC",
@@ -16957,7 +16969,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Dalbergia sissoo (Bayero University Kano, Old Campus, Kofar Dukayuwa, Kano 700282, Kano, Nigeria)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/691887121/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/691887121/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/691887121/small.jpg",
       "photographer": "Sahil - Abu Birder 🦩",
       "license": "CC BY-NC",
@@ -16967,7 +16979,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "desmodium_oojeinense": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/444027603/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/444027603/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/444027603/small.jpeg",
       "photographer": "Kobita Dass Kolli",
       "license": "CC BY-NC",
@@ -16975,7 +16987,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Desmodium oojeinense (Chinnashapur, Telangana 501504, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/101477996/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/101477996/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/101477996/small.jpeg",
       "photographer": "Shiwalee Samant",
       "license": "CC BY-NC",
@@ -16983,7 +16995,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Desmodium oojeinense (Nandani Gaigotha, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/172022547/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/172022547/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/172022547/small.jpeg",
       "photographer": "Shiwalee Samant",
       "license": "CC BY-NC",
@@ -16991,7 +17003,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Desmodium oojeinense (Ahmednagar, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/62737965/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/62737965/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/62737965/small.jpeg",
       "photographer": "Sushant More",
       "license": "CC0",
@@ -16999,7 +17011,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Desmodium oojeinense (Khamgaon, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/622394035/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/622394035/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/622394035/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -17009,7 +17021,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "dalbergia_paniculata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/156070848/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/156070848/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/156070848/small.jpeg",
       "photographer": "shivaprakash",
       "license": "CC BY-NC",
@@ -17019,7 +17031,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "garuga_pinnata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719021821/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719021821/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/719021821/small.jpg",
       "photographer": "Ravuri Krishna Chaitanya",
       "license": "CC BY",
@@ -17027,7 +17039,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Garuga pinnata (Kotakonda, Andhra Pradesh 518583, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/489208381/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/489208381/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/489208381/small.jpeg",
       "photographer": "Jugal Patel",
       "license": "CC BY-NC",
@@ -17035,7 +17047,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Garuga pinnata (Divtan, Gujarat, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250790630/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250790630/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250790630/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17043,7 +17055,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Garuga pinnata (Konkan Division, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250789000/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250789000/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250789000/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17051,7 +17063,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Garuga pinnata (Konkan Division, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250792544/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250792544/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250792544/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17061,7 +17073,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "bridelia_retusa": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/487436319/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/487436319/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/487436319/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -17069,7 +17081,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Bridelia retusa (Bhambiya, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/333559927/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/333559927/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/333559927/small.jpeg",
       "photographer": "abiproject",
       "license": "CC BY-NC",
@@ -17077,7 +17089,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Bridelia retusa (QMP3+M6M, near State Pension Bhavan Office, Thorapalayam, Sekharipuram, Kalpathy, Palakkad, Kerala 678001, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729527667/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729527667/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729527667/small.jpg",
       "photographer": "SONU KUMAR",
       "license": "CC BY-NC",
@@ -17085,7 +17097,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Bridelia retusa (Rajasthan, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729647954/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729647954/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/729647954/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -17093,7 +17105,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Bridelia retusa (Rajasthan, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/731262325/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/731262325/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/731262325/small.jpg",
       "photographer": "Cane and Camera",
       "license": "CC BY-NC",
@@ -17103,7 +17115,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "gardenia_resinifera": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248668134/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248668134/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248668134/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17111,7 +17123,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia resinifera (Mumbai, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/208943194/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/208943194/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/208943194/small.jpeg",
       "photographer": "Pravin Kawale",
       "license": "CC BY-NC",
@@ -17119,7 +17131,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia resinifera (Maharashtra 402201, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/132519949/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/132519949/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/132519949/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -17127,7 +17139,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia resinifera (Chinchavan, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248644391/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248644391/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248644391/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17135,7 +17147,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia resinifera (sativli, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248665724/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248665724/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248665724/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17145,7 +17157,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "ziziphus_mauritiana": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/114183430/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/114183430/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/114183430/small.jpeg",
       "photographer": "Dr Anh Galat-Luong",
       "license": "CC BY-NC",
@@ -17153,7 +17165,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ziziphus mauritiana (Arli réserve, Tapoa, Burkina Faso)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/29807552/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/29807552/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/29807552/small.jpg",
       "photographer": "aswad andriyanto",
       "license": "CC BY-NC",
@@ -17161,7 +17173,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ziziphus mauritiana (Bogor, Jawa Barat, Indonesia)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/13756608/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/13756608/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/13756608/small.jpg",
       "photographer": "Samuel Brinker",
       "license": "CC BY-NC",
@@ -17169,7 +17181,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ziziphus mauritiana (St James Drive, Antigua and Barbuda, Antigua and Barbuda, AG)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/298969707/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/298969707/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/298969707/small.jpg",
       "photographer": "Melwallingford",
       "license": "CC BY-NC",
@@ -17177,7 +17189,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ziziphus mauritiana (Vieques, Vieques, Puerto Rico, US)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/272154773/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/272154773/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/272154773/small.jpeg",
       "photographer": "Sindy Monserrat Cortes Echeagaray",
       "license": "CC BY-NC",
@@ -17187,7 +17199,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "gardenia_latifolia": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/153522377/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/153522377/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/153522377/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -17195,7 +17207,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia latifolia (Karmoda, Madhya Pradesh, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/137188011/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/137188011/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/137188011/small.jpg",
       "photographer": "KANS",
       "license": "CC BY-NC",
@@ -17203,7 +17215,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia latifolia (Melagiri Hills, Tamil Nadu 635107, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/524923737/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/524923737/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/524923737/small.jpg",
       "photographer": "Samarth Jain",
       "license": "CC BY-NC",
@@ -17211,7 +17223,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia latifolia (C7R7+VGF Bori Kitchen, Suplai, Madhya Pradesh 461881, India )"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/550781516/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/550781516/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/550781516/small.jpg",
       "photographer": "Muddam Vijay Dixit Reddy",
       "license": "CC BY-NC",
@@ -17219,7 +17231,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gardenia latifolia (Ryali, Telangana, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/710171893/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/710171893/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/710171893/small.jpg",
       "photographer": "Ravuri Krishna Chaitanya",
       "license": "CC BY",
@@ -17229,7 +17241,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "schrebera_swietenioides": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248308330/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248308330/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248308330/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17237,7 +17249,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Schrebera swietenioides (Lohape, Maharashtra 421312, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248305846/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248305846/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/248305846/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17245,7 +17257,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Schrebera swietenioides (Lohape, Maharashtra 421312, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/702692841/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/702692841/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/702692841/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -17253,7 +17265,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Schrebera swietenioides (Kota, Rajasthan 324010, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/640168674/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/640168674/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/640168674/small.jpg",
       "photographer": "Om prakash",
       "license": "CC BY-NC",
@@ -17261,7 +17273,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Schrebera swietenioides (Baran, IN-RJ, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/515609411/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/515609411/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/515609411/small.jpg",
       "photographer": "SONU KUMAR",
       "license": "CC BY-NC",
@@ -17271,7 +17283,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "flacourtia_indica": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/12053487/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/12053487/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/12053487/small.jpeg",
       "photographer": "Anderson Mesa C",
       "license": "CC BY-NC",
@@ -17279,7 +17291,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Flacourtia indica (Medellín, Antioquia, Colombia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54359157/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54359157/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54359157/small.jpeg",
       "photographer": "Douglas Goldman",
       "license": "CC BY-SA",
@@ -17287,7 +17299,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Flacourtia indica (Deerfield Beach, FL, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/516761345/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/516761345/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/516761345/small.jpg",
       "photographer": "Rob Keeney",
       "license": "CC BY-NC",
@@ -17295,7 +17307,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Flacourtia indica (Crystal Lake Sand Pine Scrub Natural Area, Pompano Beach, Broward County, FL, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/266152532/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/266152532/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/266152532/small.jpeg",
       "photographer": "Athena Philips",
       "license": "CC BY",
@@ -17303,7 +17315,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Flacourtia indica (Inglis, FL 34449, USA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/35080800/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/35080800/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/35080800/small.jpeg",
       "photographer": "Alan R. Franck",
       "license": "CC BY-NC",
@@ -17313,7 +17325,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "strychnos_nux_vomica": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/273995796/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/273995796/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/273995796/small.jpg",
       "photographer": "lanlin_lollipop",
       "license": "CC BY-NC",
@@ -17321,7 +17333,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos nux-vomica (อุทยานแห่งชาติดอยสุเทพ-ปุย, อำเภอเมืองเชียงใหม่, จ.เชียงใหม่, TH)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/47765910/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/47765910/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/47765910/small.jpeg",
       "photographer": "Siddarth Machado",
       "license": "CC BY",
@@ -17329,7 +17341,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos nux-vomica (Uttara Kannada, Karnataka, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67888190/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67888190/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67888190/small.jpg",
       "photographer": "berkovec",
       "license": "CC BY-NC",
@@ -17337,7 +17349,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos nux-vomica (Siem Reap, Kambodža)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/58574795/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/58574795/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/58574795/small.jpg",
       "photographer": "Shiwalee Samant",
       "license": "CC BY-NC",
@@ -17345,7 +17357,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos nux-vomica (Sindhudurg, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/715417020/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/715417020/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/715417020/small.jpg",
       "photographer": "Vishwa Wishtohelp",
       "license": "CC BY-NC",
@@ -17355,7 +17367,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "mallotus_philippensis": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89556389/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89556389/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/89556389/small.jpeg",
       "photographer": "Greg Tasney",
       "license": "CC BY-SA",
@@ -17363,7 +17375,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mallotus philippensis (Corinda, Queensland, Australia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54514920/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54514920/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54514920/small.jpg",
       "photographer": "Greg Tasney",
       "license": "CC BY-SA",
@@ -17371,7 +17383,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mallotus philippensis (Pennywort Creek, Oxley, QLD, AU)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/609428501/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/609428501/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/609428501/small.jpg",
       "photographer": "littlesheri",
       "license": "CC BY-NC",
@@ -17379,7 +17391,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mallotus philippensis (Ninderry, QLD, AU)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252081531/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252081531/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/252081531/small.jpeg",
       "photographer": "Greg Tasney",
       "license": "CC BY-SA",
@@ -17387,7 +17399,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Mallotus philippensis (The Bluff QLD 4340, Australia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/249521406/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/249521406/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/249521406/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17397,7 +17409,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "casearia_elliptica": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250373345/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250373345/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250373345/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17405,7 +17417,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Casearia elliptica (Chinchoti, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/284722679/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/284722679/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/284722679/small.jpg",
       "photographer": "Vinod Shankar",
       "license": "CC BY-NC",
@@ -17413,7 +17425,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Casearia elliptica (Chengam Road, Tiruvannamalai, TN, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/511852004/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/511852004/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/511852004/small.jpg",
       "photographer": "Aruna Gamuz",
       "license": "CC0",
@@ -17421,7 +17433,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Casearia elliptica (627V+63W, Tiruvannamalai, Tamil Nadu 606601, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54308033/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54308033/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/54308033/small.jpeg",
       "photographer": "Siddarth Machado",
       "license": "CC BY",
@@ -17429,7 +17441,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Casearia elliptica (Kurnool, Andhra Pradesh, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250375663/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250375663/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250375663/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17439,7 +17451,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "miliusa_tomentosa": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/77418684/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/77418684/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/77418684/small.jpeg",
       "photographer": "Haneesh K M",
       "license": "CC0",
@@ -17447,7 +17459,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Miliusa tomentosa (Bengaluru, Karnataka, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250130210/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250130210/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/250130210/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17455,7 +17467,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Miliusa tomentosa (Chinchoti, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/700856167/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/700856167/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/700856167/small.jpg",
       "photographer": "SONU KUMAR",
       "license": "CC BY-NC",
@@ -17463,7 +17475,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Miliusa tomentosa (Kota, IN-RJ, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/475938818/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/475938818/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/475938818/small.jpg",
       "photographer": "SONU KUMAR",
       "license": "CC BY-NC",
@@ -17471,7 +17483,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Miliusa tomentosa (Udaipur Division, Rajasthan, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/125122716/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/125122716/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/125122716/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -17481,7 +17493,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "ficus_virens": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/161904696/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/161904696/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/161904696/small.jpeg",
       "photographer": "Shiwalee Samant",
       "license": "CC BY-NC",
@@ -17489,7 +17501,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ficus virens (Ahmednagar, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/247932627/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/247932627/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/247932627/small.jpeg",
       "photographer": "Radha Veach",
       "license": "CC BY-NC",
@@ -17497,7 +17509,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ficus virens (Chinchoti, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/164985486/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/164985486/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/164985486/small.jpg",
       "photographer": "taston",
       "license": "CC BY-NC",
@@ -17505,7 +17517,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ficus virens (Burleigh Ridge Park, Burleigh Heads, QLD, AU)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/716045343/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/716045343/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/716045343/small.jpg",
       "photographer": "Noopur🍀",
       "license": "CC BY-NC",
@@ -17513,7 +17525,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Ficus virens (Rajasthan, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/246302152/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/246302152/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/246302152/small.jpg",
       "photographer": "andrewfull",
       "license": "CC BY-NC",
@@ -17523,7 +17535,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "cochlospermum_religiosum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90595166/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90595166/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/90595166/small.jpeg",
       "photographer": "Rujuta Vinod",
       "license": "CC BY-NC",
@@ -17531,7 +17543,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cochlospermum religiosum (Pune, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257287708/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257287708/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/257287708/small.jpeg",
       "photographer": "shivaprakash",
       "license": "CC BY-NC",
@@ -17539,7 +17551,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cochlospermum religiosum (Alanahalli Forest Tree Park, Mysuru, Karnataka, India)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/257414630/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/257414630/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/257414630/small.jpg",
       "photographer": "Vinod Shankar",
       "license": "CC BY-NC",
@@ -17547,7 +17559,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cochlospermum religiosum (Chengam, Tiruvannamalai, TN, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181079330/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181079330/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181079330/small.jpg",
       "photographer": "Arun N",
       "license": "CC BY-NC",
@@ -17555,7 +17567,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Cochlospermum religiosum (Siddara Betta, Karnataka 572138, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/326853487/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/326853487/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/326853487/small.jpeg",
       "photographer": "Rujuta Vinod",
       "license": "CC BY-NC",
@@ -17565,7 +17577,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "limonia_acidissima": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/689160176/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/689160176/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/689160176/small.jpg",
       "photographer": "saskya",
       "license": "CC BY-NC",
@@ -17573,7 +17585,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Limonia acidissima (Chitradurga, Karnataka, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/630725483/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/630725483/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/630725483/small.jpg",
       "photographer": "Fadillatul Fatkhiyah",
       "license": "CC BY-NC",
@@ -17581,7 +17593,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Limonia acidissima (Desa Arjasari Blok A Rt 2 Rw 1, Arjasari, Kec. Patrol, Kabupaten Indramayu, Jawa Barat 45257, Indonesia)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/479281607/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/479281607/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/479281607/small.jpeg",
       "photographer": "Денис",
       "license": "CC BY-NC",
@@ -17589,7 +17601,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Limonia acidissima (Tangalle, LK-HB, LK)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/261981819/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/261981819/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/261981819/small.jpeg",
       "photographer": "akula",
       "license": "CC BY-NC",
@@ -17597,7 +17609,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Limonia acidissima (Южная провинция)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/42231257/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/42231257/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/42231257/small.jpeg",
       "photographer": "Firos AK",
       "license": "CC BY",
@@ -17607,7 +17619,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "strychnos_potatorum": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512751688/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512751688/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/512751688/small.jpg",
       "photographer": "Aruna Gamuz",
       "license": "CC0",
@@ -17615,7 +17627,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos potatorum (Annamalai R.F., Tamil Nadu, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/229093730/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/229093730/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/229093730/small.jpg",
       "photographer": "Bart Wursten",
       "license": "CC BY-NC",
@@ -17623,7 +17635,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos potatorum (Mt Bunga, Gorongosa National Park, Mozambique)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/178565215/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/178565215/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/178565215/small.jpg",
       "photographer": "Grant Reed",
       "license": "CC BY-NC",
@@ -17631,7 +17643,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos potatorum (Chobe Forest Reserve, Kavimba, Chobe, BW)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422871826/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422871826/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422871826/small.jpeg",
       "photographer": "Ehren",
       "license": "CC BY-NC",
@@ -17639,7 +17651,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Strychnos potatorum (Kruger National Park, Musina, LP, ZA)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422544485/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422544485/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/422544485/small.jpg",
       "photographer": "Bart Wursten",
       "license": "CC BY-NC",
@@ -17649,7 +17661,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "vachellia_leucophloea": [
     {
-      "photoUrl": "https://static.inaturalist.org/photos/1888755/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/1888755/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/1888755/small.jpg",
       "photographer": "Chandan Pandey",
       "license": "CC BY-NC",
@@ -17657,7 +17669,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Vachellia leucophloea (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/1888756/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/1888756/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/1888756/small.jpg",
       "photographer": "Chandan Pandey",
       "license": "CC BY-NC",
@@ -17665,7 +17677,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Vachellia leucophloea (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/1888757/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/1888757/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/1888757/small.jpg",
       "photographer": "Chandan Pandey",
       "license": "CC BY-NC",
@@ -17673,7 +17685,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Vachellia leucophloea (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/1888758/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/1888758/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/1888758/small.jpg",
       "photographer": "Chandan Pandey",
       "license": "CC BY-NC",
@@ -17681,7 +17693,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Vachellia leucophloea (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/1888759/medium.jpg",
+      "photoUrl": "https://static.inaturalist.org/photos/1888759/large.jpg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/1888759/small.jpg",
       "photographer": "Chandan Pandey",
       "license": "CC BY-NC",
@@ -17691,7 +17703,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "gmelina_arborea": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/714245217/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/714245217/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/714245217/small.jpg",
       "photographer": "Om prakash",
       "license": "CC BY-NC",
@@ -17699,7 +17711,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gmelina arborea (Padajhar Khurd, Rajasthan 323307, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181578759/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181578759/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/181578759/small.jpeg",
       "photographer": "iles-ecologiques",
       "license": "CC BY-NC",
@@ -17707,7 +17719,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gmelina arborea (Copargo, Bénin)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863317/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863317/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863317/small.jpeg",
       "photographer": "Rishi Valley Biodiversity",
       "license": "CC BY-NC",
@@ -17715,7 +17727,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gmelina arborea (Rishi Valley, Chittoor District, Madanapalle, Andhra Pradesh 517352, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863449/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863449/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863449/small.jpeg",
       "photographer": "Rishi Valley Biodiversity",
       "license": "CC BY-NC",
@@ -17723,7 +17735,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Gmelina arborea (Rishi Valley, Chittoor District, Madanapalle, Andhra Pradesh 517352, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863451/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863451/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131863451/small.jpeg",
       "photographer": "Rishi Valley Biodiversity",
       "license": "CC BY-NC",
@@ -17733,7 +17745,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "diospyros_montana": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715486/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715486/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715486/small.jpeg",
       "photographer": "Vikas D Prasad",
       "license": "CC BY-SA",
@@ -17741,7 +17753,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Diospyros montana (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715550/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715550/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715550/small.jpeg",
       "photographer": "Vikas D Prasad",
       "license": "CC BY-SA",
@@ -17749,7 +17761,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Diospyros montana (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715562/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715562/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715562/small.jpeg",
       "photographer": "Vikas D Prasad",
       "license": "CC BY-SA",
@@ -17757,7 +17769,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Diospyros montana (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715605/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715605/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715605/small.jpeg",
       "photographer": "Vikas D Prasad",
       "license": "CC BY-SA",
@@ -17765,7 +17777,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Diospyros montana (Bangalore, IN-KA, IN)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715654/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715654/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/498715654/small.jpeg",
       "photographer": "Vikas D Prasad",
       "license": "CC BY-SA",
@@ -17775,7 +17787,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "kydia_calycina": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327343884/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327343884/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327343884/small.jpeg",
       "photographer": "Rujuta Vinod",
       "license": "CC BY-NC",
@@ -17783,7 +17795,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Kydia calycina (Pune Division, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/338793262/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/338793262/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/338793262/small.jpeg",
       "photographer": "Aditya Satish",
       "license": "CC BY-NC",
@@ -17791,7 +17803,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Kydia calycina (389, Tuntowala, Chandrabani, Mehu Wala Mafi, Dehradun, Uttarakhand 248171, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327344001/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327344001/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/327344001/small.jpeg",
       "photographer": "Rujuta Vinod",
       "license": "CC BY-NC",
@@ -17799,7 +17811,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Kydia calycina (Pune Division, Maharashtra, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/694459031/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/694459031/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/694459031/small.jpg",
       "photographer": "Devendra Bhardwaj",
       "license": "CC BY-NC",
@@ -17807,7 +17819,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Kydia calycina (Sariska Tiger Reserve, Rajasthan, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131923209/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131923209/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/131923209/small.jpg",
       "photographer": "Dinesh Valke",
       "license": "CC BY-SA",
@@ -17817,7 +17829,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
   ],
   "pongamia_pinnata": [
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67898007/medium.jpeg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67898007/large.jpeg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/67898007/small.jpeg",
       "photographer": "Chen Shu",
       "license": "CC BY-NC",
@@ -17825,7 +17837,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Millettia pinnata (台灣屏東縣)"
     },
     {
-      "photoUrl": "https://static.inaturalist.org/photos/372433841/medium.jpeg",
+      "photoUrl": "https://static.inaturalist.org/photos/372433841/large.jpeg",
       "thumbnailUrl": "https://static.inaturalist.org/photos/372433841/small.jpeg",
       "photographer": "Ýour loved Art Piece",
       "license": "CC BY-NC",
@@ -17833,7 +17845,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Millettia pinnata (99, Dews Villege, Manchirevula, Hyderabad, Narsingi, Telangana 500075, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793425/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793425/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793425/small.jpg",
       "photographer": "Karthik",
       "license": "CC BY-NC",
@@ -17841,7 +17853,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Millettia pinnata (Sanjayanagara, Bengaluru, Karnataka 560094, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793439/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793439/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793439/small.jpg",
       "photographer": "Karthik",
       "license": "CC BY-NC",
@@ -17849,7 +17861,7 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Millettia pinnata (Sanjayanagara, Bengaluru, Karnataka 560094, India)"
     },
     {
-      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793433/medium.jpg",
+      "photoUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793433/large.jpg",
       "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/185793433/small.jpg",
       "photographer": "Karthik",
       "license": "CC BY-NC",
@@ -18021,7 +18033,8 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
       "caption": "Acmella paniculata — close-up of pungent medicinal flower head"
     }
   ],
-  ...VIDARBHA_NEW_GALLERIES
+  ...VIDARBHA_NEW_GALLERIES,
+  ...AUDITED_GALLERIES
 };
 
 export function getCuratedPhotoGalleryForSpecies(speciesId: string, scientificName: string): SpeciesPhotoEntry[] {

@@ -23,7 +23,7 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { GrassSpecies, Language } from '../types';
-import { auth, loginWithGoogle, logoutUser } from '../services/firebase';
+import { auth } from '../services/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   ChatMessage,
@@ -228,46 +228,12 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
             </p>
           </div>
 
-          {/* User Auth Profile Badge or Compulsory Login Button */}
+          {/* Read-only Zero-Login Status Badge */}
           <div className="shrink-0">
-            {currentUser ? (
-              <div className="flex items-center space-x-2 bg-emerald-950/70 backdrop-blur-md p-1.5 pr-3 rounded-full border border-emerald-500/40">
-                {currentUser.photoURL ? (
-                  <img
-                    src={currentUser.photoURL}
-                    alt={currentUser.displayName || 'User'}
-                    className="w-8 h-8 rounded-full border border-white/50 object-cover"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-xs font-bold">
-                    {currentUser.displayName ? currentUser.displayName[0] : 'U'}
-                  </div>
-                )}
-                <div className="text-left">
-                  <p className="text-xs font-bold text-white truncate max-w-[120px]">
-                    {currentUser.displayName}
-                  </p>
-                  <p className="text-xs text-emerald-300 truncate max-w-[120px]">
-                    {currentUser.email}
-                  </p>
-                </div>
-                <button
-                  onClick={() => logoutUser()}
-                  className="p-1.5 rounded-full hover:bg-white/20 text-emerald-200 hover:text-white transition-colors cursor-pointer"
-                  title="लॉगआउट"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => loginWithGoogle()}
-                className="px-4 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs shadow-md flex items-center space-x-2 transition-all cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{currentLang === 'mr' ? 'सहभागी होण्यासाठी Google लॉगिन' : 'Sign In with Google'}</span>
-              </button>
-            )}
+            <span className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-xs font-bold text-emerald-200">
+              <ShieldCheck className="w-4 h-4 text-emerald-300" />
+              <span>{currentLang === 'mr' ? 'खाते आवश्यक नाही' : 'No Login Needed'}</span>
+            </span>
           </div>
         </div>
 
@@ -492,19 +458,14 @@ export const CommunityChatView: React.FC<CommunityChatViewProps> = ({
           </div>
         )}
 
-        {/* Bottom Input Area: Compulsory Login Gate */}
+        {/* Bottom Info Notice (Zero-Login App) */}
         {!currentUser ? (
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-center space-y-2">
-            <p className="text-xs font-bold text-amber-950">
-              🔒 {currentLang === 'mr' ? 'प्रश्न विचारण्यासाठी, फोटो जोडण्यासाठी व चर्चा करण्यासाठी Google लॉगिन अनिवार्य आहे.' : 'Login with Google is compulsory to ask questions, attach photos, and participate.'}
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+            <p className="text-xs font-semibold text-emerald-950">
+              {currentLang === 'mr'
+                ? 'सर्व प्रजाती नोंदी व क्षेत्रीय माहिती पाहण्यासाठी कोणत्याही लॉगिनची आवश्यकता नाही.'
+                : 'No sign-in required to browse all species notes and field records.'}
             </p>
-            <button
-              onClick={() => loginWithGoogle()}
-              className="px-5 py-2.5 rounded-xl bg-[#1B5E20] hover:bg-[#144718] text-white font-bold text-xs shadow-md inline-flex items-center space-x-2 transition-all cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>{currentLang === 'mr' ? 'Google द्वारे लॉगिन करा' : 'Sign In with Google'}</span>
-            </button>
           </div>
         ) : (
           <form onSubmit={handleSendMessage} className="space-y-2 pt-1 border-t border-stone-200">

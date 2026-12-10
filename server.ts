@@ -211,6 +211,23 @@ app.post('/api/custom-species', (req, res) => {
   }
 });
 
+app.delete('/api/custom-species/:id', (req, res) => {
+  try {
+    const speciesId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(speciesId)) {
+      return res.status(400).json({ success: false, error: 'Invalid species ID' });
+    }
+    const existing = readSharedCustomSpecies();
+    const filtered = existing.filter((s) => s?.id !== speciesId);
+    if (filtered.length !== existing.length) {
+      fs.writeFileSync(SHARED_CUSTOM_SPECIES_FILE, JSON.stringify(filtered, null, 2), 'utf-8');
+    }
+    return res.json({ success: true, id: speciesId, removed: existing.length - filtered.length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to delete custom species' });
+  }
+});
+
 const OFFLINE_PROXY_ALLOWED_HOSTS = [
   'inaturalist-open-data.s3.amazonaws.com',
   'static.inaturalist.org',

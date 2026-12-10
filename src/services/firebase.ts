@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, User } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import {
   Firestore,
   Query,
@@ -50,7 +50,6 @@ function createFirestoreInstance(): Firestore {
 /* CRITICAL: The app will break without binding to firebaseConfig.firestoreDatabaseId */
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
 
 // Firestore starts with network enabled by default when initialized
 let lastNetworkEnabled: boolean = true;
@@ -424,23 +423,4 @@ if (typeof window !== 'undefined') {
   window.addEventListener('offline-only-mode-changed', () => {
     scheduleConnectivitySync(!isFirestoreOfflineMode());
   });
-}
-
-export async function loginWithGoogle(): Promise<User | null> {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
-  } catch (err) {
-    console.error('Google Sign In failed:', err);
-    throw err;
-  }
-}
-
-export async function logoutUser(): Promise<void> {
-  try {
-    await signOut(auth);
-  } catch (err) {
-    console.error('Sign out failed:', err);
-    throw err;
-  }
 }

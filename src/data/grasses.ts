@@ -2563,7 +2563,8 @@ export function getPenchLocalityTier(sp: GrassSpecies): 2 | 1 | 0 {
   }
 
   // Direct Pench / Nagpur / Satpura / All-Maharashtra distribution match
-  if (/पेंच|pench|नागपूर|nagpur|सातपुडा|satpura|संपूर्ण महाराष्ट्र|all 36 districts|ubiquitous|widespread throughout maharashtra|throughout maharashtra/.test(dist)) {
+  // (Dynamically auto-added species must match curated Pench flora tokens rather than generic strings to avoid artificially jumping to the top)
+  if (!sp.isDynamicallyLoaded && /पेंच|pench|नागपूर|nagpur|सातपुडा|satpura|संपूर्ण महाराष्ट्र|all 36 districts|ubiquitous|widespread throughout maharashtra|throughout maharashtra/.test(dist)) {
     return 2;
   }
 
@@ -2587,7 +2588,7 @@ export function getPenchLocalityTier(sp: GrassSpecies): 2 | 1 | 0 {
   // Broader Vidarbha & Maharashtra native tier
   if (
     sp.isLocalMaharashtra ||
-    /विदर्भ|vidarbha|ताडोबा|tadoba|मेळघाट|melghat|चंद्रपूर|chandrapur|गडचिरोली|gadchiroli|अमरावती|amravati|यवतमाळ|yavatmal|भंडारा|bhandara|गोंदिया|gondia|वर्धा|wardha|अकोला|akola|बुलढाणा|buldhana|वाशीम|washim|maharashtra/.test(dist)
+    /विदर्भ|vidarbha|ताडोबा|tadoba|मेळघाट|melghat|चंद्रपूर|chandrapur|गडचिरोली|gadchiroli|अमरावती|amravati|यवतमाळ|yavatmal|भंडारा|bhandara|गोंदिया|gondia|वर्धा|wardha|अकोला|akola|बुलढाणा|buldhana|वाशीम|washim|maharashtra|महाराष्ट्र/.test(dist)
   ) {
     return 1;
   }
@@ -2648,12 +2649,17 @@ export function calculateBotanicalImportance(sp: GrassSpecies): number {
     score += 12000 - exactRankIdx * 180;
   }
 
-  // Explicit mention of Pench Tiger Reserve / Nagpur gives a tie-breaker boost within Tier 2
+  // Explicit mention of Pench Tiger Reserve / Nagpur gives a tie-breaker boost within Tier 2 (curated atlas entries only)
   const distText = (sp.distributionInMH || '').toLowerCase();
-  if (/पेंच|pench/.test(distText)) {
-    score += 160;
-  } else if (/नागपूर|nagpur|ताडोबा|tadoba|मेळघाट|melghat|भंडारा|गोंदिया|विदर्भ|vidarbha/.test(distText)) {
-    score += 90;
+  if (!sp.isDynamicallyLoaded) {
+    if (/पेंच|pench/.test(distText)) {
+      score += 160;
+    } else if (/नागपूर|nagpur|ताडोबा|tadoba|मेळघाट|melghat|भंडारा|गोंदिया|विदर्भ|vidarbha/.test(distText)) {
+      score += 90;
+    }
+  } else if (exactRankIdx === -1) {
+    // Keep auto-added species neatly placed inside their proper ecological tier — NEVER pushed above curated flagship Pench entries
+    score -= 250;
   }
 
   // 2. Secondary Ordering Dimension: Botanical, Ecological & Conservation Importance for non-top-ranked items

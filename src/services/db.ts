@@ -95,7 +95,17 @@ class GrassDB {
       'iseilema_membranaceum',
       'iseilema_macratherum',
       'popr7_001_php',
-      'dichanthium_annulatum_%28marvel_grass%29'
+      'dichanthium_annulatum_%28marvel_grass%29',
+      'collections.nmnh.si.edu',
+      'object.jacq.org',
+      'huhspecimenimages',
+      'openherbarium.org',
+      'iiif.rbge.org.uk',
+      'data.nhm.ac.uk',
+      'd2jcv3kl45hlgi.cloudfront.net',
+      'nmnhbotany',
+      'wellcome_v00',
+      'indian_golden_oriole'
     ];
     if (badTokens.some((tok) => lower.includes(tok))) return true;
     // Also disallow Dichanthium annulatum photo when copied onto unrelated non-Dichanthium extended grasses

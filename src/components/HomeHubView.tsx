@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   X,
@@ -7,7 +7,6 @@ import {
   Compass,
   BookOpen,
   Calendar,
-  PlusCircle,
   Languages,
   MapPin,
   Star,
@@ -20,7 +19,17 @@ import {
   Sparkles,
   Volume2,
   Square,
-  Flower2
+  Flower2,
+  Loader2,
+  CheckCircle2,
+  Globe2,
+  WifiOff,
+  Download,
+  Settings,
+  Info,
+  HelpCircle,
+  FolderOpen,
+  Microscope
 } from 'lucide-react';
 import { getSureShotIdProfile } from '../utils/sureShotIdHelper';
 import { GrassSpecies, GrassPhoto, Language } from '../types';
@@ -37,7 +46,16 @@ import { LiveBloomingSpotlight } from './home/LiveBloomingSpotlight';
 import { WildlifeForageFinder } from './home/WildlifeForageFinder';
 import { SpeciesVisualQuizCard } from './home/SpeciesVisualQuizCard';
 import { VoiceSearchButton } from './VoiceSearchButton';
-import { speciesSearchIndex, SpeciesSearchHit } from '../services/speciesSearchIndex';
+import {
+  speciesSearchIndex,
+  SpeciesSearchHit,
+  searchAppFeatures,
+  detectScientificSpeciesQuery,
+  findExistingSpeciesByScientificName,
+  AppFeatureSearchHit,
+  AppFeatureAction
+} from '../services/speciesSearchIndex';
+import { processNewSpeciesOnline, publishCommunitySpecies } from '../services/communitySpecies';
 import { aiVoicePlayer, AiVoiceSnapshot } from '../services/aiVoicePlayer';
 import { buildDetailedSpeciesVoiceScript } from '../utils/speciesVoiceScript';
 import penchGrassesCover from '../assets/images/pench_grasses_cover_1795828999742.jpg';
@@ -64,9 +82,27 @@ interface HomeHubViewProps {
   ) => void;
   onSelectSpecies: (species: GrassSpecies) => void;
   onOpenIdentify: (subTab?: 'toughKey' | 'regional' | 'parts' | 'glossary') => void;
-  onOpenAddSpecies: () => void;
   onOpenTranslator: () => void;
+  onOpenSettings: () => void;
+  onOpenAbout: () => void;
+  onOpenOfflineDownload: () => void;
+  onNewSpeciesAdded: (species: GrassSpecies) => void;
+  onOpenInCategoryList: (species: GrassSpecies) => void;
 }
+
+type AutoAddState =
+  | { status: 'idle' }
+  | { status: 'searching'; query: string }
+  | {
+      status: 'added';
+      species: GrassSpecies;
+      sources: string[];
+      syncedToCloud: boolean;
+      categoryLabel: string;
+    }
+  | { status: 'existing'; species: GrassSpecies; queriedName: string }
+  | { status: 'not_found'; query: string; reason: string }
+  | { status: 'offline'; query: string };
 
 function classifyPlantType(sp: GrassSpecies): PlantTypeFilterType {
   if (sp.plantType === 'tree') return 'tree';
@@ -87,7 +123,10 @@ function classifyPlantType(sp: GrassSpecies): PlantTypeFilterType {
   return 'grass';
 }
 
-function resolveBestSpeciesPhoto(sp: GrassSpecies | undefined, cachedPhotos: GrassPhoto[]): string {
+function resolveBestSpeciesPhoto(
+  sp: GrassSpecies | undefined,
+  photosBySpecies: Map<string, GrassPhoto[]>
+): string {
   if (!sp) return '';
   const curatedRaw = getCuratedPhotoForSpecies(sp.id, sp.scientificName);
   const curated =
@@ -97,12 +136,7 @@ function resolveBestSpeciesPhoto(sp: GrassSpecies | undefined, cachedPhotos: Gra
       ? curatedRaw
       : null;
 
-  const cleanCached = cachedPhotos.filter(
-    (p) =>
-      p.speciesId === sp.id &&
-      p.url &&
-      !dbService.isBadOrBrokenImageUrl(p.url, sp.id)
-  );
+  const cleanCached = photosBySpecies.get(sp.id) || [];
 
   const candidates: Array<{ src: string; score: number }> = cleanCached.map((p) => ({
     src: p.url || p.thumbnailUrl || '',
@@ -132,13 +166,47 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
   onOpenCategory,
   onSelectSpecies,
   onOpenIdentify,
-  onOpenAddSpecies,
-  onOpenTranslator
+  onOpenTranslator,
+  onOpenSettings,
+  onOpenAbout,
+  onOpenOfflineDownload,
+  onNewSpeciesAdded,
+  onOpenInCategoryList
 }) => {
   const [universalQuery, setUniversalQuery] = useState('');
+  const deferredUniversalQuery = useDeferredValue(universalQuery);
   const [voiceSnap, setVoiceSnap] = useState<AiVoiceSnapshot>(() => aiVoicePlayer.getSnapshot());
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  );
+  const [autoAddState, setAutoAddState] = useState<AutoAddState>({ status: 'idle' });
+  const lookupSeqRef = useRef<number>(0);
+  const attemptedAutoQueriesRef = useRef<Set<string>>(new Set());
+  const quizSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => aiVoicePlayer.subscribe(setVoiceSnap), []);
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  const photosBySpecies = useMemo(() => {
+    const map = new Map<string, GrassPhoto[]>();
+    for (const p of cachedPhotos) {
+      if (!p.speciesId || !p.url || dbService.isBadOrBrokenImageUrl(p.url, p.speciesId)) continue;
+      const list = map.get(p.speciesId);
+      if (list) list.push(p);
+      else map.set(p.speciesId, [p]);
+    }
+    return map;
+  }, [cachedPhotos]);
 
   const favorites = useMemo<string[]>(() => {
     try {
@@ -170,12 +238,12 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
       for (const pid of preferredIds) {
         const found = fallbackList.find((s) => s.id === pid);
         if (found) {
-          const url = resolveBestSpeciesPhoto(found, cachedPhotos);
+          const url = resolveBestSpeciesPhoto(found, photosBySpecies);
           if (url && !url.startsWith('data:image/svg')) return url;
         }
       }
       for (const item of fallbackList.slice(0, 8)) {
-        const url = resolveBestSpeciesPhoto(item, cachedPhotos);
+        const url = resolveBestSpeciesPhoto(item, photosBySpecies);
         if (url && !url.startsWith('data:image/svg')) return url;
       }
       return '';
@@ -226,19 +294,287 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         fallbackPhoto: pickCover(['lantana_camara', 'parthenium_hysterophorus', 'chromolaena_odorata', 'eichhornia_crassipes'], groups.weed)
       }
     };
-  }, [species, cachedPhotos]);
+  }, [species, photosBySpecies]);
 
-  // Warm up offline MiniSearch full-text index once catalog loads
-  useMemo(() => {
-    speciesSearchIndex.syncCatalog(species);
+  // Warm up offline MiniSearch full-text index strictly off the initial render frame
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      speciesSearchIndex.syncCatalog(species);
+    }, 120);
+    return () => window.clearTimeout(timer);
   }, [species]);
 
-  // Real-time offline MiniSearch fuzzy full-text search across ALL categories
+  // Real-time offline MiniSearch fuzzy + synonym full-text search across ALL categories
   const universalResults = useMemo<SpeciesSearchHit[]>(() => {
-    const q = universalQuery.trim();
+    const q = deferredUniversalQuery.trim();
     if (!q) return [];
-    return speciesSearchIndex.search(species, q, 16);
-  }, [species, universalQuery]);
+    return speciesSearchIndex.search(species, q, 20);
+  }, [species, deferredUniversalQuery]);
+
+  // Real-time offline App-Wide Feature, Category, Tool, Month & Action matcher ("any word related to application")
+  const appFeatureResults = useMemo<AppFeatureSearchHit[]>(() => {
+    const q = deferredUniversalQuery.trim();
+    if (!q) return [];
+    return searchAppFeatures(q, currentLang, {
+      grass: categoryStats.grass.count,
+      tree: categoryStats.tree.count,
+      medicinal: categoryStats.medicinal.count,
+      medicinalHerbs: categoryStats.medicinal.herbCount,
+      legume: categoryStats.legume.count,
+      weed: categoryStats.weed.count,
+      climber_parasite: categoryStats.climber_parasite.count,
+      fungi_algae_lichen: categoryStats.fungi_algae_lichen.count,
+      favorites: favorites.length
+    });
+  }, [deferredUniversalQuery, currentLang, categoryStats, favorites.length]);
+
+  const scientificDetection = useMemo(
+    () => detectScientificSpeciesQuery(deferredUniversalQuery),
+    [deferredUniversalQuery]
+  );
+
+  const exactScientificMatch = useMemo(() => {
+    if (!scientificDetection.isScientificBinomial) return undefined;
+    return findExistingSpeciesByScientificName(species, scientificDetection.normalizedBinomial);
+  }, [species, scientificDetection]);
+
+  const getLocalizedCategoryLabel = useCallback(
+    (cat: PlantTypeFilterType) => {
+      if (cat === 'grass') return currentLang === 'mr' ? 'गवत' : currentLang === 'hi' ? 'घास' : 'Grass';
+      if (cat === 'tree') return currentLang === 'mr' ? 'वनवृक्ष' : currentLang === 'hi' ? 'वनवृक्ष' : 'Forest Tree';
+      if (cat === 'medicinal') return currentLang === 'mr' ? 'वनौषधी' : currentLang === 'hi' ? 'वनौषधि' : 'Medicinal';
+      if (cat === 'legume') return currentLang === 'mr' ? 'शेंगवर्गीय' : currentLang === 'hi' ? 'फलीदार' : 'Legume';
+      if (cat === 'climber_parasite') return currentLang === 'mr' ? 'वेल / बांडगुळ' : currentLang === 'hi' ? 'लता / परजीवी' : 'Climber / Vanda';
+      if (cat === 'fungi_algae_lichen') return currentLang === 'mr' ? 'बुरशी / शैवाल' : currentLang === 'hi' ? 'कवक / शैवाल' : 'Fungi / Lichen';
+      return currentLang === 'mr' ? 'तण' : currentLang === 'hi' ? 'खरपतवार' : 'Weed';
+    },
+    [currentLang]
+  );
+
+  // Automatic Verified Online Lookup & Addition (GBIF + Wikipedia + iNaturalist)
+  const runVerifiedAutoAdd = useCallback(
+    async (rawTarget: string, treatAsScientific: boolean) => {
+      const target = rawTarget.trim();
+      if (target.length < 3) return;
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setAutoAddState({ status: 'offline', query: target });
+        return;
+      }
+
+      // Check local catalog before network call
+      const preExisting = findExistingSpeciesByScientificName(species, target);
+      if (preExisting) {
+        setAutoAddState({ status: 'existing', species: preExisting, queriedName: target });
+        return;
+      }
+
+      const seq = ++lookupSeqRef.current;
+      setAutoAddState({ status: 'searching', query: target });
+
+      try {
+        const processed = await processNewSpeciesOnline({
+          query: target,
+          scientificName: treatAsScientific ? target : undefined,
+          preferredCategory: 'auto'
+        });
+
+        if (seq !== lookupSeqRef.current) return;
+
+        // Strictly require authentic botanical verification from GBIF / Wikipedia / iNaturalist
+        const hasVerifiedBotanicalMatch =
+          processed.verificationStatus === 'verified' ||
+          (processed.verificationStatus === 'partial' &&
+            processed.verificationSources.length > 0 &&
+            detectScientificSpeciesQuery(processed.species.scientificName).isScientificBinomial);
+
+        if (!hasVerifiedBotanicalMatch) {
+          setAutoAddState({
+            status: 'not_found',
+            query: target,
+            reason:
+              currentLang === 'mr'
+                ? `"${target}" साठी GBIF किंवा Wikipedia वर प्रमाणित वनस्पती आढळली नाही. कृपया अचूक शास्त्रीय नाव तपासा.`
+                : currentLang === 'hi'
+                ? `"${target}" के लिए GBIF या Wikipedia पर कोई सत्यापित वनस्पति नहीं मिली। कृपया सही वैज्ञानिक नाम जांचें।`
+                : `No verified plant species matched "${target}" on GBIF or Wikipedia. Please check the scientific spelling.`
+          });
+          return;
+        }
+
+        // Handle botanical synonyms: if the resolved canonical scientific name already exists in catalog, open/show it instead of duplicating
+        const existingResolved = findExistingSpeciesByScientificName(
+          species,
+          processed.species.scientificName
+        );
+        if (existingResolved) {
+          setAutoAddState({
+            status: 'existing',
+            species: existingResolved,
+            queriedName: target
+          });
+          return;
+        }
+
+        // Save verified gallery photos into local IndexedDB so the newly added species renders offline immediately
+        if (processed.galleryPhotos.length > 0) {
+          await Promise.all(
+            processed.galleryPhotos.slice(0, 4).map((photo, idx) =>
+              dbService
+                .savePhoto({
+                  id: `${processed.species.id}_verified_${idx}`,
+                  speciesId: processed.species.id,
+                  url: photo.url,
+                  thumbnailUrl: photo.thumbnailUrl || photo.url,
+                  attribution: photo.attribution || {
+                    photographer: 'Verified Botanical Source',
+                    license: 'CC BY-SA 4.0',
+                    source: processed.verificationSources.join(' / ') || 'GBIF / Wikipedia'
+                  },
+                  addedAt: Date.now()
+                })
+                .catch(() => {})
+            )
+          );
+        }
+
+        // Publish zero-login to IndexedDB + Cloud Firestore so every user gets it in its proper category
+        const { speciesId, syncedToCloud } = await publishCommunitySpecies(processed.species);
+        const savedSpecies: GrassSpecies = {
+          ...processed.species,
+          id: speciesId
+        };
+
+        if (seq !== lookupSeqRef.current) return;
+
+        onNewSpeciesAdded(savedSpecies);
+        const assignedCat = classifyPlantType(savedSpecies);
+        setAutoAddState({
+          status: 'added',
+          species: savedSpecies,
+          sources: processed.verificationSources,
+          syncedToCloud,
+          categoryLabel: getLocalizedCategoryLabel(assignedCat)
+        });
+      } catch {
+        if (seq !== lookupSeqRef.current) return;
+        setAutoAddState({
+          status: 'not_found',
+          query: target,
+          reason:
+            currentLang === 'mr'
+              ? 'ऑनलाइन पडताळणी सध्या उपलब्ध नाही. थोड्या वेळाने पुन्हा प्रयत्न करा.'
+              : currentLang === 'hi'
+              ? 'ऑनलाइन सत्यापन अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद प्रयास करें।'
+              : 'Online botanical verification could not be reached right now. Please try again shortly.'
+        });
+      }
+    },
+    [species, currentLang, onNewSpeciesAdded, getLocalizedCategoryLabel]
+  );
+
+  // Automatically verify & add missing scientific species names typed in the main search bar
+  useEffect(() => {
+    const q = deferredUniversalQuery.trim();
+    if (!q) {
+      lookupSeqRef.current += 1;
+      setAutoAddState({ status: 'idle' });
+      return;
+    }
+
+    if (!scientificDetection.isScientificBinomial) {
+      setAutoAddState((prev) => (prev.status === 'idle' ? prev : { status: 'idle' }));
+      return;
+    }
+
+    const canonicalKey = scientificDetection.normalizedBinomial.toLowerCase();
+
+    // Already present in catalog — no auto-add needed
+    if (exactScientificMatch) {
+      setAutoAddState((prev) =>
+        prev.status === 'added' && prev.species.id === exactScientificMatch.id
+          ? prev
+          : { status: 'idle' }
+      );
+      return;
+    }
+
+    if (!isOnline) {
+      setAutoAddState({ status: 'offline', query: scientificDetection.normalizedBinomial });
+      return;
+    }
+
+    if (attemptedAutoQueriesRef.current.has(canonicalKey)) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      attemptedAutoQueriesRef.current.add(canonicalKey);
+      void runVerifiedAutoAdd(scientificDetection.normalizedBinomial, true);
+    }, 850);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    deferredUniversalQuery,
+    scientificDetection,
+    exactScientificMatch,
+    isOnline,
+    runVerifiedAutoAdd
+  ]);
+
+  const handleRunAppFeatureAction = useCallback(
+    (action: AppFeatureAction) => {
+      setUniversalQuery('');
+      setAutoAddState({ status: 'idle' });
+      if (action.type === 'category') {
+        onOpenCategory(action.category, {
+          medicinalSub: action.medicinalSub,
+          onlyFavs: action.onlyFavs,
+          openCalendar: action.openCalendar,
+          monthId: action.monthId
+        });
+      } else if (action.type === 'identify') {
+        onOpenIdentify(action.subTab);
+      } else if (action.type === 'translator') {
+        onOpenTranslator();
+      } else if (action.type === 'settings') {
+        onOpenSettings();
+      } else if (action.type === 'about') {
+        onOpenAbout();
+      } else if (action.type === 'offline_download') {
+        onOpenOfflineDownload();
+      } else if (action.type === 'quiz') {
+        window.setTimeout(() => {
+          quizSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+      }
+    },
+    [onOpenCategory, onOpenIdentify, onOpenTranslator, onOpenSettings, onOpenAbout, onOpenOfflineDownload]
+  );
+
+  const renderFeatureIcon = (iconKey: AppFeatureSearchHit['iconKey']) => {
+    switch (iconKey) {
+      case 'grass': return Sprout;
+      case 'tree': return TreePine;
+      case 'medicinal': return HeartPulse;
+      case 'legume': return Leaf;
+      case 'weed': return AlertTriangle;
+      case 'climber': return Flower2;
+      case 'fungi': return Sparkles;
+      case 'identify': return Compass;
+      case 'regional': return MapPin;
+      case 'parts': return Microscope;
+      case 'glossary': return BookOpen;
+      case 'calendar': return Calendar;
+      case 'translator': return Languages;
+      case 'favorites': return Star;
+      case 'quiz': return HelpCircle;
+      case 'offline': return Download;
+      case 'settings': return Settings;
+      case 'about': return Info;
+      default: return Search;
+    }
+  };
 
   // Quick Recall strip: Last viewed + Starred species
   const quickRecallItems = useMemo(() => {
@@ -495,12 +831,6 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
       onClick: () => onOpenIdentify('glossary')
     },
     {
-      id: 'add',
-      icon: PlusCircle,
-      label: currentLang === 'mr' ? 'प्रजाती जोडा' : currentLang === 'hi' ? 'प्रजाति जोड़ें' : 'Add Plant',
-      onClick: onOpenAddSpecies
-    },
-    {
       id: 'translator',
       icon: Languages,
       label: currentLang === 'mr' ? 'अनुवादक' : currentLang === 'hi' ? 'अनुवादक' : 'Translate',
@@ -541,7 +871,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
           </div>
         </div>
 
-        {/* Pill-Shaped Hero Search Bar with Integrated Voice Search */}
+        {/* Pill-Shaped Smart Online + Offline Hero Search Bar & Auto-Add Engine */}
         <div className="space-y-2.5">
           <div className="relative">
             <Search className="w-4 h-4 sm:w-5 sm:h-5 absolute left-4 top-1/2 -translate-y-1/2 text-[var(--brand-primary)] pointer-events-none" />
@@ -549,12 +879,25 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
               type="text"
               value={universalQuery}
               onChange={(e) => setUniversalQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && universalQuery.trim().length >= 3) {
+                  const det = detectScientificSpeciesQuery(universalQuery);
+                  if (det.isScientificBinomial && !findExistingSpeciesByScientificName(species, det.normalizedBinomial)) {
+                    e.preventDefault();
+                    attemptedAutoQueriesRef.current.add(det.normalizedBinomial.toLowerCase());
+                    void runVerifiedAutoAdd(det.normalizedBinomial, true);
+                  } else if (universalResults.length === 0 && appFeatureResults.length === 0 && isOnline) {
+                    e.preventDefault();
+                    void runVerifiedAutoAdd(universalQuery.trim(), false);
+                  }
+                }
+              }}
               placeholder={
                 currentLang === 'mr'
-                  ? 'शोधा किंवा बोला — मारवेल, सागवान, गुळवेल, अळंबी...'
+                  ? 'कोणतीही प्रजाती, शास्त्रीय नाव किंवा अ‍ॅप शब्द शोधा (उदा. मारवेल, Dalbergia sissoo, क्विझ)...'
                   : currentLang === 'hi'
-                  ? 'खोजें या बोलें — मारवेल, सागौन, गिलोय, Dichanthium...'
-                  : 'Search or speak — Marvel, Teak, Vanda, Lantana...'
+                  ? 'प्रजाति, वैज्ञानिक नाम या ऐप शब्द खोजें (उदा. मारवेल, Dalbergia sissoo, क्विज़)...'
+                  : 'Search any plant, scientific name to auto-add, or app tool (e.g. Teak, Dalbergia sissoo, Quiz)...'
               }
               className="w-full pl-11 pr-24 h-12 sm:h-13 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary-soft)] text-sm sm:text-base transition-all"
             />
@@ -562,7 +905,10 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
               {universalQuery && (
                 <button
                   type="button"
-                  onClick={() => setUniversalQuery('')}
+                  onClick={() => {
+                    setUniversalQuery('');
+                    setAutoAddState({ status: 'idle' });
+                  }}
                   aria-label="Clear search"
                   className="w-9 h-9 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] flex items-center justify-center transition-colors cursor-pointer"
                 >
@@ -613,121 +959,386 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
           )}
         </div>
 
-        {/* Live Universal Search Results Dropdown */}
+        {/* Live Intelligent Online + Offline Search Results & Auto-Add Panel */}
         {universalQuery.trim().length > 0 && (
           <div className="field-card rounded-2xl overflow-hidden divide-y divide-[var(--border-subtle)]">
-            <div className="px-4 py-2.5 bg-[var(--bg-surface-muted)]/60 flex items-center justify-between text-xs sm:text-sm text-[var(--text-primary)]">
-              <span className="font-bold">
-                {currentLang === 'mr'
-                  ? `शोध निकाल (${formatNum(universalResults.length)})`
-                  : currentLang === 'hi'
-                  ? `खोज परिणाम (${formatNum(universalResults.length)})`
-                  : `Matches (${universalResults.length})`}
-              </span>
+            {/* Search Panel Header with Mode Indicator */}
+            <div className="px-4 py-2.5 bg-[var(--bg-surface-muted)]/60 flex items-center justify-between gap-2 text-xs sm:text-sm text-[var(--text-primary)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-bold truncate">
+                  {currentLang === 'mr'
+                    ? `स्मार्ट शोध निकाल (${formatNum(universalResults.length + appFeatureResults.length)})`
+                    : currentLang === 'hi'
+                    ? `स्मार्ट खोज परिणाम (${formatNum(universalResults.length + appFeatureResults.length)})`
+                    : `Smart Results (${universalResults.length + appFeatureResults.length})`}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                    isOnline
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  }`}
+                >
+                  {isOnline ? <Globe2 className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                  <span>
+                    {isOnline
+                      ? currentLang === 'mr'
+                        ? 'ऑफलाइन + ऑनलाइन'
+                        : currentLang === 'hi'
+                        ? 'ऑफ़लाइन + ऑनलाइन'
+                        : 'Offline + Online'
+                      : currentLang === 'mr'
+                      ? 'ऑफलाइन मोड'
+                      : currentLang === 'hi'
+                      ? 'ऑफ़लाइन मोड'
+                      : 'Offline Mode'}
+                  </span>
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => setUniversalQuery('')}
-                className="font-bold text-[var(--brand-primary)] hover:underline cursor-pointer"
+                onClick={() => {
+                  setUniversalQuery('');
+                  setAutoAddState({ status: 'idle' });
+                }}
+                className="font-bold text-[var(--brand-primary)] hover:underline cursor-pointer shrink-0"
               >
-                {currentLang === 'mr' ? 'बंद करा' : 'Close'}
+                {currentLang === 'mr' ? 'बंद करा' : currentLang === 'hi' ? 'बंद करें' : 'Close'}
               </button>
             </div>
 
-            {universalResults.length === 0 ? (
-              <div className="px-4 py-5 text-center space-y-2">
+            {/* Automatic Verified Species Lookup / Addition Banner */}
+            {autoAddState.status === 'searching' && (
+              <div className="px-4 py-3.5 bg-emerald-950/55 flex items-center gap-3">
+                <Loader2 className="w-5 h-5 text-[var(--brand-primary)] animate-spin shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
+                    {currentLang === 'mr'
+                      ? `"${autoAddState.query}" ची GBIF, Wikipedia व iNaturalist वर पडताळणी सुरू आहे...`
+                      : currentLang === 'hi'
+                      ? `"${autoAddState.query}" का GBIF, Wikipedia व iNaturalist पर सत्यापन हो रहा है...`
+                      : `Verifying "${autoAddState.query}" from GBIF, Wikipedia & iNaturalist...`}
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    {currentLang === 'mr'
+                      ? 'प्रमाणित आढळल्यास योग्य विभागामध्ये आपोआप जोडली जाईल.'
+                      : currentLang === 'hi'
+                      ? 'सत्यापित होने पर सही श्रेणी में अपने आप जोड़ी जाएगी।'
+                      : 'If verified, it will be automatically added to its proper category.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {autoAddState.status === 'added' && (
+              <div className="px-4 py-3.5 bg-emerald-950/65 space-y-2.5">
+                <div className="flex items-start gap-3">
+                  <div className="w-14 h-14 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] shrink-0 border border-emerald-400/40">
+                    <CachedImg
+                      src={autoAddState.species.defaultPhotoUrl || generateBotanicalSvg(autoAddState.species.inflorescenceLook, autoAddState.species.marathiName, autoAddState.species.scientificName)}
+                      speciesId={autoAddState.species.id}
+                      fallbackSrcs={[generateBotanicalSvg(autoAddState.species.inflorescenceLook, autoAddState.species.marathiName, autoAddState.species.scientificName)]}
+                      alt={autoAddState.species.marathiName}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {currentLang === 'mr'
+                            ? `सत्यापित करून "${autoAddState.categoryLabel}" विभागात जोडले!`
+                            : currentLang === 'hi'
+                            ? `सत्यापित कर "${autoAddState.categoryLabel}" श्रेणी में जोड़ा गया!`
+                            : `Verified & Added to ${autoAddState.categoryLabel}!`}
+                        </span>
+                      </span>
+                    </div>
+                    <p className="text-sm sm:text-base font-bold text-[var(--text-primary)] leading-snug mt-0.5">
+                      {currentLang === 'en' ? autoAddState.species.englishName : autoAddState.species.marathiName}
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                      <span className="italic" data-no-dom-translate="true">{autoAddState.species.scientificName}</span>
+                      {autoAddState.species.family && (
+                        <>
+                          <span className="mx-1.5 opacity-40">·</span>
+                          <span>{autoAddState.species.family}</span>
+                        </>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-emerald-200/80 mt-1">
+                      {currentLang === 'mr'
+                        ? `स्रोत: ${autoAddState.sources.join(' · ') || 'GBIF / Wikipedia'} • योग्य क्रमवारीनुसार जतन`
+                        : currentLang === 'hi'
+                        ? `स्रोत: ${autoAddState.sources.join(' · ') || 'GBIF / Wikipedia'} • सही क्रम में सहेजा गया`
+                        : `Sources: ${autoAddState.sources.join(' · ') || 'GBIF / Wikipedia'} · Placed in proper category order`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectSpecies(autoAddState.species)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--brand-primary)] text-[#04180D] text-xs font-bold cursor-pointer hover:opacity-95"
+                  >
+                    <span>{currentLang === 'mr' ? 'पूर्ण माहिती पहा' : currentLang === 'hi' ? 'पूरी जानकारी देखें' : 'Open Species'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUniversalQuery('');
+                      setAutoAddState({ status: 'idle' });
+                      onOpenInCategoryList(autoAddState.species);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border border-[var(--border-subtle)] text-xs font-bold cursor-pointer hover:bg-[var(--brand-primary-soft)]"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
+                    <span>
+                      {currentLang === 'mr'
+                        ? `${autoAddState.categoryLabel} विभागात पहा`
+                        : currentLang === 'hi'
+                        ? `${autoAddState.categoryLabel} श्रेणी में देखें`
+                        : `View in ${autoAddState.categoryLabel}`}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {autoAddState.status === 'existing' && (
+              <button
+                type="button"
+                onClick={() => onSelectSpecies(autoAddState.species)}
+                className="w-full px-4 py-3 bg-emerald-950/45 hover:bg-emerald-950/65 flex items-center gap-3 text-left cursor-pointer transition-colors"
+              >
+                <CheckCircle2 className="w-5 h-5 text-[var(--brand-primary)] shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-emerald-300">
+                    {currentLang === 'mr'
+                      ? `"${autoAddState.queriedName}" अ‍ॅपमध्ये आधीच उपलब्ध आहे`
+                      : currentLang === 'hi'
+                      ? `"${autoAddState.queriedName}" ऐप में पहले से उपलब्ध है`
+                      : `"${autoAddState.queriedName}" is already in the app catalog`}
+                  </p>
+                  <p className="text-sm font-bold text-[var(--text-primary)] truncate">
+                    {currentLang === 'en' ? autoAddState.species.englishName : autoAddState.species.marathiName}{' '}
+                    <span className="italic font-normal text-xs text-[var(--text-secondary)]">
+                      ({autoAddState.species.scientificName})
+                    </span>
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+              </button>
+            )}
+
+            {autoAddState.status === 'not_found' && (
+              <div className="px-4 py-3 bg-amber-950/35 text-xs text-amber-200 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>{autoAddState.reason}</span>
+              </div>
+            )}
+
+            {autoAddState.status === 'offline' && (
+              <div className="px-4 py-3 bg-amber-950/35 text-xs text-amber-200 flex items-start gap-2.5">
+                <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  {currentLang === 'mr'
+                    ? `"${autoAddState.query}" सध्या ऑफलाइन संग्रहात नाही. इंटरनेट सुरू होताच हे शास्त्रीय नाव शोधल्यावर आपोआप प्रमाणित होऊन जोडले जाईल.`
+                    : currentLang === 'hi'
+                    ? `"${autoAddState.query}" ऑफ़लाइन संग्रह में नहीं है। इंटरनेट चालू होने पर यह वैज्ञानिक नाम अपने आप सत्यापित होकर जुड़ जाएगा।`
+                    : `"${autoAddState.query}" is not in the offline catalog yet. Reconnect to the internet to auto-verify & add it from GBIF/Wikipedia.`}
+                </span>
+              </div>
+            )}
+
+            {/* 1. Matching App Tools, Categories, Seasons & Shortcuts (100% Offline) */}
+            {appFeatureResults.length > 0 && (
+              <div className="divide-y divide-[var(--border-subtle)]/70">
+                <div className="px-4 py-1.5 bg-[var(--bg-surface-muted)]/35 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {currentLang === 'mr'
+                    ? 'अ‍ॅप विभाग व साधने'
+                    : currentLang === 'hi'
+                    ? 'ऐप श्रेणियाँ व उपकरण'
+                    : 'App Categories, Tools & Guides'}
+                </div>
+                {appFeatureResults.map((feat) => {
+                  const Icon = renderFeatureIcon(feat.iconKey);
+                  return (
+                    <button
+                      key={feat.id}
+                      type="button"
+                      onClick={() => handleRunAppFeatureAction(feat.action)}
+                      className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-[var(--bg-surface-muted)]/60 transition-colors text-left cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border border-[var(--brand-primary)]/25 flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-[var(--text-primary)] truncate">
+                            {feat.title}
+                          </p>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--bg-surface-muted)] text-[var(--brand-primary)] shrink-0">
+                            {feat.badge}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                          {feat.subtitle}
+                        </p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 2. Matching Species Catalog Results */}
+            {universalResults.length === 0 && appFeatureResults.length === 0 && autoAddState.status === 'idle' ? (
+              <div className="px-4 py-5 text-center space-y-2.5">
                 <p className="text-sm text-[var(--text-secondary)]">
                   {currentLang === 'mr'
-                    ? `"${universalQuery}" साठी कोणतीही प्रजाती सापडली नाही.`
-                    : `No species matched "${universalQuery}".`}
+                    ? `"${universalQuery}" साठी ऑफलाइन संग्रहात थेट नोंद सापडली नाही.`
+                    : currentLang === 'hi'
+                    ? `"${universalQuery}" के लिए ऑफ़लाइन संग्रह में सीधी प्रविष्टि नहीं मिली।`
+                    : `No offline catalog entry matched "${universalQuery}".`}
                 </p>
-                <button
-                  type="button"
-                  onClick={onOpenAddSpecies}
-                  className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--brand-primary)] hover:underline cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>{currentLang === 'mr' ? 'ही नवीन प्रजाती जोडा' : 'Add this new species'}</span>
-                </button>
+                {isOnline ? (
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void runVerifiedAutoAdd(universalQuery.trim(), scientificDetection.isScientificBinomial)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--brand-primary)] text-[#04180D] text-xs sm:text-sm font-bold cursor-pointer hover:opacity-95 transition-opacity"
+                    >
+                      <Globe2 className="w-4 h-4" />
+                      <span>
+                        {currentLang === 'mr'
+                          ? 'GBIF / Wikipedia वरून ऑनलाइन शोधा व आपोआप जोडा'
+                          : currentLang === 'hi'
+                          ? 'GBIF / Wikipedia से ऑनलाइन खोजें व जोड़ें'
+                          : 'Verify Online & Auto-Add from GBIF / Wikipedia'}
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      {currentLang === 'mr'
+                        ? 'टिप: नवीन वनस्पतीचे अचूक शास्त्रीय नाव (उदा. Dalbergia sissoo) टाइप केल्यास ती आपोआप योग्य विभागात जोडली जाते.'
+                        : currentLang === 'hi'
+                        ? 'टिप: किसी भी पौधे का वैज्ञानिक नाम (उदा. Dalbergia sissoo) लिखने पर वह अपने आप सही श्रेणी में जुड़ जाता है।'
+                        : 'Tip: Typing any valid scientific name (e.g. Dalbergia sissoo) automatically verifies & adds it to its proper category.'}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-amber-300">
+                    {currentLang === 'mr'
+                      ? 'ऑफलाइन मोड सुरू आहे — सर्व जतन केलेल्या प्रजाती व साधनांमध्ये शोध पूर्ण झाला.'
+                      : currentLang === 'hi'
+                      ? 'ऑफ़लाइन मोड सक्रिय है — सभी सहेजी गई प्रजातियों व उपकरणों में खोज पूरी हुई।'
+                      : 'Offline mode active — searched all built-in species, synonyms, and app tools.'}
+                  </p>
+                )}
               </div>
-            ) : (
-              universalResults.map(({ species: sp, matchedFields }) => {
-                const cat = classifyPlantType(sp);
-                const thumb = resolveBestSpeciesPhoto(sp, cachedPhotos);
-                const isPench = isPenchLocalSpecies(sp);
-                const matchHint =
-                  matchedFields.includes('medicinalInfo') &&
-                  !matchedFields.includes('marathiName') &&
-                  !matchedFields.includes('englishName') &&
-                  !matchedFields.includes('scientificName')
-                    ? currentLang === 'mr'
-                      ? 'औषधी उपयोग'
+            ) : universalResults.length > 0 ? (
+              <div className="divide-y divide-[var(--border-subtle)]/70">
+                {appFeatureResults.length > 0 && (
+                  <div className="px-4 py-1.5 bg-[var(--bg-surface-muted)]/35 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    {currentLang === 'mr'
+                      ? `वनस्पती प्रजाती (${formatNum(universalResults.length)})`
                       : currentLang === 'hi'
-                      ? 'औषधीय उपयोग'
-                      : 'Medicinal use'
-                    : matchedFields.includes('habitatAndRegion') &&
-                      !matchedFields.includes('marathiName') &&
-                      !matchedFields.includes('englishName') &&
-                      !matchedFields.includes('scientificName')
-                    ? currentLang === 'mr'
-                      ? 'अधिवास / परिसर'
-                      : currentLang === 'hi'
-                      ? 'आवास / क्षेत्र'
-                      : 'Habitat'
-                    : matchedFields.includes('fieldTraits') &&
-                      !matchedFields.includes('marathiName') &&
-                      !matchedFields.includes('englishName') &&
-                      !matchedFields.includes('scientificName')
-                    ? currentLang === 'mr'
-                      ? 'ओळख लक्षण'
-                      : currentLang === 'hi'
-                      ? 'पहचान लक्षण'
-                      : 'Field trait'
-                    : '';
+                      ? `वनस्पति प्रजातियाँ (${formatNum(universalResults.length)})`
+                      : `Species Matches (${universalResults.length})`}
+                  </div>
+                )}
+                {universalResults.map(({ species: sp, matchedFields }) => {
+                  const cat = classifyPlantType(sp);
+                  const thumb = resolveBestSpeciesPhoto(sp, photosBySpecies);
+                  const isPench = isPenchLocalSpecies(sp);
+                  const matchHint =
+                    matchedFields.includes('medicinalInfo') &&
+                    !matchedFields.includes('marathiName') &&
+                    !matchedFields.includes('englishName') &&
+                    !matchedFields.includes('scientificName')
+                      ? currentLang === 'mr'
+                        ? 'औषधी उपयोग'
+                        : currentLang === 'hi'
+                        ? 'औषधीय उपयोग'
+                        : 'Medicinal use'
+                      : matchedFields.includes('habitatAndRegion') &&
+                        !matchedFields.includes('marathiName') &&
+                        !matchedFields.includes('englishName') &&
+                        !matchedFields.includes('scientificName')
+                      ? currentLang === 'mr'
+                        ? 'अधिवास / परिसर'
+                        : currentLang === 'hi'
+                        ? 'आवास / क्षेत्र'
+                        : 'Habitat'
+                      : matchedFields.includes('taxonomy') &&
+                        !matchedFields.includes('marathiName') &&
+                        !matchedFields.includes('englishName') &&
+                        !matchedFields.includes('scientificName')
+                      ? currentLang === 'mr'
+                        ? 'कुळ / वर्गीकरण'
+                        : currentLang === 'hi'
+                        ? 'कुल / वर्गीकरण'
+                        : 'Family'
+                      : matchedFields.includes('fieldTraits') &&
+                        !matchedFields.includes('marathiName') &&
+                        !matchedFields.includes('englishName') &&
+                        !matchedFields.includes('scientificName')
+                      ? currentLang === 'mr'
+                        ? 'ओळख लक्षण'
+                        : currentLang === 'hi'
+                        ? 'पहचान लक्षण'
+                        : 'Field trait'
+                      : '';
 
-                return (
-                  <button
-                    key={sp.id}
-                    type="button"
-                    onClick={() => onSelectSpecies(sp)}
-                    className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-[var(--bg-surface-muted)]/60 transition-colors text-left cursor-pointer min-h-[60px]"
-                  >
-                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] shrink-0 border border-[var(--border-subtle)]">
-                      <CachedImg
-                        src={thumb}
-                        speciesId={sp.id}
-                        fallbackSrcs={[generateBotanicalSvg(sp.inflorescenceLook, sp.marathiName, sp.scientificName)]}
-                        alt={sp.marathiName}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm sm:text-base font-bold text-[var(--text-primary)] leading-snug break-words whitespace-normal">
-                        {currentLang === 'en' ? sp.englishName : sp.marathiName}
-                      </p>
-                      <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-snug break-words whitespace-normal mt-0.5">
-                        <span className="italic" data-no-dom-translate="true">{sp.scientificName}</span>
-                        <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
-                        <span className="text-[var(--brand-primary)] font-semibold">{getCategoryLabel(cat)}</span>
-                        {isPench && (
-                          <>
-                            <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
-                            <span>{currentLang === 'mr' ? 'पेंच' : 'Pench'}</span>
-                          </>
-                        )}
-                        {matchHint && (
-                          <>
-                            <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
-                            <span className="text-[var(--brand-accent)] font-semibold">{matchHint}</span>
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
-                  </button>
-                );
-              })
-            )}
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => onSelectSpecies(sp)}
+                      className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-[var(--bg-surface-muted)]/60 transition-colors text-left cursor-pointer min-h-[60px]"
+                    >
+                      <div className="w-12 h-12 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] shrink-0 border border-[var(--border-subtle)]">
+                        <CachedImg
+                          src={thumb}
+                          speciesId={sp.id}
+                          fallbackSrcs={[generateBotanicalSvg(sp.inflorescenceLook, sp.marathiName, sp.scientificName)]}
+                          alt={sp.marathiName}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm sm:text-base font-bold text-[var(--text-primary)] leading-snug break-words whitespace-normal">
+                          {currentLang === 'en' ? sp.englishName : sp.marathiName}
+                        </p>
+                        <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-snug break-words whitespace-normal mt-0.5">
+                          <span className="italic" data-no-dom-translate="true">{sp.scientificName}</span>
+                          <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+                          <span className="text-[var(--brand-primary)] font-semibold">{getCategoryLabel(cat)}</span>
+                          {isPench && (
+                            <>
+                              <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+                              <span>{currentLang === 'mr' ? 'पेंच' : 'Pench'}</span>
+                            </>
+                          )}
+                          {matchHint && (
+                            <>
+                              <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+                              <span className="text-[var(--brand-accent)] font-semibold">{matchHint}</span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         )}
       </section>
@@ -750,12 +1361,12 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
             {/* 96x96px Rounded Photo */}
             <div className="w-24 h-24 rounded-2xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] shrink-0 relative">
               <CachedImg
-                src={featuredWonderProof.partPhotoUrl || resolveBestSpeciesPhoto(featuredWonderSpecies, cachedPhotos)}
+                src={featuredWonderProof.partPhotoUrl || resolveBestSpeciesPhoto(featuredWonderSpecies, photosBySpecies)}
                 speciesId={featuredWonderSpecies.id}
-                fallbackSrcs={[resolveBestSpeciesPhoto(featuredWonderSpecies, cachedPhotos)]}
+                fallbackSrcs={[resolveBestSpeciesPhoto(featuredWonderSpecies, photosBySpecies)]}
                 alt={featuredWonderSpecies.marathiName}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                className="w-full h-full object-cover"
               />
             </div>
 
@@ -826,17 +1437,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         </div>
       )}
 
-      {/* 3. Interactive Visual Mini-Quiz Widget */}
-      {universalQuery.trim().length === 0 && (
-        <SpeciesVisualQuizCard
-          species={species}
-          cachedPhotos={cachedPhotos}
-          currentLang={currentLang}
-          onSelectSpecies={onSelectSpecies}
-        />
-      )}
-
-      {/* 4. Category Bento Grid (पेंच वनस्पती विभाग) — Responsive 1-col small / 2-col / 3-col */}
+      {/* 3. Category Bento Grid (पेंच वनस्पती विभाग) — Responsive 1-col small / 2-col / 3-col */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-2 px-0.5">
           <h3 className="font-display-atlas text-base sm:text-lg font-bold text-[var(--text-primary)]">
@@ -973,7 +1574,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
             {quickRecallItems.map((sp) => {
               const isLast = sp.id === lastViewedSpeciesId;
               const isFav = favorites.includes(sp.id);
-              const photo = resolveBestSpeciesPhoto(sp, cachedPhotos);
+              const photo = resolveBestSpeciesPhoto(sp, photosBySpecies);
               return (
                 <button
                   key={sp.id}
@@ -1015,6 +1616,18 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
         </section>
       )}
 
+      {/* 8. Interactive Visual Mini-Quiz Widget (Identify this Pench species) */}
+      {universalQuery.trim().length === 0 && (
+        <div ref={quizSectionRef}>
+          <SpeciesVisualQuizCard
+            species={species}
+            cachedPhotos={cachedPhotos}
+            currentLang={currentLang}
+            onSelectSpecies={onSelectSpecies}
+          />
+        </div>
+      )}
+
       {/* 9. Compact Field Tools Strip */}
       <section className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-2 px-0.5">
@@ -1027,7 +1640,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
           </h3>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
           {fieldTools.map((tool) => {
             const Icon = tool.icon;
             return (

@@ -38,6 +38,21 @@
   box-sizing: border-box;
 }
 
+/* Eliminate 300ms WebView tap delay & accidental zoom conflicts on all interactive elements */
+button,
+a,
+[role="button"],
+input,
+select,
+summary,
+.species-tile-glass,
+.field-card-hover,
+.glass-canopy-tile-hover,
+.glass-crystal-dark-hover {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Locked Native Mobile App Viewport Shell */
 html,
 body,
@@ -158,33 +173,31 @@ body,
 }
 
 /* ============================================================================
-   Translucent Dark Forest Glass Surfaces (Teak Plus Tree shines right through!)
+   Lightweight Translucent Dark Forest Glass Surfaces (Zero GPU blur stall!)
+   Teak Plus Tree woodland backdrop shines cleanly through with 60fps scroll
    ============================================================================ */
 .field-card {
-  background: rgba(6, 24, 16, 0.56);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(6, 24, 16, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
   color: var(--text-primary);
 }
 
 .field-card-hover {
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms ease,
-    border-color 180ms ease,
-    background-color 180ms ease;
+  transition: transform 140ms ease-out, opacity 140ms ease-out, border-color 140ms ease-out;
 }
 
 .field-card-hover:hover {
-  transform: translateY(-2px);
-  background: rgba(9, 34, 22, 0.68);
+  transform: translateY(-1px);
   border-color: rgba(52, 211, 153, 0.45);
-  box-shadow: var(--shadow-elevated);
+}
+
+.field-card-hover:active {
+  transform: scale(0.985);
 }
 
 .field-muted-surface {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-primary);
 }
@@ -194,68 +207,63 @@ body,
 .glass-light-tile,
 .glass-forest-hero,
 .glass-section-rail {
-  background: rgba(6, 24, 16, 0.54);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(6, 24, 16, 0.70);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
   color: #F3F8F5;
 }
 
 .glass-crystal-dark-hover,
 .glass-canopy-tile-hover,
 .glass-light-tile-hover {
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background-color 180ms ease;
+  transition: transform 140ms ease-out, opacity 140ms ease-out, border-color 140ms ease-out;
 }
 
 .glass-crystal-dark-hover:hover,
 .glass-canopy-tile-hover:hover,
 .glass-light-tile-hover:hover {
-  transform: translateY(-2px);
-  background: rgba(9, 36, 24, 0.66);
+  transform: translateY(-1px);
   border-color: rgba(52, 211, 153, 0.48);
-  box-shadow: 0 14px 34px -6px rgba(0, 0, 0, 0.48);
 }
 
-/* Signature Extra-Transparent Species Tile Surface */
+.glass-crystal-dark-hover:active,
+.glass-canopy-tile-hover:active,
+.glass-light-tile-hover:active {
+  transform: scale(0.985);
+}
+
+/* Signature Extra-Transparent Species Tile Surface (GPU-lightweight + offscreen skipping) */
 .species-tile-glass {
-  background: rgba(6, 25, 16, 0.42);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.30);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+  background: rgba(6, 25, 16, 0.54);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
+  content-visibility: auto;
+  contain-intrinsic-size: 132px;
+  contain: layout style paint;
+  transition: transform 120ms ease-out, opacity 120ms ease-out, border-color 120ms ease-out;
 }
 
 .species-tile-glass:hover {
-  transform: translateY(-2px);
-  background: rgba(9, 36, 23, 0.58);
+  transform: translateY(-1px);
   border-color: rgba(52, 211, 153, 0.50);
-  box-shadow: 0 14px 34px -6px rgba(0, 0, 0, 0.46);
+}
+
+.species-tile-glass:active {
+  transform: scale(0.985);
+  opacity: 0.92;
 }
 
 .glass-sticky-bar {
-  background: rgba(6, 24, 16, 0.72);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(6, 24, 16, 0.90);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
   color: #F3F8F5;
 }
 
 .glass-canopy-input {
-  background: rgba(6, 24, 16, 0.58);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(6, 24, 16, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #FFFFFF;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
 }
 
 .glass-canopy-input::placeholder {
@@ -264,7 +272,7 @@ body,
 
 .glass-canopy-input:focus {
   border-color: #34D399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.24);
 }
 
 .glass-card,
