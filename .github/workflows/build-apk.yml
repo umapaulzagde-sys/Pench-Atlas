@@ -306,8 +306,19 @@ jobs:
           HAS_KEYSTORE="false"
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/release-keystore.jks
-            keytool -list -keystore android/app/release-keystore.jks -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null
+            RESOLVED_ALIAS="$ANDROID_KEY_ALIAS"
+            if ! keytool -list -keystore android/app/release-keystore.jks -alias "$RESOLVED_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+              TRIMMED_ALIAS=$(printf '%s' "$ANDROID_KEY_ALIAS" | xargs)
+              if [ -n "$TRIMMED_ALIAS" ] && keytool -list -keystore android/app/release-keystore.jks -alias "$TRIMMED_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+                RESOLVED_ALIAS="$TRIMMED_ALIAS"
+              else
+                echo "ERROR: Keystore alias or store password mismatch! Verify ANDROID_KEY_ALIAS and ANDROID_KEYSTORE_PASSWORD in GitHub Secrets."
+                keytool -list -keystore android/app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" | grep -i "Alias name" || true
+                exit 1
+              fi
+            fi
             HAS_KEYSTORE="true"
+            echo "RESOLVED_KEY_ALIAS=$RESOLVED_ALIAS" >> "$GITHUB_ENV"
             echo "Release keystore decoded & verified successfully for Play Store signing."
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 / signing secrets are not configured yet. Building unsigned AAB + installable Debug APK. Add the 4 signing secrets in GitHub Settings > Secrets to generate Play Store signed AAB & Release APK."
@@ -346,19 +357,45 @@ jobs:
               )
               gradle = re.sub(r'(\n)([ \t]*buildTypes\s*\{)', r'\1' + packaging_block + r'\2', gradle, count=1)
 
-          # Inject release signingConfigs safely when secrets are configured
-          if has_ks and 'signingConfigs' not in gradle:
+          # Idempotently configure release signingConfigs (handles both fresh & pre-existing build.gradle)
+          if has_ks:
+              def remove_named_block(text, block_name):
+                  m = re.search(rf'[ \t]*{block_name}\s*\{{', text)
+                  if not m:
+                      return text
+                  start = m.start()
+                  i = m.end() - 1
+                  depth = 0
+                  while i < len(text):
+                      if text[i] == '{':
+                          depth += 1
+                      elif text[i] == '}':
+                          depth -= 1
+                          if depth == 0:
+                              end = i + 1
+                              if end < len(text) and text[end] == '\n':
+                                  end += 1
+                              return text[:start] + text[end:]
+                      i += 1
+                  return text
+
+              gradle = remove_named_block(gradle, "signingConfigs")
               signing_block = (
                   "    signingConfigs {\n"
                   "        release {\n"
-                  "            storeFile file(\"release-keystore.jks\")\n"
+                  "            storeFile file(\"${rootProject.projectDir}/app/release-keystore.jks\")\n"
                   "            storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")\n"
-                  "            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")\n"
+                  "            keyAlias System.getenv(\"RESOLVED_KEY_ALIAS\") ?: System.getenv(\"ANDROID_KEY_ALIAS\")\n"
                   "            keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")\n"
+                  "            enableV1Signing true\n"
+                  "            enableV2Signing true\n"
                   "        }\n"
                   "    }\n"
               )
               gradle = re.sub(r'(\n)([ \t]*buildTypes\s*\{)', r'\1' + signing_block + r'\2', gradle, count=1)
+
+              # Remove any stale signingConfig assignment inside release block and inject signingConfigs.release cleanly
+              gradle = re.sub(r'\n[ \t]*signingConfig[ \t]+signingConfigs\.\w+[ \t]*', '', gradle)
               gradle = re.sub(
                   r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
                   r'\1\n            signingConfig signingConfigs.release',
@@ -370,6 +407,7 @@ jobs:
               f.write(gradle)
           print(f"Configured versionCode={version_code}, versionName={version_name}, targetSdk=36, signed={has_ks}")
           PYEOF
+            cat "$BUILD_GRADLE"
           fi
 
       - name: Build Android App Bundle (.aab) and APK (.apk) with Gradle
@@ -388,8 +426,13 @@ jobs:
           fi
 
       - name: Verify Play Store AAB & APK compliance and prepare artifacts
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          trap 'rm -f android/app/release-keystore.jks' EXIT
           mkdir -p release-artifacts
 
           AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
@@ -407,20 +450,90 @@ jobs:
           fi
 
           if [ "${HAS_KEYSTORE:-false}" = "true" ]; then
+            KEYSTORE_FILE="android/app/release-keystore.jks"
+            SIGN_ALIAS="${RESOLVED_KEY_ALIAS:-$ANDROID_KEY_ALIAS}"
+            BUILD_TOOLS_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools"
+            APKSIGNER_BIN=$(find "$BUILD_TOOLS_DIR" -name "apksigner" -type f 2>/dev/null | sort -V | tail -n 1 || true)
+            ZIPALIGN_BIN=$(find "$BUILD_TOOLS_DIR" -name "zipalign" -type f 2>/dev/null | sort -V | tail -n 1 || true)
+
+            # 1. Verify AAB JAR signature (Play Store requirement); if AGP did not JAR-sign it, sign directly with jarsigner
+            AAB_VERIFY_OUT=$(jarsigner -verify "$AAB_SRC" 2>&1 || true)
+            echo "Initial AAB verification output: $AAB_VERIFY_OUT"
+            if ! printf '%s\n' "$AAB_VERIFY_OUT" | grep -qi "jar verified"; then
+              echo "AAB was not JAR-signed by Gradle — stripping any partial META-INF signatures and signing directly with jarsigner (SHA256withRSA / SHA-256)..."
+              python3 - "$AAB_SRC" <<'PYEOF'
+          import os, shutil, sys, zipfile
+          aab_path = sys.argv[1]
+          tmp_path = aab_path + ".clean.tmp"
+          with zipfile.ZipFile(aab_path, "r") as zin, zipfile.ZipFile(tmp_path, "w") as zout:
+              for item in zin.infolist():
+                  upper = item.filename.upper()
+                  if upper.startswith("META-INF/") and (
+                      upper.endswith(".SF") or upper.endswith(".RSA") or upper.endswith(".DSA") or upper.endswith(".EC") or upper == "META-INF/MANIFEST.MF"
+                  ):
+                      continue
+                  zout.writestr(item, zin.read(item.filename))
+          shutil.move(tmp_path, aab_path)
+          PYEOF
+              jarsigner \
+                -sigalg SHA256withRSA \
+                -digestalg SHA-256 \
+                -keystore "$KEYSTORE_FILE" \
+                -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+                -keypass "$ANDROID_KEY_PASSWORD" \
+                "$AAB_SRC" \
+                "$SIGN_ALIAS" \
+              || jarsigner \
+                -digestalg SHA-256 \
+                -keystore "$KEYSTORE_FILE" \
+                -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+                -keypass "$ANDROID_KEY_PASSWORD" \
+                "$AAB_SRC" \
+                "$SIGN_ALIAS"
+              AAB_VERIFY_OUT=$(jarsigner -verify "$AAB_SRC" 2>&1)
+              echo "Post-sign AAB verification output: $AAB_VERIFY_OUT"
+              printf '%s\n' "$AAB_VERIFY_OUT" | grep -qi "jar verified" || { echo "ERROR: AAB failed jarsigner verification even after signing!"; exit 1; }
+            fi
+
+            # 2. Locate and verify Release APK (sign with apksigner if Gradle emitted an unsigned APK)
             APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+            if [ ! -f "$APK_SRC" ] && [ -f "android/app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+              APK_SRC="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+            fi
             if [ ! -f "$APK_SRC" ]; then
-              echo "ERROR: Expected signed Release APK not found at $APK_SRC"
+              echo "ERROR: Expected Release APK not found in android/app/build/outputs/apk/release/"
+              ls -la android/app/build/outputs/apk/release/ || true
               exit 1
             fi
-            AAB_VERIFY_OUT=$(jarsigner -verify "$AAB_SRC")
-            echo "$AAB_VERIFY_OUT"
-            echo "$AAB_VERIFY_OUT" | grep -q "jar verified" || { echo "ERROR: AAB is not properly signed!"; exit 1; }
-            APKSIGNER_BIN=$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -name "apksigner" -type f | sort -V | tail -n 1)
+
             if [ -n "$APKSIGNER_BIN" ]; then
+              if ! "$APKSIGNER_BIN" verify --print-certs "$APK_SRC" >/dev/null 2>&1; then
+                echo "Release APK is not signed yet — aligning (16 KB) and signing with apksigner..."
+                ALIGNED_APK="android/app/build/outputs/apk/release/app-release-aligned.apk"
+                SIGNED_APK="android/app/build/outputs/apk/release/app-release-signed.apk"
+                if [ -n "$ZIPALIGN_BIN" ]; then
+                  "$ZIPALIGN_BIN" -P 16 -f 4 "$APK_SRC" "$ALIGNED_APK" 2>/dev/null || "$ZIPALIGN_BIN" -f 4 "$APK_SRC" "$ALIGNED_APK"
+                  APK_TO_SIGN="$ALIGNED_APK"
+                else
+                  APK_TO_SIGN="$APK_SRC"
+                fi
+                "$APKSIGNER_BIN" sign \
+                  --ks "$KEYSTORE_FILE" \
+                  --ks-key-alias "$SIGN_ALIAS" \
+                  --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+                  --key-pass "env:ANDROID_KEY_PASSWORD" \
+                  --v1-signing-enabled true \
+                  --v2-signing-enabled true \
+                  --v3-signing-enabled true \
+                  --out "$SIGNED_APK" \
+                  "$APK_TO_SIGN"
+                APK_SRC="$SIGNED_APK"
+              fi
               "$APKSIGNER_BIN" verify --print-certs "$APK_SRC"
             else
               jarsigner -verify "$APK_SRC"
             fi
+
             cp "$AAB_SRC" release-artifacts/PenchFloraAtlas-PlayStore.aab
             cp "$APK_SRC" release-artifacts/PenchFloraAtlas-Release.apk
             echo "Verified: Signed Play Store AAB and signed Release APK are ready for publishing."
@@ -435,7 +548,6 @@ jobs:
             echo "Prepared unsigned AAB + installable Debug APK (configure GitHub keystore secrets for Play Store upload)."
           fi
 
-          rm -f android/app/release-keystore.jks
           ls -lh release-artifacts/
 
       - name: Upload Play Store AAB & APK artifacts
