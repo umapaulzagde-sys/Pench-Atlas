@@ -132,7 +132,7 @@ export const IdentifyView: React.FC<IdentifyViewProps> = ({
             </p>
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl bg-white/14 border border-white/25 text-xs font-extrabold text-amber-200 tabular-nums self-start sm:self-center shrink-0 backdrop-blur-md">
+          <div className="px-3 py-1.5 rounded-xl bg-white/14 border border-white/25 text-xs font-extrabold text-amber-200 tabular-nums self-start sm:self-center shrink-0">
             {activeTool.statLabel}
           </div>
         </div>

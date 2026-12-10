@@ -61,12 +61,31 @@ export const SpeciesFieldSpotterStrip: React.FC<SpeciesFieldSpotterStripProps> =
       ? 'text-amber-300'
       : 'text-emerald-200/90';
 
+  const finishSentence = (raw: string): string => {
+    const trimmed = raw.trim().replace(/\s+/g, ' ');
+    if (!trimmed) return '';
+    if (/[.!?।]$/.test(trimmed)) return trimmed;
+    return currentLang === 'hi' ? `${trimmed}।` : `${trimmed}.`;
+  };
+
+  const aromaText = pickLangText(profile.crushedAroma, currentLang).replace(/[.!?।]+$/g, '').trim();
+  const fireText = pickLangText(profile.fireResponse, currentLang).trim();
+  const grazingText = pickLangText(profile.grazingResponse, currentLang).trim();
+
   const spotterSpeech = [
-    ...profile.quickSpotterClues.map((c) => pickLangText(c, currentLang)),
-    `${currentLang === 'mr' ? 'चुरडलेला वास' : currentLang === 'hi' ? 'मसलने पर गंध' : 'Crushed aroma'}: ${pickLangText(profile.crushedAroma, currentLang)}.`,
-    `${currentLang === 'mr' ? 'वणवा प्रतिसाद' : currentLang === 'hi' ? 'अग्नि प्रतिक्रिया' : 'Fire response'}: ${pickLangText(profile.fireResponse, currentLang)}.`,
-    `${currentLang === 'mr' ? 'चराई प्रतिसाद' : currentLang === 'hi' ? 'चराई प्रतिक्रिया' : 'Grazing response'}: ${pickLangText(profile.grazingResponse, currentLang)}.`
-  ].join(' ');
+    ...profile.quickSpotterClues.map((c) => finishSentence(pickLangText(c, currentLang))),
+    aromaText
+      ? currentLang === 'mr'
+        ? `पाने चुरडल्यास ${aromaText} असा वास जाणवतो.`
+        : currentLang === 'hi'
+        ? `पत्तियाँ मसलने पर ${aromaText} जैसी गंध आती है।`
+        : `When crushed, the leaves have ${aromaText.charAt(0).toLowerCase() + aromaText.slice(1)}.`
+      : '',
+    fireText ? finishSentence(fireText) : '',
+    grazingText ? finishSentence(grazingText) : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <section
@@ -258,13 +277,44 @@ export const SpeciesManagementAndReferencesSection: React.FC<
     [species, allSpecies]
   );
 
+  const ensurePeriod = (raw: string): string => {
+    const trimmed = raw.trim().replace(/\s+/g, ' ');
+    if (!trimmed) return '';
+    if (/[.!?।]$/.test(trimmed)) return trimmed;
+    return currentLang === 'hi' ? `${trimmed}।` : `${trimmed}.`;
+  };
+
+  const microHab = pickLangText(profile.penchMicroHabitats, currentLang).replace(/[.!?।]+$/g, '').trim();
+  const soilLight = pickLangText(profile.soilAndLight, currentLang).replace(/[.!?।]+$/g, '').trim();
+  const seedWin = pickLangText(profile.seedCollectionWindow, currentLang).replace(/[.!?।]+$/g, '').trim();
+
   const restorationSpeech = [
-    pickLangText(profile.penchMicroHabitats, currentLang),
-    pickLangText(profile.soilAndLight, currentLang),
-    pickLangText(profile.seedCollectionWindow, currentLang),
-    pickLangText(profile.propagationMethod, currentLang),
-    pickLangText(profile.germinationTip, currentLang)
-  ].join('. ');
+    microHab
+      ? currentLang === 'mr'
+        ? `पेंच परिसरात ही प्रजाती प्रामुख्याने ${microHab} येथे आढळते.`
+        : currentLang === 'hi'
+        ? `पेंच क्षेत्र में यह प्रजाति मुख्य रूप से ${microHab} में पाई जाती है।`
+        : `Across Pench, this species favors ${microHab}.`
+      : '',
+    soilLight
+      ? currentLang === 'mr'
+        ? `वाढीसाठी हिला ${soilLight} अशी माती आणि प्रकाश अनुकूल ठरतो.`
+        : currentLang === 'hi'
+        ? `इसके बढ़ने के लिए ${soilLight} जैसी मिट्टी और धूप अनुकूल होती है।`
+        : `It grows best with ${soilLight}.`
+      : '',
+    seedWin
+      ? currentLang === 'mr'
+        ? `बीज संकलनासाठी ${seedWin} हा कालावधी योग्य असतो.`
+        : currentLang === 'hi'
+        ? `बीज संग्रह के लिए ${seedWin} का समय उपयुक्त रहता है।`
+        : `The seed collection window is ${seedWin}.`
+      : '',
+    ensurePeriod(pickLangText(profile.propagationMethod, currentLang)),
+    ensurePeriod(pickLangText(profile.germinationTip, currentLang))
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <section

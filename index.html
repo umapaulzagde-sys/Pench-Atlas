@@ -14,20 +14,39 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Flora and Grassland (Pench)" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
-    <link rel="shortcut icon" href="/favicon.ico" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png" />
+    <link rel="shortcut icon" href="./favicon.ico" />
     <script>
-      // Enforce Forest Dark Mode always before first paint
+      // Enforce Forest Dark Mode & receive native Android WindowInsets before first paint
       (function() {
         try {
           var root = document.documentElement;
           root.setAttribute('data-theme', 'dark');
           root.classList.add('dark');
           root.classList.remove('sunlight-mode');
+          window.__updateNativeInsets = function(payload) {
+            if (!payload || typeof payload !== 'object') return;
+            window.__penchPendingNativeInsets = payload;
+            var s = root.style;
+            var clamp = function(v) {
+              var n = Number(v);
+              return Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 180) : 0;
+            };
+            var top = clamp(payload.statusBarTop != null ? payload.statusBarTop : payload.top);
+            var bottom = clamp(payload.navBarBottom != null ? payload.navBarBottom : payload.bottom);
+            var left = clamp(payload.leftInset != null ? payload.leftInset : payload.left);
+            var right = clamp(payload.rightInset != null ? payload.rightInset : payload.right);
+            var ime = Math.max(0, Math.round(Number(payload.imeBottom || 0) || 0));
+            s.setProperty('--native-safe-top', top + 'px');
+            s.setProperty('--native-safe-bottom', bottom + 'px');
+            s.setProperty('--native-safe-left', left + 'px');
+            s.setProperty('--native-safe-right', right + 'px');
+            s.setProperty('--native-ime-bottom', ime + 'px');
+            if (payload.navMode === 'three-button' || payload.navMode === 'gesture') {
+              root.setAttribute('data-nav-mode', payload.navMode);
+            }
+          };
         } catch (e) {}
       })();
     </script>

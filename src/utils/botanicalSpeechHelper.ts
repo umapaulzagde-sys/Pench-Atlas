@@ -1,12 +1,28 @@
 /**
  * Expressive Botanical & Documentary Speech Prosody Helper
  *
- * Transforms raw botanical text and Latin scientific names into natural, warm,
- * fluent spoken paragraphs with clean unit expansion, preserved paragraph breaks,
- * and zero choppy mid-sentence cuts.
+ * Delegates text sanitization, unit expansion, Latin binomial pausing, and
+ * word/clause deduplication to `formatTextForNarration`, and chunks long scripts
+ * strictly along natural sentence boundaries (`.`, `।`, `?`, `!`) with calm,
+ * documentary-style inter-sentence and inter-paragraph pauses.
  */
 
 import { Language } from '../types';
+import {
+  formatTextForNarration,
+  formatBotanicalNameForNarration,
+  applyBotanicalPronunciationOverrides,
+  deduplicateNarrationBuffer,
+  type NarrationFormatOptions
+} from './narrationFormatter';
+
+export {
+  formatTextForNarration,
+  formatBotanicalNameForNarration,
+  applyBotanicalPronunciationOverrides,
+  deduplicateNarrationBuffer,
+  type NarrationFormatOptions
+};
 
 export interface MelodicPhrase {
   text: string;
@@ -18,59 +34,6 @@ export interface MelodicPhrase {
 
 export type SpeechChunkMode = 'native_paragraph' | 'web_sentence';
 
-/**
- * Offline phonetic pronunciation map for Pench botanical Latin names that
- * offline TTS engines commonly mispronounce (silent letters / Greek-Latin clusters).
- * Applied strictly to speech text — displayed scientific spelling is never modified.
- */
-const BOTANICAL_PRONUNCIATION_OVERRIDES: Array<[RegExp, string]> = [
-  [/\bPterocarpus\b/g, 'Terrocarpus'],
-  [/\bWrightia\b/g, 'Rye-tee-a'],
-  [/\bSchleichera\b/g, 'Shly-kera'],
-  [/\bChloroxylon\b/g, 'Kloro-zy-lon'],
-  [/\bCleistanthus\b/g, 'Kly-stan-thus'],
-  [/\bBuchanania\b/g, 'Bu-ka-na-nee-a'],
-  [/\bCymbopogon\b/g, 'Simbo-po-gon'],
-  [/\bHolarrhena\b/g, 'Ho-la-ree-na'],
-  [/\bLagerstroemia\b/g, 'Lager-stree-mee-a'],
-  [/\bSyzygium\b/g, 'Si-zi-jee-um'],
-  [/\bAegle\b/g, 'Ee-glee'],
-  [/\bChrysopogon\b/g, 'Kry-so-po-gon'],
-  [/\bDichanthium\b/g, 'Dy-kan-thee-um'],
-  [/\bAnogeissus\b/g, 'A-no-gy-sus'],
-  [/\bPhyllanthus\b/g, 'Fy-lan-thus'],
-  [/\bRauvolfia\b/g, 'Raw-vol-fee-a'],
-  [/\bCyperus\b/g, 'Sy-pe-rus'],
-  [/\bZiziphus\b/g, 'Zi-zi-fus'],
-  [/\bThemeda\b/g, 'Thee-mee-da'],
-  [/\bButea\b/g, 'Byoo-tee-a'],
-  [/\bDiospyros\b/g, 'Dy-o-spy-ros'],
-  [/\bMitragyna\b/g, 'My-tra-jy-na'],
-  [/\bGmelina\b/g, 'Me-ly-na'],
-  [/\bEuphorbia\b/g, 'Yoo-for-bee-a'],
-  [/\bCynodon\b/g, 'Sy-no-don'],
-  [/\bAilanthus\b/g, 'Ay-lan-thus'],
-  [/\bSoymida\b/g, 'Soy-mee-da'],
-  [/\bCelastrus\b/g, 'Se-las-trus'],
-  [/\bCissus\b/g, 'Sis-sus'],
-  [/\bEulaliopsis\b/g, 'Yoo-la-lee-op-sis'],
-  [/\bOphiuros\b/g, 'O-fee-yoo-ros'],
-  [/\bSchima\b/g, 'Sky-ma'],
-  [/\bPhyla\b/g, 'Fy-la'],
-  [/\bPennisetum\b/g, 'Pen-ni-see-tum'],
-  [/\bPaspalidium\b/g, 'Pas-pa-lid-ee-um'],
-  [/\bEchinochloa\b/g, 'E-ky-no-klo-a']
-];
-
-export function applyBotanicalPronunciationOverrides(text: string): string {
-  let out = String(text || '');
-  if (!out || !/[A-Z]/.test(out)) return out;
-  for (const [rx, replacement] of BOTANICAL_PRONUNCIATION_OVERRIDES) {
-    out = out.replace(rx, replacement);
-  }
-  return out;
-}
-
 const SAFETY_ALERT_RE =
   /(?:विषारी|धोकादायक|तीव्र\s*अ‍ॅलर्जी|सावधान|इशारा|काळजी\s*घ्या|खाऊ\s*नका|ज़हरील|विषैल|खतरनाक|चेतावनी|सावधान|एलर्जी|न\s*खाएँ|\btoxic\b|\bpoisonous\b|\bwarning\b|\bcaution\b|\bhazard\b|\bdo\s+not\s+(?:eat|consume|ingest)\b|\bsevere\s+allergy\b)/i;
 
@@ -79,171 +42,41 @@ export function isSafetyAlertText(text: string): boolean {
 }
 
 /**
- * Formats a Latin botanical / scientific name for poised, unhurried,
- * crystal-clear pronunciation (e.g. "Madhuca longifolia (J.Konig) J.F.Macbr." -> "Madhuca, longifolia.").
+ * Backward-compatible alias for isolated Latin scientific name formatting.
  */
 export function formatBotanicalNameForSpeech(scientificName: string): string {
-  let clean = String(scientificName || '').trim();
-  if (!clean) return '';
-
-  // Remove parenthetical author citations like "(L.) Pers." or "(J.Konig)"
-  clean = clean.replace(/\([^)]*\)/g, ' ');
-
-  // Normalize infraspecific abbreviations into spoken words
-  clean = clean
-    .replace(/\bvar\.\s*/gi, ', variety ')
-    .replace(/\b(?:subsp|ssp)\.\s*/gi, ', subspecies ')
-    .replace(/\bf\.\s*/gi, ', forma ')
-    .replace(/\bspp?\.\s*/gi, ', species ')
-    .replace(/\s*[×x]\s+(?=[a-z])/g, ' hybrid ');
-
-  // Strip trailing taxonomic authority abbreviations (e.g. "L.", "Roxb.", "DC.", "ex Benth.")
-  clean = clean.replace(
-    /\s+(?:ex\s+)?(?:[A-Z][a-z]{0,5}\.|[A-Z]\.|Linn\.?|Roxb\.?|DC\.?|Willd\.?|Retz\.?|Pers\.?|Benth\.?|Hook\.?f\.?|Kuntze|Stapf|Wall\.?|Wight|Arn\.?|Lam\.?|Desf\.?|P\.Beauv\.?|J\.F\.Macbr\.?)(?:\s+.*)?$/,
-    ''
-  );
-
-  clean = clean.replace(/\s+/g, ' ').trim();
-  if (!clean) return String(scientificName || '').trim();
-
-  // Apply offline phonetic polish for silent-letter / tricky botanical genera
-  clean = applyBotanicalPronunciationOverrides(clean);
-
-  // Add a subtle, poised breath comma between Genus and species epithet
-  const words = clean.split(' ').filter(Boolean);
-  if (words.length >= 2 && !words[0].endsWith(',')) {
-    const genus = words[0];
-    const rest = words.slice(1).join(' ');
-    return `${genus}, ${rest}.`;
-  }
-
-  return clean.endsWith('.') ? clean : `${clean}.`;
-}
-
-function cleanSingleParagraphForSpeech(rawPara: string, lang: Language): string {
-  let text = String(rawPara || '')
-    .replace(/\u00A0/g, ' ')
-    .replace(/[\r\n]+/g, ' ')
-    .trim();
-
-  if (!text) return '';
-
-  // Remove decorative emojis, markdown bold/italic markers, and box glyphs
-  text = text
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
-    .replace(/[*_`#~]+/g, ' ')
-    .replace(/https?:\/\/\S+/gi, ' ');
-
-  // Expand numeric ranges (e.g., "10-25", "10–25", "१०–२५") into spoken connectors
-  const rangeWord = lang === 'mr' ? ' ते ' : lang === 'hi' ? ' से ' : ' to ';
-  text = text.replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*[–—-]\s*([\d०-९]+(?:\.[\d०-९]+)?)/g, `$1${rangeWord}$2`);
-
-  // Expand units naturally per language
-  if (lang === 'mr') {
-    text = text
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*°\s*C\b/gi, '$1 अंश सेल्सिअस')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*cm\b/gi, '$1 सेंटीमीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*mm\b/gi, '$1 मिलीमीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*km\b/gi, '$1 किलोमीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*kg\b/gi, '$1 किलोग्रॅम')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*ft\b/gi, '$1 फूट')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*m(?![a-zA-Z])/gi, '$1 मीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*%/g, '$1 टक्के');
-  } else if (lang === 'hi') {
-    text = text
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*°\s*C\b/gi, '$1 डिग्री सेल्सियस')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*cm\b/gi, '$1 सेंटीमीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*mm\b/gi, '$1 मिलीमीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*km\b/gi, '$1 किलोमीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*kg\b/gi, '$1 किलोग्राम')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*ft\b/gi, '$1 फीट')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*m(?![a-zA-Z])/gi, '$1 मीटर')
-      .replace(/([\d०-९]+(?:\.[\d०-९]+)?)\s*%/g, '$1 प्रतिशत');
-  } else {
-    text = text
-      .replace(/(\d+(?:\.\d+)?)\s*°\s*C\b/gi, '$1 degrees Celsius')
-      .replace(/(\d+(?:\.\d+)?)\s*cm\b/gi, '$1 centimeters')
-      .replace(/(\d+(?:\.\d+)?)\s*mm\b/gi, '$1 millimeters')
-      .replace(/(\d+(?:\.\d+)?)\s*km\b/gi, '$1 kilometers')
-      .replace(/(\d+(?:\.\d+)?)\s*kg\b/gi, '$1 kilograms')
-      .replace(/(\d+(?:\.\d+)?)\s*ft\b/gi, '$1 feet')
-      .replace(/(\d+(?:\.\d+)?)\s*m(?![a-zA-Z])/gi, '$1 meters')
-      .replace(/(\d+(?:\.\d+)?)\s*%/g, '$1 percent');
-  }
-
-  // Convert visual punctuation & slash separators into smooth spoken phrasing
-  const orWord = lang === 'mr' ? ' किंवा ' : lang === 'hi' ? ' या ' : ' or ';
-  text = text
-    .replace(/\s*[•▪►★☆✓✔→←·|]\s*/g, ', ')
-    .replace(/\s*[—–]\s*/g, ', ')
-    .replace(/([^\s,;:.!?।/]+)\s*\/\s*([^\s,;:.!?।/]+)/g, `$1${orWord}$2`)
-    .replace(/\s*\/\s*/g, ', ')
-    .replace(/\s*;\s*/g, ', ')
-    .replace(/:\s+/g, ', ')
-    .replace(/\(\s*/g, ', ')
-    .replace(/\s*\)/g, ', ')
-    .replace(/["'“”‘’]/g, '')
-    .replace(/,\s*,+/g, ', ')
-    .replace(/\.{2,}/g, '.')
-    .replace(/।{2,}/g, '।')
-    .replace(/,\s*([.!?।])/g, '$1')
-    .replace(/([.!?।])\s*[.,;:]+/g, '$1')
-    .replace(/\s+([.,!?।])/g, '$1')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-
-  // For Hindi, replace sentence-ending ASCII periods after Devanagari with Poorna Viram (।)
-  // so Android/Google hi-IN TTS applies natural Hindi pitch fall & breath.
-  if (lang === 'hi') {
-    text = text.replace(/([\u0900-\u097F])\.(?=\s|$)/g, '$1।');
-  }
-
-  // Remove stray leading/trailing comma
-  text = text.replace(/^[,;:\s]+/, '').replace(/[,;:\s]+$/, '');
-
-  // Polish tricky Latin botanical genus pronunciations smoothly for offline TTS
-  text = applyBotanicalPronunciationOverrides(text);
-
-  // Ensure graceful final cadence mark
-  if (text && !/[.!?।]$/.test(text)) {
-    text += lang === 'hi' ? '।': '.';
-  }
-
-  return text;
+  return formatBotanicalNameForNarration(scientificName, true);
 }
 
 /**
- * Cleans symbols, ranges, and scientific units while PRESERVING paragraph boundaries (`\n\n`)
- * so offline TTS narrates cohesive paragraphs fluently in Marathi, Hindi, and English.
+ * Cleans Markdown, symbols, units, Latin names, and repeated words/clauses while
+ * preserving paragraph boundaries (`\n\n`) for natural documentary delivery.
  */
 export function formatExpressiveSpeechText(
   rawText: string,
   lang: Language,
   isBotanicalName = false
 ): string {
-  if (isBotanicalName) {
-    return formatBotanicalNameForSpeech(rawText);
-  }
-
-  const raw = String(rawText || '').trim();
-  if (!raw) return '';
-
-  // Split by blank lines (true paragraph breaks) so each narrative paragraph remains intact
-  const rawParagraphs = raw
-    .split(/\r?\n\s*\r?\n+/)
-    .map((p) => cleanSingleParagraphForSpeech(p, lang))
-    .filter(Boolean);
-
-  if (rawParagraphs.length === 0) return '';
-  return rawParagraphs.join('\n\n');
+  return formatTextForNarration(rawText, lang, {
+    isBotanicalName,
+    applyOfflinePhonetics: true
+  });
 }
 
+/**
+ * Splits an extraordinarily long single sentence only at natural comma/clause pauses
+ * (or word boundaries as a last resort — never mid-word).
+ */
 function splitLongSentenceSafe(sentence: string, maxChars: number): string[] {
   if (sentence.length <= maxChars) return [sentence];
-  const clauses = sentence.split(/(?<=,)\s+/).map((c) => c.trim()).filter(Boolean);
+
+  const clauses = sentence
+    .split(/(?<=,)\s+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
   if (clauses.length <= 1) {
-    // Hard word-boundary split only for extraordinarily long punctuation-less text
-    const words = sentence.split(/\s+/);
+    const words = sentence.split(/\s+/).filter(Boolean);
     const chunks: string[] = [];
     let buf = '';
     for (const w of words) {
@@ -275,11 +108,9 @@ function splitLongSentenceSafe(sentence: string, maxChars: number): string[] {
 }
 
 /**
- * Splits formatted text into fluent paragraph or sentence chunks tailored to the speech engine:
- * - `native_paragraph`: Keeps each full paragraph intact (up to 520 chars) so Android's
- *   Google Speech Services speaks with natural paragraph-level neural prosody and ZERO stutters.
- * - `web_sentence`: Groups whole sentences up to 210 chars to avoid Chrome's 15-second
- *   SpeechSynthesis cutoff bug while NEVER chopping mid-sentence at short commas.
+ * Splits formatted narration text strictly along natural sentence boundaries (`.`, `।`, `?`, `!`)
+ * with subtle silence intervals between sentences and paragraphs so delivery sounds calm,
+ * authoritative, and immersive — never cutting off mid-word or repeating the last chunk.
  */
 export function splitIntoFluentParagraphChunks(
   formattedText: string,
@@ -293,10 +124,12 @@ export function splitIntoFluentParagraphChunks(
     return [{ text: clean, pauseAfterMs: 0, paragraphIndex: 0 }];
   }
 
-  const maxChunkChars = mode === 'native_paragraph' ? 520 : 210;
-  const maxSingleSentenceChars = mode === 'native_paragraph' ? 460 : 230;
-  const interSentencePauseMs = mode === 'native_paragraph' ? 120 : 95;
-  const interParagraphPauseMs = mode === 'native_paragraph' ? 240 : 270;
+  // Keep sentence-boundary chunks comfortably under browser/Android TTS utterance ceilings
+  // so no engine ever truncates mid-word or replays the final buffer.
+  const maxChunkChars = mode === 'native_paragraph' ? 380 : 220;
+  const maxSingleSentenceChars = mode === 'native_paragraph' ? 360 : 220;
+  const interSentencePauseMs = mode === 'native_paragraph' ? 150 : 130;
+  const interParagraphPauseMs = mode === 'native_paragraph' ? 320 : 350;
 
   const paragraphs = clean
     .split(/\n\s*\n+/)
@@ -304,24 +137,26 @@ export function splitIntoFluentParagraphChunks(
     .filter(Boolean);
 
   const chunks: MelodicPhrase[] = [];
+  let lastChunkNorm = '';
+
+  const pushChunk = (phrase: MelodicPhrase) => {
+    const trimmed = deduplicateNarrationBuffer(phrase.text);
+    if (!trimmed) return;
+    const norm = trimmed
+      .toLowerCase()
+      .replace(/[^a-z\u0900-\u097f0-9]+/g, ' ')
+      .trim();
+    if (!norm || norm === lastChunkNorm) return;
+    lastChunkNorm = norm;
+    chunks.push({ ...phrase, text: trimmed });
+  };
 
   for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
     const para = paragraphs[pIdx];
     const isLastPara = pIdx === paragraphs.length - 1;
     const paraIsAlert = isSafetyAlertText(para);
 
-    if (para.length <= maxChunkChars) {
-      chunks.push({
-        text: para,
-        pauseAfterMs: isLastPara ? 0 : interParagraphPauseMs,
-        prePauseMs: paraIsAlert && chunks.length > 0 ? 220 : 0,
-        isSafetyAlert: paraIsAlert,
-        paragraphIndex: pIdx
-      });
-      continue;
-    }
-
-    // Split paragraph strictly along full sentence boundaries
+    // Always split along true sentence endings (`.`, `।`, `?`, `!`)
     const rawSentences = para
       .split(/(?<=[.!?।])\s+/)
       .map((s) => s.trim())
@@ -332,6 +167,10 @@ export function splitIntoFluentParagraphChunks(
       safeSentences.push(...splitLongSentenceSafe(s, maxSingleSentenceChars));
     }
 
+    if (safeSentences.length === 0) continue;
+
+    // Group 1–2 short consecutive sentences inside the same paragraph cleanly,
+    // without ever splitting inside a sentence or exceeding maxChunkChars.
     let buffer = '';
     let firstChunkOfPara = true;
     for (let sIdx = 0; sIdx < safeSentences.length; sIdx++) {
@@ -344,10 +183,10 @@ export function splitIntoFluentParagraphChunks(
       } else {
         if (buffer) {
           const chunkAlert = paraIsAlert || isSafetyAlertText(buffer);
-          chunks.push({
+          pushChunk({
             text: buffer,
             pauseAfterMs: interSentencePauseMs,
-            prePauseMs: firstChunkOfPara && chunkAlert && chunks.length > 0 ? 220 : 0,
+            prePauseMs: firstChunkOfPara && chunkAlert && chunks.length > 0 ? 240 : 0,
             isSafetyAlert: chunkAlert,
             paragraphIndex: pIdx
           });
@@ -358,10 +197,10 @@ export function splitIntoFluentParagraphChunks(
 
       if (isLastSentInPara && buffer) {
         const chunkAlert = paraIsAlert || isSafetyAlertText(buffer);
-        chunks.push({
+        pushChunk({
           text: buffer,
           pauseAfterMs: isLastPara ? 0 : interParagraphPauseMs,
-          prePauseMs: firstChunkOfPara && chunkAlert && chunks.length > 0 ? 220 : 0,
+          prePauseMs: firstChunkOfPara && chunkAlert && chunks.length > 0 ? 240 : 0,
           isSafetyAlert: chunkAlert,
           paragraphIndex: pIdx
         });
@@ -369,6 +208,11 @@ export function splitIntoFluentParagraphChunks(
         buffer = '';
       }
     }
+  }
+
+  // Ensure the very last chunk has zero trailing pause
+  if (chunks.length > 0) {
+    chunks[chunks.length - 1].pauseAfterMs = 0;
   }
 
   return chunks;

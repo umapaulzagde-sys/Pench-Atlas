@@ -119,7 +119,7 @@ export const GrassPartsModule: React.FC<GrassPartsModuleProps> = ({ currentLang 
       {/* Dark Glassmorphic Part Detail Modal */}
       {selectedPart && (
         <div
-          className="fixed inset-0 z-50 bg-[#030F0A]/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-[#030F0A]/92 flex items-center justify-center p-3 sm:p-5"
           onClick={() => setSelectedPart(null)}
         >
           <div

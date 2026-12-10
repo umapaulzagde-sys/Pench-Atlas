@@ -18,6 +18,7 @@ import { GoogleGenAI } from '@google/genai';
 import { coreGrassSpecies } from '../src/data/grasses';
 import { Language } from '../src/types';
 import { buildDetailedSpeciesVoiceScript } from '../src/utils/speciesVoiceScript';
+import { formatTextForNarration } from '../src/utils/narrationFormatter';
 import { pcm16ToWavBytes } from '../src/utils/wavAudioHelper';
 
 interface VoiceManifestEntry {
@@ -325,7 +326,10 @@ async function main() {
     const safeId = sp.id.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
     const fileName = lang === 'mr' ? `${safeId}.wav` : `${safeId}_${lang}.wav`;
     const script = buildDetailedSpeciesVoiceScript(sp, lang);
-    const cleanText = (script.fullScript || '').trim();
+    const cleanText = formatTextForNarration(script.fullScript || '', lang, {
+      applyOfflinePhonetics: false,
+      stripGreeting: true
+    }).trim();
     if (!cleanText) {
       skippedNow += 1;
       continue;

@@ -45,7 +45,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   };
 
   return (
-    <header className="shrink-0 w-full max-w-full z-40 print:hidden bg-[#061810]/95 text-white border-b border-white/12 shadow-[0_2px_10px_rgba(0,0,0,0.34)] app-top-navbar">
+    <header className="shrink-0 w-full max-w-full z-40 print:hidden bg-[#061810] text-white border-b border-white/12 shadow-[0_2px_8px_rgba(0,0,0,0.28)] app-top-navbar">
       <div className="w-full max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2 min-w-0">
         {/* Left: App Logo + Title */}
         <button

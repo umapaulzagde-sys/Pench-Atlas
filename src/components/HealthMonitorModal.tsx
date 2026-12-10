@@ -59,7 +59,7 @@ export const HealthMonitorModal: React.FC<HealthMonitorModalProps> = ({
     totalSpeciesCount || monitorState.totalSpeciesLoaded || audit.speciesAuditedCount || coreGrassSpecies.length;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div className="fixed inset-0 z-50 bg-black/84 flex items-center justify-center p-3 sm:p-5">
       <div className="bg-white rounded-3xl max-w-2xl w-full h-[88vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden">
         {/* Header */}
         <div className="p-4 bg-emerald-900 text-white flex items-center justify-between border-b border-emerald-950 shrink-0">

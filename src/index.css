@@ -2,14 +2,14 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 /* ============================================================================
-   Always-On Dark Forest Glass Theme Tokens
-   Designed for the Pench Teak Plus Tree woodland backdrop + transparent glass tiles
+   Always-On Dark Forest Glass Theme Tokens & Display/WindowInsets Engine
+   Zero-overlap, zero-gap vertical stitching + 60 FPS GPU-lightweight surfaces
    ============================================================================ */
 :root,
 [data-theme="dark"],
 .dark {
   --bg-canvas: #061810;
-  --bg-surface: rgba(7, 26, 18, 0.62);
+  --bg-surface: rgba(7, 26, 18, 0.72);
   --bg-surface-solid: #0D2017;
   --bg-surface-muted: rgba(255, 255, 255, 0.08);
   --text-primary: #F3F8F5;
@@ -20,31 +20,45 @@
   --brand-accent: #FBBF24;
   --brand-accent-soft: rgba(251, 191, 36, 0.16);
   --border-subtle: rgba(255, 255, 255, 0.15);
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.34);
-  --shadow-elevated: 0 14px 36px -6px rgba(0, 0, 0, 0.52);
+  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.30);
+  --shadow-elevated: 0 8px 22px rgba(0, 0, 0, 0.42);
 
-  /* Dynamic Safe-Area Insets (Capacitor SystemBars + Browser env() + optional OEM floor) */
+  /* Native Android WindowInsetsCompat bridge values (injected by MainActivity.java) */
+  --native-safe-top: 0px;
+  --native-safe-bottom: 0px;
+  --native-safe-left: 0px;
+  --native-safe-right: 0px;
+  --native-ime-bottom: 0px;
   --sab-floor: 0px;
-  --sat: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
-  --sab: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px), var(--sab-floor, 0px));
-  --sal: max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
-  --sar: max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
-  --app-nav-height: 60px;
-  --banner-height: 0px; /* Updated dynamically from 0px to active ad height */
-  --app-viewport-height: 100dvh;
 
-  /* Synced aliases for modals, overlays & legacy helpers */
+  /* Self-Adapting Safe-Area Insets (Native WindowInsetsCompat -> Capacitor SystemBars -> CSS env()) */
+  --safe-top: max(var(--native-safe-top, 0px), var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --safe-bottom: max(var(--native-safe-bottom, 0px), var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px), var(--sab-floor, 0px));
+  --safe-left: max(var(--native-safe-left, 0px), var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
+  --safe-right: max(var(--native-safe-right, 0px), var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
+
+  /* Unified short aliases & layout chrome dimensions */
+  --sat: var(--safe-top);
+  --sab: var(--safe-bottom);
+  --sal: var(--safe-left);
+  --sar: var(--safe-right);
+  --app-nav-height: 60px;
+  --banner-height: 0px; /* 0px when offline/idle; live AdMob height when visible */
   --ad-height: var(--banner-height);
   --android-ad-offset: var(--banner-height);
-  --app-safe-top: var(--sat);
-  --app-safe-bottom: var(--sab);
-  --app-safe-left: var(--sal);
-  --app-safe-right: var(--sar);
-  --app-bottom-chrome-offset: calc(var(--app-nav-height) + var(--banner-height) + var(--sab));
+  --app-viewport-height: 100dvh;
+
+  /* Legacy alias sync for modals and overlays */
+  --app-safe-top: var(--safe-top);
+  --app-safe-bottom: var(--safe-bottom);
+  --app-safe-left: var(--safe-left);
+  --app-safe-right: var(--safe-right);
+  --app-bottom-chrome-offset: calc(var(--app-nav-height) + var(--ad-height) + var(--safe-bottom));
 }
 
-/* Collapse bottom inset floor when soft keyboard is visible so no dead gap floats above keys */
+/* Collapse bottom safe-area floor while soft keyboard is open so no dead strip floats above keys */
 html[data-keyboard-open="true"] {
+  --safe-bottom: 0px;
   --sab: 0px;
   --app-safe-bottom: 0px;
 }
@@ -56,7 +70,7 @@ html[data-keyboard-open="true"] {
   box-sizing: border-box;
 }
 
-/* Eliminate 300ms WebView tap delay & accidental zoom conflicts on all interactive elements */
+/* Eliminate 300ms WebView click delay on all interactive controls */
 button,
 a,
 [role="button"],
@@ -69,6 +83,13 @@ summary,
 .glass-crystal-dark-hover {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Interactive drag/swipe canvases & map splitters never fight vertical page scrolling */
+.interactive-canvas-surface {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Locked Native Mobile App Viewport Shell */
@@ -85,7 +106,7 @@ body,
   overscroll-behavior: none;
 }
 
-/* Main Full-Height Flex Column App Shell (top status bar inset applied once here — zero double gap) */
+/* Main Full-Height Flex Column App Shell (Top Header itself extends edge-to-edge behind --safe-top) */
 .app-shell {
   display: flex;
   flex-direction: column;
@@ -93,33 +114,22 @@ body,
   height: var(--app-viewport-height, 100dvh);
   width: 100%;
   max-width: 100vw;
-  padding-top: var(--sat);
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-/* Seamless dark forest status-bar backdrop behind --sat so system icons stay legible */
-.app-status-bar-guard {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--sat);
-  z-index: 45;
-  background-color: rgba(6, 24, 16, 0.95);
-  pointer-events: none;
-}
-
-/* Fixed Top Title Bar aligned directly below --sat with horizontal cutout clearance */
+/* Seamless Top Bar stitched edge-to-edge behind the Android status bar (0px gap, zero clipping) */
 .app-top-navbar {
   flex-shrink: 0;
   width: 100%;
   max-width: 100%;
-  padding-left: var(--sal);
-  padding-right: var(--sar);
+  padding-top: var(--safe-top);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  background-color: #061810;
 }
 
-/* ONLY Scrollable Central Content Container */
+/* ONLY Scrollable Central Content Viewport (reserves App Nav + Live AdMob Banner + Android Nav Bar) */
 .app-scroll-content,
 .app-scroll-viewport {
   flex: 1 1 0%;
@@ -131,39 +141,38 @@ body,
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   overscroll-behavior-x: none;
-  padding-left: var(--sal);
-  padding-right: var(--sar);
-  /* Reserve space for bottom nav + active banner + system gesture/3-button bar */
-  padding-bottom: calc(var(--app-nav-height) + var(--banner-height) + var(--sab) + 12px);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  padding-bottom: calc(var(--app-nav-height) + var(--ad-height) + var(--safe-bottom) + 12px);
 }
 
-/* Fixed Bottom Stack: sits strictly above Android gesture pill / 3-button nav bar (--sab) */
+/* Unified Bottom Stack: sits flush above Android 3-button / gesture nav bar with 0px gap */
 .bottom-stack {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--sab);
+  bottom: var(--safe-bottom);
   z-index: 40;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-width: 100%;
-  background-color: #04120B;
+  background-color: #061810;
 }
 
-/* Solid safe-area skirt beneath --sab so scrolling content never leaks behind system nav keys */
+/* Solid safe-area skirt beneath --safe-bottom matching .bottom-stack seamlessly */
 .bottom-safe-area-guard {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--sab);
+  height: var(--safe-bottom);
   z-index: 39;
-  background-color: #04120B;
+  background-color: #061810;
   pointer-events: none;
 }
 
-/* App Bottom Navigation Bar (fixed 60px height, horizontal cutout safe) */
+/* App Bottom Navigation Bar (fixed 60px height, stitched flush above AdMob slot) */
 .app-bottom-nav {
   height: var(--app-nav-height);
   width: 100%;
@@ -172,31 +181,31 @@ body,
   align-items: center;
   justify-content: space-around;
   flex-shrink: 0;
-  padding-left: max(0.5rem, var(--sal));
-  padding-right: max(0.5rem, var(--sar));
+  background-color: #061810;
+  padding-left: max(0.5rem, var(--safe-left));
+  padding-right: max(0.5rem, var(--safe-right));
 }
 
-/* Dynamic Banner Ad Container (0px when idle/hidden; smoothly expands to active AdMob height) */
+/* Dynamic AdMob Banner Container (0px when offline/hidden; exact rendered banner height when active) */
 .ad-slot {
   width: 100%;
   max-width: 100%;
-  height: var(--banner-height);
+  height: var(--ad-height);
   flex-shrink: 0;
   overflow: hidden;
-  background-color: #04120B;
-  transition: height 150ms ease;
+  background-color: #061810;
 }
 
 html[data-banner-active="true"] .ad-slot {
   border-top: 1px solid rgba(255, 255, 255, 0.10);
 }
 
-/* Fullscreen lightboxes / overlays stay clear of top status bar/notch, side cutouts, and bottom nav */
+/* Fullscreen lightboxes / overlays stay clear of status bar, display cutouts, and bottom nav */
 .app-safe-overlay {
-  padding-top: max(0.75rem, var(--sat));
-  padding-bottom: max(0.75rem, var(--sab));
-  padding-left: max(0.75rem, var(--sal));
-  padding-right: max(0.75rem, var(--sar));
+  padding-top: max(0.75rem, var(--safe-top));
+  padding-bottom: max(0.75rem, var(--safe-bottom));
+  padding-left: max(0.75rem, var(--safe-left));
+  padding-right: max(0.75rem, var(--safe-right));
 }
 
 .app-main-content,
@@ -216,7 +225,7 @@ html[data-banner-active="true"] .ad-slot {
     }
   }
   body {
-    font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Noto Sans Devanagari', 'Roboto', system-ui, -apple-system, sans-serif;
     line-height: 1.5;
     background-color: transparent;
     color: var(--text-primary);
@@ -226,10 +235,9 @@ html[data-banner-active="true"] .ad-slot {
   }
 }
 
-/* Refined Editorial Display Class (Devanagari-first fallback so matras never clip) */
+/* Refined Editorial Display Class (Devanagari-first system fallback — zero CDN block offline) */
 .font-display-atlas {
-  font-family: 'Fraunces', 'Noto Sans Devanagari', Georgia, serif;
-  font-optical-sizing: auto;
+  font-family: 'Noto Sans Devanagari', Georgia, ui-serif, serif;
   letter-spacing: -0.015em;
   line-height: 1.28;
 }
@@ -240,18 +248,18 @@ html[data-banner-active="true"] .ad-slot {
 }
 
 /* ============================================================================
-   Lightweight Translucent Dark Forest Glass Surfaces (Zero GPU blur stall!)
-   Teak Plus Tree woodland backdrop shines cleanly through with 60fps scroll
+   GPU-Lightweight Dark Forest Surfaces (Zero backdrop-filter blur stalls!)
+   Maintains smooth 60 FPS scroll & instant tap feedback on mid-range Android
    ============================================================================ */
 .field-card {
-  background: rgba(6, 24, 16, 0.72);
+  background: rgba(6, 24, 16, 0.80);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.26);
   color: var(--text-primary);
 }
 
 .field-card-hover {
-  transition: transform 140ms ease-out, opacity 140ms ease-out, border-color 140ms ease-out;
+  transition: transform 130ms ease-out, opacity 130ms ease-out;
 }
 
 .field-card-hover:hover {
@@ -274,16 +282,16 @@ html[data-banner-active="true"] .ad-slot {
 .glass-light-tile,
 .glass-forest-hero,
 .glass-section-rail {
-  background: rgba(6, 24, 16, 0.70);
+  background: rgba(6, 24, 16, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
   color: #F3F8F5;
 }
 
 .glass-crystal-dark-hover,
 .glass-canopy-tile-hover,
 .glass-light-tile-hover {
-  transition: transform 140ms ease-out, opacity 140ms ease-out, border-color 140ms ease-out;
+  transition: transform 130ms ease-out, opacity 130ms ease-out;
 }
 
 .glass-crystal-dark-hover:hover,
@@ -299,15 +307,15 @@ html[data-banner-active="true"] .ad-slot {
   transform: scale(0.985);
 }
 
-/* Signature Extra-Transparent Species Tile Surface (GPU-lightweight + offscreen skipping) */
+/* Signature Translucent Species Tile Surface (content-visibility + containment for 60fps lists) */
 .species-tile-glass {
-  background: rgba(6, 25, 16, 0.54);
+  background: rgba(6, 25, 16, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
   content-visibility: auto;
   contain-intrinsic-size: 132px;
   contain: layout style paint;
-  transition: transform 120ms ease-out, opacity 120ms ease-out, border-color 120ms ease-out;
+  transition: transform 110ms ease-out, opacity 110ms ease-out;
 }
 
 .species-tile-glass:hover {
@@ -321,14 +329,14 @@ html[data-banner-active="true"] .ad-slot {
 }
 
 .glass-sticky-bar {
-  background: rgba(6, 24, 16, 0.90);
+  background: rgba(6, 24, 16, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.30);
   color: #F3F8F5;
 }
 
 .glass-canopy-input {
-  background: rgba(6, 24, 16, 0.78);
+  background: rgba(6, 24, 16, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #FFFFFF;
 }
@@ -346,22 +354,18 @@ html[data-banner-active="true"] .ad-slot {
 .glass-module-cell,
 .glass-segmented,
 .glass-video-shell {
-  background: rgba(6, 24, 16, 0.56);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(6, 24, 16, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow: var(--shadow-card);
   color: var(--text-primary);
 }
 
-/* Crisp Compact Badge Overlay strictly on top of Photography */
+/* Crisp Compact Badge Overlay strictly on top of Photography (zero GPU blur stall) */
 .glass-dark-panel {
-  background: rgba(6, 20, 14, 0.74);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(6, 20, 14, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #FFFFFF;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.30);
 }
 
 .glass-video-stage {
@@ -370,16 +374,14 @@ html[data-banner-active="true"] .ad-slot {
 }
 
 .glass-play-orb {
-  background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(10px);
+  background: rgba(6, 24, 16, 0.76);
   border: 1.5px solid rgba(255, 255, 255, 0.38);
-  box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.45);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.40);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .glass-cinema-bar {
-  background: rgba(6, 20, 14, 0.86);
-  backdrop-filter: blur(10px);
+  background: rgba(6, 20, 14, 0.92);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -389,7 +391,7 @@ select option {
   color: #F3F8F5;
 }
 
-/* Animations */
+/* GPU-Composited Animations (transform / opacity only) */
 @keyframes speciesSlideshowBar {
   0% {
     transform: scaleX(0);
@@ -406,8 +408,6 @@ select option {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sop-motion-stage,
-  .sop-motion-stage *,
   .species-slideshow-progress {
     animation: none !important;
     animation-play-state: paused !important;
@@ -421,33 +421,4 @@ select option {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-/* Google Translate Widget Custom Styling */
-.goog-te-banner-frame.skiptranslate,
-.goog-te-banner-frame {
-  display: none !important;
-}
-body {
-  top: 0px !important;
-}
-.goog-logo-link {
-  display: none !important;
-}
-.goog-te-gadget {
-  color: transparent !important;
-  font-size: 0px !important;
-}
-.goog-te-gadget .goog-te-combo {
-  color: #F3F8F5 !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  background-color: #0B2619 !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  border-radius: 8px !important;
-  padding: 4px 8px !important;
-  outline: none !important;
-}
-.goog-te-gadget span {
-  display: none !important;
 }

@@ -144,16 +144,24 @@ export const SpeciesVisualQuizCard: React.FC<SpeciesVisualQuizCardProps> = ({
     triggerHaptic(right ? [14, 30, 18] : 22);
     setStreak((prev) => (right ? prev + 1 : 0));
 
-    // Gentle instant audio feedback pronouncing the correct species name
+    // Gentle instant audio feedback pronouncing the correct species name with accurate grammar
     const spokenName = getLocalizedSpeciesName(target, currentLang);
+    const mrEntityPhrase =
+      target.plantType === 'tree'
+        ? `हा ${spokenName} वृक्ष आहे.`
+        : target.plantType === 'grass'
+        ? `हे ${spokenName} गवत आहे.`
+        : target.plantType === 'weed'
+        ? `हे ${spokenName} तण आहे.`
+        : `ही ${spokenName} वनस्पती आहे.`;
     const feedbackText = right
       ? currentLang === 'mr'
-        ? `बरोबर! ही ${spokenName} वनस्पती आहे.`
+        ? `बरोबर! ${mrEntityPhrase}`
         : currentLang === 'hi'
         ? `सही जवाब! यह ${spokenName} है।`
         : `Correct! This is ${spokenName}.`
       : currentLang === 'mr'
-      ? `ही ${spokenName} वनस्पती आहे.`
+      ? mrEntityPhrase
       : currentLang === 'hi'
       ? `यह ${spokenName} है।`
       : `This is ${spokenName}.`;
@@ -175,10 +183,24 @@ export const SpeciesVisualQuizCard: React.FC<SpeciesVisualQuizCardProps> = ({
   };
 
   const handleHearAnswer = () => {
+    const spokenName = getLocalizedSpeciesName(target, currentLang).trim();
+    const sciName = (target.scientificName || '').trim();
+    const sameName =
+      spokenName.toLowerCase() === sciName.toLowerCase() ||
+      spokenName.toLowerCase().includes(sciName.toLowerCase());
+    const text =
+      sameName || !sciName
+        ? spokenName
+        : currentLang === 'mr'
+        ? `${spokenName}, शास्त्रीय नाव ${sciName}.`
+        : currentLang === 'hi'
+        ? `${spokenName}, वैज्ञानिक नाम ${sciName}।`
+        : `${spokenName}, scientifically known as ${sciName}.`;
+
     aiVoicePlayer.unlockAudio();
     void aiVoicePlayer.speakSnippet({
       snippetId: `quiz_hear_${target.id}`,
-      text: `${getLocalizedSpeciesName(target, currentLang)}. ${target.scientificName}`,
+      text,
       lang: currentLang,
       isBotanicalName: false
     });
@@ -261,7 +283,7 @@ export const SpeciesVisualQuizCard: React.FC<SpeciesVisualQuizCardProps> = ({
                 type="button"
                 onClick={handleHearAnswer}
                 aria-label="Hear species pronunciation"
-                className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/35 backdrop-blur-md text-white flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/35 text-white flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" />
               </button>

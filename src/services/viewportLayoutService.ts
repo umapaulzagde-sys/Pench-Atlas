@@ -1,21 +1,29 @@
 /**
- * Dynamic Viewport, Safe-Area Insets & Android Navigation Mode Safeguard
+ * Self-Adapting Display & WindowInsets Intelligence Engine
  *
- * Keeps Flora and Grassland (Pench) aligned across all Android phone sizes,
- * notches/cutouts, orientations, soft keyboards, banner ad heights, and
- * 3-button vs. gesture navigation modes without layout thrashing or tap lag.
+ * Keeps Flora and Grassland (Pench) seamlessly stitched across every Android screen size,
+ * punch-hole/notch cutout, orientation, soft keyboard, AdMob adaptive banner height, and
+ * 3-button vs. gesture navigation mode with zero overlap, zero blank gaps, and zero tap lag.
  *
- * - Reads live CSS safe-area insets from both Capacitor SystemBars
- *   (`--safe-area-inset-*`) and browser `env(safe-area-inset-*)`.
- * - Coalesces all recalculations into a single requestAnimationFrame pass on
- *   `resize`, `orientationchange`, `visualViewport.resize`, `visibilitychange`,
- *   `resume`, `pageshow`, and Capacitor SystemBars style mutations.
- * - Supports an optional user display inset safeguard (`auto` | `gesture` | `three-button`)
- *   for OEM Android ROMs that under-report bottom insets in edge-to-edge mode.
+ * Dual-Source Insets Pipeline:
+ * 1. Native Android `WindowInsetsCompat` Bridge (`window.__updateNativeInsets(...)`):
+ *    Injected directly from `MainActivity.java` measuring `Type.systemBars() |
+ *    Type.displayCutout() | Type.ime()` in exact dp/CSS pixels.
+ * 2. CSS Fallback (`env(safe-area-inset-*)` + Capacitor SystemBars `--safe-area-inset-*`):
+ *    Automatically active on Web/PWA or older WebViews before native insets arrive.
  */
 
 export type AndroidNavMode = 'gesture' | 'three-button' | 'system-managed';
 export type DisplayInsetOverride = 'auto' | 'gesture' | 'three-button';
+
+export interface NativeWindowInsetsPayload {
+  statusBarTop: number;
+  navBarBottom: number;
+  leftInset: number;
+  rightInset: number;
+  imeBottom?: number;
+  navMode?: AndroidNavMode | '3-button';
+}
 
 export interface ViewportLayoutSnapshot {
   viewportWidth: number;
@@ -25,12 +33,21 @@ export interface ViewportLayoutSnapshot {
   safeBottom: number;
   safeLeft: number;
   safeRight: number;
+  imeBottom: number;
   bannerHeight: number;
   navHeight: number;
   keyboardOpen: boolean;
   detectedNavMode: AndroidNavMode;
   insetOverride: DisplayInsetOverride;
+  nativeInsetsActive: boolean;
   lastRecalculatedAt: number;
+}
+
+declare global {
+  interface Window {
+    __updateNativeInsets?: (payload: NativeWindowInsetsPayload) => void;
+    __penchPendingNativeInsets?: NativeWindowInsetsPayload;
+  }
 }
 
 const INSET_OVERRIDE_STORAGE_KEY = 'pench_display_inset_override_v1';
@@ -58,14 +75,23 @@ function parsePx(value: string | null | undefined): number {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 }
 
+function normalizeNavMode(raw?: string): AndroidNavMode | null {
+  if (raw === '3-button' || raw === 'three-button') return 'three-button';
+  if (raw === 'gesture') return 'gesture';
+  if (raw === 'system-managed') return 'system-managed';
+  return null;
+}
+
 class ViewportLayoutService {
   private initialized = false;
   private rafId: number | null = null;
   private settleTimerId: number | null = null;
   private probeEl: HTMLDivElement | null = null;
   private styleObserver: MutationObserver | null = null;
+  private capAppListenerCleanup: (() => void) | null = null;
   private listeners = new Set<(snap: ViewportLayoutSnapshot) => void>();
   private maxObservedHeight = 0;
+  private nativeInsets: NativeWindowInsetsPayload | null = null;
 
   private snapshot: ViewportLayoutSnapshot = {
     viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 390,
@@ -78,11 +104,13 @@ class ViewportLayoutService {
     safeBottom: 0,
     safeLeft: 0,
     safeRight: 0,
+    imeBottom: 0,
     bannerHeight: 0,
     navHeight: DEFAULT_APP_NAV_HEIGHT_PX,
     keyboardOpen: false,
     detectedNavMode: 'system-managed',
     insetOverride: readSavedInsetOverride(),
+    nativeInsetsActive: false,
     lastRecalculatedAt: Date.now()
   };
 
@@ -107,9 +135,48 @@ class ViewportLayoutService {
     });
   }
 
+  private setRootVarIfChanged(name: string, value: string): void {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (root.style.getPropertyValue(name) !== value) {
+      root.style.setProperty(name, value);
+    }
+  }
+
   /**
-   * Creates a lightweight zero-paint probe element once to accurately measure
-   * computed CSS `env(safe-area-inset-*)` + Capacitor `--safe-area-inset-*` values.
+   * Receives exact dp/CSS-px system bar, display cutout, and IME insets directly from
+   * Android `MainActivity.java` (`WindowInsetsCompat`) and updates root CSS vars immediately.
+   */
+  public applyNativeInsets(payload: NativeWindowInsetsPayload): void {
+    if (!payload || typeof document === 'undefined') return;
+
+    const top = Math.max(0, Math.round(Number(payload.statusBarTop) || 0));
+    const bottom = Math.max(0, Math.round(Number(payload.navBarBottom) || 0));
+    const left = Math.max(0, Math.round(Number(payload.leftInset) || 0));
+    const right = Math.max(0, Math.round(Number(payload.rightInset) || 0));
+    const imeBottom = Math.max(0, Math.round(Number(payload.imeBottom) || 0));
+
+    this.nativeInsets = {
+      statusBarTop: top,
+      navBarBottom: bottom,
+      leftInset: left,
+      rightInset: right,
+      imeBottom,
+      navMode: payload.navMode
+    };
+
+    this.setRootVarIfChanged('--native-safe-top', `${top}px`);
+    this.setRootVarIfChanged('--native-safe-bottom', `${bottom}px`);
+    this.setRootVarIfChanged('--native-safe-left', `${left}px`);
+    this.setRootVarIfChanged('--native-safe-right', `${right}px`);
+    this.setRootVarIfChanged('--native-ime-bottom', `${imeBottom}px`);
+
+    this.scheduleRecalculate(false);
+  }
+
+  /**
+   * Lightweight zero-paint probe element to read live resolved CSS safe-area variables
+   * in a single batched `getComputedStyle` call without layout thrashing.
    */
   private ensureProbeElement(): HTMLDivElement | null {
     if (typeof document === 'undefined' || !document.body) return null;
@@ -126,10 +193,10 @@ class ViewportLayoutService {
       'visibility:hidden',
       'pointer-events:none',
       'contain:strict',
-      'padding-top:var(--sat)',
-      'padding-bottom:var(--sab)',
-      'padding-left:var(--sal)',
-      'padding-right:var(--sar)'
+      'padding-top:var(--safe-top)',
+      'padding-bottom:var(--safe-bottom)',
+      'padding-left:var(--safe-left)',
+      'padding-right:var(--safe-right)'
     ].join(';');
     document.body.appendChild(el);
     this.probeEl = el;
@@ -137,14 +204,8 @@ class ViewportLayoutService {
   }
 
   private applyInsetFloorCss(mode: DisplayInsetOverride): void {
-    if (typeof document === 'undefined') return;
     const floorPx = getFloorForOverride(mode);
-    const root = document.documentElement;
-    const currentVal = root.style.getPropertyValue('--sab-floor');
-    const nextVal = `${floorPx}px`;
-    if (currentVal !== nextVal) {
-      root.style.setProperty('--sab-floor', nextVal);
-    }
+    this.setRootVarIfChanged('--sab-floor', `${floorPx}px`);
   }
 
   public setInsetOverride(mode: DisplayInsetOverride): void {
@@ -185,8 +246,7 @@ class ViewportLayoutService {
       });
     }
 
-    // Android animates orientation & 3-button <-> gesture bar transitions over ~150-220ms.
-    // Run one clean follow-up frame after settling without polling.
+    // Android animates orientation & 3-button <-> gesture transitions over ~150-220ms.
     if (withSettlePass) {
       if (this.settleTimerId !== null) {
         window.clearTimeout(this.settleTimerId);
@@ -216,7 +276,6 @@ class ViewportLayoutService {
     const orientation: 'portrait' | 'landscape' =
       viewportWidth > viewportHeight ? 'landscape' : 'portrait';
 
-    // Track full-height baseline per orientation to accurately detect Android soft keyboard
     if (orientation === this.snapshot.orientation) {
       if (layoutHeight > this.maxObservedHeight) {
         this.maxObservedHeight = layoutHeight;
@@ -236,9 +295,10 @@ class ViewportLayoutService {
       layoutHeight - viewportHeight,
       this.maxObservedHeight - viewportHeight
     );
-    const keyboardOpen = isTextInputFocused && heightDrop > 130;
+    const nativeImeBottom = this.nativeInsets?.imeBottom || 0;
+    const keyboardOpen = nativeImeBottom > 80 || (isTextInputFocused && heightDrop > 130);
 
-    // Measure computed CSS safe-area insets in a single batched read
+    // Single batched read of computed safe-area insets
     const probe = this.ensureProbeElement();
     let safeTop = 0;
     let safeBottom = 0;
@@ -253,24 +313,24 @@ class ViewportLayoutService {
     }
 
     const rootStyle = window.getComputedStyle(root);
-    const bannerHeight = parsePx(rootStyle.getPropertyValue('--banner-height'));
+    const bannerHeight = parsePx(
+      rootStyle.getPropertyValue('--ad-height') || rootStyle.getPropertyValue('--banner-height')
+    );
     const navHeight =
       parsePx(rootStyle.getPropertyValue('--app-nav-height')) || DEFAULT_APP_NAV_HEIGHT_PX;
 
-    // Infer Android navigation bar mode from real system insets:
-    // - 3-button nav bar is typically 42-56dp at bottom (portrait) or side (landscape)
-    // - Gesture nav pill is typically 14-34dp at bottom
-    // - 0px means OS/WebView already reserves system bars outside the viewport
+    const nativeMode = normalizeNavMode(this.nativeInsets?.navMode);
     const dominantNavInset =
       orientation === 'landscape' ? Math.max(safeBottom, safeLeft, safeRight) : safeBottom;
-    let detectedNavMode: AndroidNavMode = 'system-managed';
-    if (dominantNavInset >= 38) {
-      detectedNavMode = 'three-button';
-    } else if (dominantNavInset > 0) {
-      detectedNavMode = 'gesture';
+    let detectedNavMode: AndroidNavMode = nativeMode || 'system-managed';
+    if (!nativeMode) {
+      if (dominantNavInset >= 38) {
+        detectedNavMode = 'three-button';
+      } else if (dominantNavInset > 0) {
+        detectedNavMode = 'gesture';
+      }
     }
 
-    // Only touch DOM attributes/CSS vars when values actually changed (prevents style recalculation thrash)
     const nextKeyboardAttr = keyboardOpen ? 'true' : 'false';
     if (root.getAttribute('data-keyboard-open') !== nextKeyboardAttr) {
       root.setAttribute('data-keyboard-open', nextKeyboardAttr);
@@ -285,14 +345,11 @@ class ViewportLayoutService {
       root.setAttribute('data-banner-active', nextBannerAttr);
     }
 
-    // Keep --app-viewport-height synced for WebViews that lag behind visualViewport changes
     if (viewportHeight > 0) {
-      const nextVh = `${viewportHeight}px`;
-      if (root.style.getPropertyValue('--app-viewport-height') !== nextVh) {
-        root.style.setProperty('--app-viewport-height', nextVh);
-      }
+      this.setRootVarIfChanged('--app-viewport-height', `${viewportHeight}px`);
     }
 
+    const nativeInsetsActive = this.nativeInsets !== null;
     const prev = this.snapshot;
     const changed =
       prev.viewportWidth !== viewportWidth ||
@@ -302,10 +359,12 @@ class ViewportLayoutService {
       prev.safeBottom !== safeBottom ||
       prev.safeLeft !== safeLeft ||
       prev.safeRight !== safeRight ||
+      prev.imeBottom !== nativeImeBottom ||
       prev.bannerHeight !== bannerHeight ||
       prev.navHeight !== navHeight ||
       prev.keyboardOpen !== keyboardOpen ||
-      prev.detectedNavMode !== detectedNavMode;
+      prev.detectedNavMode !== detectedNavMode ||
+      prev.nativeInsetsActive !== nativeInsetsActive;
 
     if (changed) {
       this.snapshot = {
@@ -317,10 +376,12 @@ class ViewportLayoutService {
         safeBottom,
         safeLeft,
         safeRight,
+        imeBottom: nativeImeBottom,
         bannerHeight,
         navHeight,
         keyboardOpen,
         detectedNavMode,
+        nativeInsetsActive,
         lastRecalculatedAt: Date.now()
       };
       this.emit();
@@ -331,6 +392,18 @@ class ViewportLayoutService {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return () => {};
     }
+
+    // Always bind the global native insets receiver immediately so MainActivity.java can push updates
+    window.__updateNativeInsets = (payload: NativeWindowInsetsPayload) => {
+      this.applyNativeInsets(payload);
+    };
+
+    if (window.__penchPendingNativeInsets) {
+      const pending = window.__penchPendingNativeInsets;
+      delete window.__penchPendingNativeInsets;
+      this.applyNativeInsets(pending);
+    }
+
     if (this.initialized) {
       this.scheduleRecalculate(false);
       return () => {};
@@ -354,7 +427,6 @@ class ViewportLayoutService {
     window.addEventListener('pageshow', onOrientationOrResume, { passive: true });
     window.addEventListener('focus', onOrientationOrResume, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
-    // Capacitor / Cordova native Android resume event (fires when returning from System Settings)
     document.addEventListener('resume', onOrientationOrResume);
     document.addEventListener('focusin', onResize);
     document.addEventListener('focusout', onFocusOut);
@@ -363,6 +435,32 @@ class ViewportLayoutService {
     if (vv) {
       vv.addEventListener('resize', onResize, { passive: true });
     }
+
+    // Optional Capacitor App plugin resume listener (safe when plugin is absent)
+    try {
+      const capApp = (window as unknown as {
+        Capacitor?: {
+          Plugins?: {
+            App?: {
+              addListener?: (
+                event: string,
+                cb: () => void
+              ) => Promise<{ remove: () => Promise<void> }>;
+            };
+          };
+        };
+      }).Capacitor?.Plugins?.App;
+      if (typeof capApp?.addListener === 'function') {
+        void capApp
+          .addListener('resume', onOrientationOrResume)
+          .then((handle) => {
+            this.capAppListenerCleanup = () => {
+              void handle?.remove?.().catch(() => {});
+            };
+          })
+          .catch(() => {});
+      }
+    } catch {}
 
     // Watch Capacitor SystemBars CSS custom property updates (`--safe-area-inset-*`) on <html>
     if (typeof MutationObserver !== 'undefined') {
@@ -387,6 +485,10 @@ class ViewportLayoutService {
       document.removeEventListener('focusout', onFocusOut);
       if (vv) {
         vv.removeEventListener('resize', onResize);
+      }
+      if (this.capAppListenerCleanup) {
+        this.capAppListenerCleanup();
+        this.capAppListenerCleanup = null;
       }
       if (this.styleObserver) {
         this.styleObserver.disconnect();

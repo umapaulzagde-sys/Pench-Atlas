@@ -212,6 +212,30 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       void resumeAndroidBanner();
     };
   }, [showLightbox]);
+
+  // Intercept Android Hardware Back button to close child overlays (lightbox / report / QR) before leaving detail view
+  useEffect(() => {
+    const onBackRequest = (ev: Event) => {
+      if (showLightbox) {
+        ev.preventDefault();
+        setShowLightbox(false);
+        setLightboxZoom(1);
+        setLightboxPan({ x: 0, y: 0 });
+        return;
+      }
+      if (reportImageTarget) {
+        ev.preventDefault();
+        setReportImageTarget(null);
+        return;
+      }
+      if (showQrTagModal) {
+        ev.preventDefault();
+        setShowQrTagModal(false);
+      }
+    };
+    window.addEventListener('pench:back-request', onBackRequest);
+    return () => window.removeEventListener('pench:back-request', onBackRequest);
+  }, [showLightbox, reportImageTarget, showQrTagModal]);
   const touchStartXRef = React.useRef<number | null>(null);
   const pageSwipeStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const thumbStripRef = React.useRef<HTMLDivElement | null>(null);
@@ -438,6 +462,14 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     (!isMedicinal && !isTree && !isWeed && !isClimberParasite && !isFungiAlgaeLichen && (species.family || '').toLowerCase().includes('fab'));
   const hasTreeMedicinal = isTree && Boolean(species.medicinalUsesMr || species.medicinalUses);
   const [activeDetailTab, setActiveDetailTab] = useState<'profile' | 'uses' | 'weed_control' | 'seed' | 'ecology' | 'tree_overview' | 'tree_visuals' | 'tree_id' | 'tree_wildlife' | 'tree_medicinal'>('profile');
+
+  // Flush section snippet audio cleanly when switching detail sub-tabs
+  useEffect(() => {
+    const snap = aiVoicePlayer.getSnapshot();
+    if (snap.activeSnippetId) {
+      aiVoicePlayer.stop();
+    }
+  }, [activeDetailTab]);
   const [seedOverrideUrl, setSeedOverrideUrl] = useState<string>('');
   const [treeSlotOverrides, setTreeSlotOverrides] = useState<Record<string, string>>({});
   const [customLightboxPhoto, setCustomLightboxPhoto] = useState<{
@@ -1186,13 +1218,13 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 onBack();
               }}
               aria-label={currentLang === 'mr' ? 'मागे जा' : currentLang === 'hi' ? 'पीछे जाएं' : 'Back'}
-              className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/20 shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+              className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/85 text-white border border-white/20 shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
 
             {realPhotos.length > 1 && (
-              <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11px] font-mono font-bold tabular-nums">
+              <span className="px-2.5 py-1 rounded-full bg-[#061810]/88 border border-white/20 text-white text-[11px] font-mono font-bold tabular-nums">
                 {safeSelectedIndex + 1}/{realPhotos.length}
               </span>
             )}
@@ -1222,7 +1254,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 handleToggleFavorite();
               }}
               aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
-              className={`w-10 h-10 rounded-full backdrop-blur-md border shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+              className={`w-10 h-10 rounded-full border shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
                 isFavorite
                   ? 'bg-amber-400 text-[#1F1404] border-amber-300'
                   : 'bg-black/55 hover:bg-black/75 text-white border-white/20'
@@ -1240,7 +1272,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                 }}
                 aria-label={currentLang === 'mr' ? 'अधिक पर्याय' : currentLang === 'hi' ? 'अधिक विकल्प' : 'More photo options'}
                 aria-expanded={showHeroMenu}
-                className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/20 shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+                className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/85 text-white border border-white/20 shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer"
               >
                 <MoreVertical className="w-5 h-5" />
               </button>
@@ -1248,7 +1280,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               {showHeroMenu && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 top-12 z-40 w-56 rounded-2xl bg-[#071D12]/95 backdrop-blur-xl border border-white/18 shadow-2xl p-1.5 space-y-0.5 text-white animate-in fade-in duration-100"
+                  className="absolute right-0 top-12 z-40 w-56 rounded-2xl bg-[#071D12] border border-white/18 shadow-2xl p-1.5 space-y-0.5 text-white animate-in fade-in duration-100"
                 >
                   {activePhoto && !heroImageFailed && (
                     <button
@@ -1597,7 +1629,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             const start = Math.max(0, Math.min(safeSelectedIndex - Math.floor(maxDots / 2), total - maxDots));
             const visibleSlice = realPhotos.slice(start, start + maxDots);
             return (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-white/15">
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#061810]/86 border border-white/15">
                 {visibleSlice.map((p, offset) => {
                   const idx = start + offset;
                   return (
@@ -1694,7 +1726,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
       {/* Fullscreen High-Resolution Lightbox Modal (supports Hero gallery + Seasonal/Part tree cards) */}
       {showLightbox && (customLightboxPhoto || activePhoto) && (
-        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between px-3 sm:px-5 app-safe-overlay animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between px-3 sm:px-5 app-safe-overlay animate-in fade-in duration-150">
           {/* Lightbox Header */}
           <div className="flex items-center justify-between text-white z-10 py-2 border-b border-white/10">
             <div>
@@ -1878,7 +1910,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
           </div>
 
           {/* Lightbox Footer Attribution */}
-          <div className="bg-black/70 backdrop-blur-sm border-t border-white/10 p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-300">
+          <div className="bg-black/84 border-t border-white/10 p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-300">
             <div className="flex items-center space-x-2">
               <Camera className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="font-semibold text-white">
@@ -3163,7 +3195,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                           <span>{currentLang === 'mr' ? 'अस्सल भाग छायाचित्र प्रतीक्षेत' : currentLang === 'hi' ? 'सत्यापित अंग चित्र प्रतीक्षारत' : 'Verified part photo pending'}</span>
                         </div>
                       )}
-                      <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-sm text-white text-xs font-bold border border-white/15 pointer-events-none inline-flex items-center gap-1.5">
+                      <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-black/85 text-white text-xs font-bold border border-white/15 pointer-events-none inline-flex items-center gap-1.5">
                         <PartIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                         <span>{part.title}</span>
                       </span>

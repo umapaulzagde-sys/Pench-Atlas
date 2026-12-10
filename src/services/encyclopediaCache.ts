@@ -21,6 +21,7 @@ import {
 import { VIDARBHA_TREE_VISUALS } from '../data/forestTreeVisuals';
 import { toPlainBotanicalLanguage, simplifyEnglishBotanicalJargon } from '../utils/plainLanguageSimplifier';
 import { getSureShotIdProfile } from '../utils/sureShotIdHelper';
+import { formatTextForNarration } from '../utils/narrationFormatter';
 
 export type EncyclopediaPhotoCategory =
   | 'pench_local'
@@ -498,12 +499,13 @@ export function buildOfflineEncyclopediaWonders(
     if (how) wildlifeStories.push(clean(how));
     const birds = lang === 'en' ? species.treeWildlife.birdsEn : species.treeWildlife.birdsMr;
     if (birds?.length) {
+      const birdList = birds.slice(0, 4).join(', ');
       wildlifeStories.push(
         lang === 'mr'
-          ? `प्रमुख पक्षी: ${birds.slice(0, 4).join(', ')} या झाडावर फळे, मध किंवा घरट्यासाठी येतात.`
+          ? `${birdList} यांसारखे पक्षी फळे, मध आणि घरट्यासाठी या झाडावर नियमित येतात.`
           : lang === 'hi'
-          ? `प्रमुख पक्षी: ${birds.slice(0, 4).join(', ')} इस पेड़ पर फल, पराग या घोंसले के लिए आते हैं।`
-          : `Key birds: ${birds.slice(0, 4).join(', ')} visit this species for food, nectar, or nesting.`
+          ? `${birdList} जैसे पक्षी फल, पराग और घोंसले के लिए इस पेड़ पर नियमित आते हैं।`
+          : `Birds such as ${birdList} regularly visit this species for food, nectar, and nesting.`
       );
     }
     const pol = lang === 'en' ? species.treeWildlife.insectsPollinatorsEn : species.treeWildlife.insectsPollinatorsMr;
@@ -528,12 +530,25 @@ export function buildOfflineEncyclopediaWonders(
   }
 
   const name = lang === 'en' ? species.englishName : species.marathiName;
-  const audioStoryScript =
-    lang === 'mr'
-      ? `${name}. ${headlineFact} ${sureShot.fieldTestMr}`
+  const fieldTestText =
+    lang === 'mr' ? sureShot.fieldTestMr : lang === 'hi' ? sureShot.fieldTestHi : sureShot.fieldTestEn;
+  const rawAudioStory = [
+    headlineFact && headlineFact.toLowerCase().includes((name || '').toLowerCase())
+      ? headlineFact
+      : lang === 'mr'
+      ? `${name} या प्रजातीची खास ओळख म्हणजे ${headlineFact}`
       : lang === 'hi'
-      ? `${name}। ${headlineFact} ${sureShot.fieldTestHi}`
-      : `${name}. ${headlineFact} ${sureShot.fieldTestEn}`;
+      ? `${name} की खास पहचान यह है कि ${headlineFact}`
+      : `${name} stands out in the Pench landscape. ${headlineFact}`,
+    fieldTestText,
+    wonderFacts[0] || ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const audioStoryScript = formatTextForNarration(rawAudioStory, lang, {
+    applyOfflinePhonetics: false,
+    speciesTitle: name
+  });
 
   return {
     speciesId: species.id,

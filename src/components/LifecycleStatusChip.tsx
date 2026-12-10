@@ -97,7 +97,7 @@ export const LifecycleStatusChip: React.FC<LifecycleStatusChipProps> = ({
       type="button"
       onClick={handleClick}
       aria-label={ariaLabel}
-      className={`group inline-flex items-center gap-2.5 max-w-full min-h-[40px] pl-2 pr-3.5 py-1.5 rounded-2xl border backdrop-blur-md transition-[transform,background-color,border-color,box-shadow] duration-200 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/80 ${style.chip}`}
+      className={`group inline-flex items-center gap-2.5 max-w-full min-h-[40px] pl-2 pr-3.5 py-1.5 rounded-2xl border transition-[transform,background-color,border-color,box-shadow] duration-200 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/80 ${style.chip}`}
     >
       <span className={`w-6 h-6 rounded-xl flex items-center justify-center shrink-0 ${style.iconWrap}`}>
         {renderIcon()}

@@ -47,8 +47,9 @@ import {
   wavOrPcmToRawPcm
 } from '../utils/wavAudioHelper';
 import {
-  formatExpressiveSpeechText,
-  splitIntoFluentParagraphChunks
+  formatTextForNarration,
+  splitIntoFluentParagraphChunks,
+  type MelodicPhrase
 } from '../utils/botanicalSpeechHelper';
 import { forestSoundscape } from './forestSoundscape';
 
@@ -260,6 +261,9 @@ class UniversalAudioPlayerService {
   private activeLang: Language | null = null;
   private isNativeTtsSpeaking = false;
   private nativeStopPromise: Promise<void> | null = null;
+  private activeUtterance: SpeechSynthesisUtterance | null = null;
+  private speechQueue: MelodicPhrase[] = [];
+  private lastWebSpeechCancelAt = 0;
 
   private state: AiVoiceSnapshot = {
     status: 'idle',
@@ -589,6 +593,16 @@ class UniversalAudioPlayerService {
     this.playbackToken += 1;
     this.pendingReplayArgs = null;
     this.activeLang = null;
+    this.speechQueue = [];
+
+    if (this.activeUtterance) {
+      try {
+        this.activeUtterance.onstart = null;
+        this.activeUtterance.onend = null;
+        this.activeUtterance.onerror = null;
+      } catch {}
+      this.activeUtterance = null;
+    }
 
     if (this.offlinePauseTimer) {
       clearTimeout(this.offlinePauseTimer);
@@ -622,7 +636,7 @@ class UniversalAudioPlayerService {
     this.activeSources.clear();
 
     const sharedAudio = this.getSharedAudioElement();
-    if (sharedAudio && this.isHtmlAudioPlaying) {
+    if (sharedAudio && (this.isHtmlAudioPlaying || !sharedAudio.paused)) {
       this.isHtmlAudioPlaying = false;
       try {
         sharedAudio.onended = null;
@@ -631,13 +645,15 @@ class UniversalAudioPlayerService {
         sharedAudio.pause();
         sharedAudio.currentTime = 0;
       } catch {}
+    } else {
+      this.isHtmlAudioPlaying = false;
     }
 
     this.nextStartTime = 0;
     this.streamFinished = true;
 
     const nativeTts = getSafeNativeTtsPlugin();
-    if (nativeTts && this.isNativeTtsSpeaking) {
+    if (nativeTts && (this.isNativeTtsSpeaking || this.state.engine === 'offline_speech')) {
       this.isNativeTtsSpeaking = false;
       try {
         const stopTask = nativeTts
@@ -654,7 +670,14 @@ class UniversalAudioPlayerService {
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
+        const wasActive =
+          window.speechSynthesis.speaking ||
+          window.speechSynthesis.pending ||
+          window.speechSynthesis.paused;
         window.speechSynthesis.cancel();
+        if (wasActive) {
+          this.lastWebSpeechCancelAt = Date.now();
+        }
       } catch {}
     }
 
@@ -1419,7 +1442,10 @@ class UniversalAudioPlayerService {
   ): Promise<boolean> {
     const isBotanicalName = Boolean(options?.isBotanicalName);
     const snippetId = options?.snippetId ?? null;
-    const smoothText = formatExpressiveSpeechText(text, lang, isBotanicalName);
+    const smoothText = formatTextForNarration(text, lang, {
+      isBotanicalName,
+      applyOfflinePhonetics: true
+    });
 
     if (!smoothText) {
       this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
@@ -1435,10 +1461,11 @@ class UniversalAudioPlayerService {
         isBotanicalName
       );
       if (paragraphChunks.length > 0) {
+        this.speechQueue = paragraphChunks;
         if (this.nativeStopPromise) {
           await Promise.race([
             this.nativeStopPromise,
-            new Promise<void>((resolve) => setTimeout(resolve, 100))
+            new Promise<void>((resolve) => setTimeout(resolve, 120))
           ]);
           if (token !== this.playbackToken) return false;
         }
@@ -1649,9 +1676,15 @@ class UniversalAudioPlayerService {
     };
 
     try {
-      // Always cancel() before speak() to flush stuck Samsung TTS queues
-      const wasBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
-      window.speechSynthesis.cancel();
+      // Flush any residual utterance strictly before queueing the new speech buffer
+      const wasBusy =
+        window.speechSynthesis.speaking ||
+        window.speechSynthesis.pending ||
+        window.speechSynthesis.paused;
+      if (wasBusy) {
+        window.speechSynthesis.cancel();
+        this.lastWebSpeechCancelAt = Date.now();
+      }
       if (window.speechSynthesis.paused) {
         try {
           window.speechSynthesis.resume();
@@ -1663,6 +1696,7 @@ class UniversalAudioPlayerService {
         this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
         return false;
       }
+      this.speechQueue = phrases;
 
       const targetLocale = isBotanicalName
         ? 'en-IN'
@@ -1697,6 +1731,8 @@ class UniversalAudioPlayerService {
         }
         if (idx >= phrases.length) {
           clearTimers();
+          this.activeUtterance = null;
+          this.speechQueue = [];
           const failedCompletely = !anyUtteranceStarted && failedChunks >= phrases.length;
           this.setState({
             status: 'idle',
@@ -1734,7 +1770,19 @@ class UniversalAudioPlayerService {
           utter.volume = 1.0;
           if (bestVoice) utter.voice = bestVoice;
 
+          // Single-settlement guard prevents WebViews that fire both onerror & onend from duplicating chunks
+          let settled = false;
+          const detachUtterance = () => {
+            utter.onstart = null;
+            utter.onend = null;
+            utter.onerror = null;
+            if (this.activeUtterance === utter) {
+              this.activeUtterance = null;
+            }
+          };
+
           utter.onstart = () => {
+            if (token !== this.playbackToken || settled) return;
             anyUtteranceStarted = true;
             if (this.ttsWatchdogTimer) {
               clearTimeout(this.ttsWatchdogTimer);
@@ -1743,7 +1791,9 @@ class UniversalAudioPlayerService {
           };
 
           utter.onend = () => {
-            if (token !== this.playbackToken) return;
+            if (token !== this.playbackToken || settled) return;
+            settled = true;
+            detachUtterance();
             anyUtteranceStarted = true;
             if (this.ttsWatchdogTimer) {
               clearTimeout(this.ttsWatchdogTimer);
@@ -1752,6 +1802,7 @@ class UniversalAudioPlayerService {
             idx += 1;
             if (idx >= phrases.length) {
               clearTimers();
+              this.speechQueue = [];
               this.setState({
                 status: 'idle',
                 activeSpeciesId: null,
@@ -1761,7 +1812,7 @@ class UniversalAudioPlayerService {
               });
               return;
             }
-            const pauseMs = currentPhrase.pauseAfterMs || 90;
+            const pauseMs = currentPhrase.pauseAfterMs || 130;
             this.offlinePauseTimer = setTimeout(() => {
               this.offlinePauseTimer = null;
               speakNext();
@@ -1769,7 +1820,9 @@ class UniversalAudioPlayerService {
           };
 
           utter.onerror = (ev) => {
-            if (token !== this.playbackToken) return;
+            if (token !== this.playbackToken || settled) return;
+            settled = true;
+            detachUtterance();
             if (this.ttsWatchdogTimer) {
               clearTimeout(this.ttsWatchdogTimer);
               this.ttsWatchdogTimer = null;
@@ -1804,9 +1857,10 @@ class UniversalAudioPlayerService {
               this.offlinePauseTimer = setTimeout(() => {
                 this.offlinePauseTimer = null;
                 speakNext();
-              }, 80);
+              }, 90);
             } else {
               clearTimers();
+              this.speechQueue = [];
               this.setState({
                 status: 'idle',
                 activeSpeciesId: null,
@@ -1825,9 +1879,12 @@ class UniversalAudioPlayerService {
               this.ttsWatchdogTimer = null;
               if (
                 token === this.playbackToken &&
+                !settled &&
                 !anyUtteranceStarted &&
                 !window.speechSynthesis.speaking
               ) {
+                settled = true;
+                detachUtterance();
                 clearTimers();
                 try {
                   window.speechSynthesis.cancel();
@@ -1844,6 +1901,7 @@ class UniversalAudioPlayerService {
             }, 3200);
           }
 
+          this.activeUtterance = utter;
           window.speechSynthesis.speak(utter);
         };
 
@@ -1867,11 +1925,12 @@ class UniversalAudioPlayerService {
         errorMessage: null
       });
 
-      if (options?.deferAfterCancel || wasBusy) {
+      const recentlyCancelled = Date.now() - this.lastWebSpeechCancelAt < 50;
+      if (options?.deferAfterCancel || wasBusy || recentlyCancelled) {
         this.offlinePauseTimer = setTimeout(() => {
           this.offlinePauseTimer = null;
           speakNext();
-        }, 40);
+        }, 55);
       } else {
         speakNext();
       }
@@ -1922,7 +1981,10 @@ class UniversalAudioPlayerService {
     const voice: AiVoicePersona = FAVOURITE_VOICE;
     const isBotanicalName = Boolean(params.isBotanicalName);
     const speechLang: Language = isBotanicalName ? 'en' : params.lang;
-    const expressiveText = formatExpressiveSpeechText(rawText, params.lang, isBotanicalName);
+    const expressiveText = formatTextForNarration(rawText, params.lang, {
+      isBotanicalName,
+      applyOfflinePhonetics: true
+    });
     if (!expressiveText) return;
 
     // Synchronous user-gesture unlock BEFORE any await

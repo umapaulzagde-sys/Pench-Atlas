@@ -262,8 +262,14 @@ export function initAndroidAdaptiveBanner(
   };
 
   const handleOffline = () => {
-    if (!disposed && !bannerActive) {
-      applyAdHeight(0);
+    if (disposed) return;
+    lastKnownBannerHeight = 0;
+    cachedBannerHeightPx = 0;
+    applyAdHeight(0);
+    if (bannerActive) {
+      bannerActive = false;
+      bannerMounted = false;
+      void AdMob.removeBanner().catch(() => {});
     }
   };
 

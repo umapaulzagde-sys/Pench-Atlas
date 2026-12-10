@@ -16,6 +16,7 @@ import {
   simplifyDevanagariBotanicalJargon,
   sanitizePureDevanagariVoice,
 } from './src/utils/plainLanguageSimplifier';
+import { formatTextForNarration } from './src/utils/narrationFormatter';
 
 dns.setDefaultResultOrder('ipv4first');
 dotenv.config();
@@ -4847,24 +4848,24 @@ app.post('/api/encyclopedia/wonders', async (req, res) => {
 
     const langInstruction =
       targetLang === 'mr'
-        ? 'Write ALL fields in authoritative, concise, 100% pure Marathi suitable for a scientific botanical field atlas simplified for village-level understanding (अचूक शास्त्रीय पण गावकऱ्यांना सहज समजणारी सोपी मराठी). STRICT RULE: Use ZERO English words, ZERO Latin scientific names, and ZERO transliterated botanical jargon (never write ट्रायफोलिओलेट, पॅनिकल, स्पाइकलेट, ग्लॅब्रस, कॅरिऑप्सिस, ड्रुप, बायपिन्नेट, cm, mm, anti-inflammatory — use plain Marathi like तीन पानांची जोडी, फुलतुरा, गुळगुळीत, कोय असलेले फळ, सेंटीमीटर, सूज कमी करणारे).'
+        ? 'Write ALL fields in warm, authoritative, grammatically polished 100% pure Marathi—like a captivating wildlife documentary narrator guiding a visitor through Pench Tiger Reserve (अचूक शास्त्रीय पण गावकऱ्यांना सहज समजणारी ओघवती, व्याकरणशुद्ध मराठी). Maintain exact Marathi grammatical gender (हा वृक्ष / हे गवत / ही वनौषधी / हे तण) and natural verb agreement. STRICT RULE: Use ZERO English words, ZERO Latin scientific names, ZERO Markdown symbols, and ZERO transliterated botanical jargon (never write ट्रायफोलिओलेट, पॅनिकल, स्पाइकलेट, ग्लॅब्रस, कॅरिऑप्सिस, ड्रुप, बायपिन्नेट, cm, mm, anti-inflammatory — write full spoken Marathi words like तीन पानांची जोडी, फुलतुरा, गुळगुळीत, कोय असलेले फळ, सेंटीमीटर, सूज कमी करणारे).'
         : targetLang === 'hi'
-        ? 'Write ALL fields in authoritative, concise, 100% pure Hindi suitable for a scientific botanical field atlas simplified for village-level understanding (सटीक वैज्ञानिक पर ग्रामीण स्तर पर सरल हिंदी). STRICT RULE: Use ZERO English words, ZERO Latin scientific names, and ZERO transliterated botanical jargon.'
-        : 'Write ALL fields in a professional, accurate botanical field-atlas tone simplified for village-level clarity — concise, direct, and free of dense academic jargon.';
+        ? 'Write ALL fields in warm, authoritative, grammatically polished 100% pure Hindi—like a captivating wildlife documentary narrator guiding a visitor through Pench Tiger Reserve (सटीक वैज्ञानिक पर सहज, प्रवाहपूर्ण और व्याकरण-शुद्ध हिंदी). Maintain exact Hindi grammatical gender (यह वृक्ष बढ़ता है / यह घास बढ़ती है / यह वनौषधि पाई जाती है) and natural tense agreement. STRICT RULE: Use ZERO English words, ZERO Latin scientific names, ZERO Markdown symbols, and ZERO transliterated botanical jargon.'
+        : 'Write ALL fields in warm, captivating, grammatically complete wildlife-documentary English—like a knowledgeable naturalist guiding a visitor through Pench Tiger Reserve. Spell out units in full words, avoid dense academic jargon, and never output Markdown or choppy fragments.';
 
-    const prompt = `You are compiling the "Pench & Satpura Botanical Field Atlas" for Central India (Pench Tiger Reserve, Nagpur, Seoni, Satpura landscape).
+    const prompt = `You are a wildlife documentary naturalist compiling the "Pench & Satpura Botanical Field Atlas" for Central India (Pench Tiger Reserve, Nagpur, Seoni, Satpura landscape).
 Species: ${englishName || cleanSci} / ${marathiName || cleanSci} (Scientific name: ${cleanSci}, Group: ${plantType}).
 
 ${langInstruction}
 
-Provide verified, scientifically accurate, concise bullet-ready entries (NO folklore myths, NO hype, NO filler). Keep every point crisp (1 short sentence, max 16–20 words per item):
-1. headlineFact: 1 concise summary of this species' primary botanical or ecological trait (1 short sentence, max 22 words).
-2. wonderFacts: Exactly 3 distinct, concise scientific observations (seed dispersal, drought adaptation, leaf/bark chemistry, or seasonal cycle — 1 short sentence each).
-3. wildlifeStories: Exactly 3 concise ecological links naming real Central Indian fauna (specific butterflies, birds, bees, chital, sambar, gaur, langurs, or sloth bears) and how they use this plant.
-4. villageWisdom: Exactly 2 practical, accurate regional uses or field management notes (fodder, soil binding, traditional use, or safe handling/control if toxic or invasive).
-5. birdSoundSpotlight: Pick ONE real Central Indian bird or pollinator reliably associated with this species. Give birdName (in the target language only), whyAttracted (1 short sentence), and callDescription (1 concise acoustic identification note).
-6. lookAlikeAlert: Name the 1 Central Indian species most commonly confused with this plant (confusedWithName) and the 1 clear diagnostic difference (decidingDifference).
-7. audioStoryScript: A concise, direct 75–100 word spoken botanical briefing in 100% target language covering key uses (medicinal uses & parts if medicinal; fodder/ecological role if grass/tree; control if weed), main identification feature, and flowering/seeding period. STRICT RULE: NEVER start with greetings or filler ("नमस्कार मंडळी", "नमस्ते दोस्तों", "Hello friends", "आज आपण पाहणार आहोत") and NEVER mix English words into Marathi or Hindi scripts.`;
+Provide verified, scientifically accurate observations written in smooth, complete, natural sentences (NO folklore myths, NO hype, NO Markdown symbols, NO raw bullet characters, NO telegraphic fragments):
+1. headlineFact: 1 vivid, complete sentence summarizing this species' primary botanical or ecological role in Pench (max 24 words).
+2. wonderFacts: Exactly 3 distinct, complete scientific sentences (seed dispersal, drought adaptation, leaf/bark chemistry, or seasonal rhythm — 1 flowing sentence each).
+3. wildlifeStories: Exactly 3 flowing ecological sentences naming real Central Indian fauna (specific butterflies, birds, bees, chital, sambar, gaur, langurs, or sloth bears) and describing how they rely on this plant.
+4. villageWisdom: Exactly 2 practical, complete sentences on regional uses or field management (fodder, soil binding, traditional use, or safe handling/control if toxic or invasive).
+5. birdSoundSpotlight: Pick ONE real Central Indian bird or pollinator reliably associated with this species. Give birdName (in the target language only), whyAttracted (1 complete sentence), and callDescription (1 vivid acoustic identification sentence).
+6. lookAlikeAlert: Name the 1 Central Indian species most commonly confused with this plant (confusedWithName) and the 1 clear diagnostic difference written as a complete sentence (decidingDifference).
+7. audioStoryScript: A captivating 80–110 word spoken wildlife-documentary narration in 100% target language written as smooth, flowing, grammatically complete sentences—as if calmly guiding a visitor along a forest trail in Pench Tiger Reserve. Cover how to recognize it in the field, its ecological, medicinal, fodder, or management significance, and its flowering or fruiting season. STRICT RULES: Never output fragmented notes, colon labels, Markdown, or bullet lists; never repeat the species title twice; never start with greetings or filler ("नमस्कार मंडळी", "नमस्ते दोस्तों", "Hello friends", "आज आपण पाहणार आहोत"); and never mix English words into Marathi or Hindi scripts.`;
 
     let response: any = null;
     let lastAiErr: any = null;
@@ -4964,7 +4965,11 @@ Provide verified, scientifically accurate, concise bullet-ready entries (NO folk
           villageWisdom: [],
           birdSoundSpotlight: null,
           lookAlikeAlert: null,
-          audioStoryScript: translatedSentences.slice(0, 2).join(' '),
+          audioStoryScript: formatTextForNarration(
+            translatedSentences.slice(0, 2).join(' '),
+            targetLang,
+            { applyOfflinePhonetics: false, stripGreeting: true }
+          ),
           source: 'Wikipedia Live Encyclopedia',
           generatedAt: Date.now()
         };
@@ -4998,7 +5003,11 @@ Provide verified, scientifically accurate, concise bullet-ready entries (NO folk
             decidingDifference: cleanField(parsed.lookAlikeAlert.decidingDifference)
           }
         : null,
-      audioStoryScript: stripTtsGreetingFluff(cleanField(parsed.audioStoryScript)),
+      audioStoryScript: formatTextForNarration(
+        stripTtsGreetingFluff(cleanField(parsed.audioStoryScript)),
+        targetLang,
+        { applyOfflinePhonetics: false, stripGreeting: true }
+      ),
       generatedAt: Date.now()
     };
 
@@ -5231,12 +5240,16 @@ const ORIGINAL_MADHUCA_STYLE_PROMPT = (lang: string): string =>
 app.post('/api/encyclopedia/speak', async (req, res) => {
   try {
     const { text = '', lang = 'mr', cacheId = '', voiceName = 'Kore' } = req.body || {};
+    const ttsLang: 'mr' | 'hi' | 'en' = lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'mr';
     const rawClean = stripTtsGreetingFluff(String(text || ''));
-    const cleanText = (
-      lang === 'mr' || lang === 'hi'
-        ? sanitizePureDevanagariVoice(rawClean, lang)
-        : simplifyEnglishBotanicalJargon(rawClean)
-    ).slice(0, 2600);
+    const sanitized =
+      ttsLang === 'mr' || ttsLang === 'hi'
+        ? sanitizePureDevanagariVoice(rawClean, ttsLang)
+        : simplifyEnglishBotanicalJargon(rawClean);
+    const cleanText = formatTextForNarration(sanitized, ttsLang, {
+      applyOfflinePhonetics: false,
+      stripGreeting: true
+    }).slice(0, 2600);
     if (!cleanText) {
       return res.status(400).json({ error: 'text is required' });
     }
@@ -5364,12 +5377,16 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
 app.post('/api/encyclopedia/speak-stream', async (req, res) => {
   try {
     const { text = '', lang = 'mr', cacheId = '', voiceName = 'Kore' } = req.body || {};
+    const ttsLang: 'mr' | 'hi' | 'en' = lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'mr';
     const rawClean = stripTtsGreetingFluff(String(text || ''));
-    const cleanText = (
-      lang === 'mr' || lang === 'hi'
-        ? sanitizePureDevanagariVoice(rawClean, lang)
-        : simplifyEnglishBotanicalJargon(rawClean)
-    ).slice(0, 2600);
+    const sanitized =
+      ttsLang === 'mr' || ttsLang === 'hi'
+        ? sanitizePureDevanagariVoice(rawClean, ttsLang)
+        : simplifyEnglishBotanicalJargon(rawClean);
+    const cleanText = formatTextForNarration(sanitized, ttsLang, {
+      applyOfflinePhonetics: false,
+      stripGreeting: true
+    }).slice(0, 2600);
     if (!cleanText) {
       return res.status(400).json({ error: 'text is required' });
     }
@@ -5839,7 +5856,7 @@ CRITICAL REQUIREMENTS:
    - If plantType === "medicinal" (or has strong medicinal uses): fill partsUsed, partsUsedMr, medicinalUses, medicinalUsesMr, preparationMethod, preparationMethodMr, ailmentsTreated (array), therapeuticActions (array), safetyWarning, safetyWarningMr.
    - If plantType === "legume": fill podCharacteristics, nitrogenFixation, leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic.
    - If plantType === "grass": fill ligule, auricle, collar, leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic.
-5. Write natural, informative Marathi (with concise technical accuracy) for Marathi fields and clear English for English fields. Never leave core fields empty or generic.
+5. Write smooth, flowing, grammatically complete documentary-style sentences (like a naturalist guiding a visitor through Pench Tiger Reserve) for all descriptive fields—with proper Marathi grammatical gender and verb agreement in Marathi fields and clear, engaging prose in English fields. Never use Markdown symbols, emojis, or telegraphic bullet fragments, and never leave core fields empty or generic.
 
 Return strictly valid JSON with these exact keys:
 {

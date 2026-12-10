@@ -120,7 +120,7 @@ export const SwipeSplitPhotoCompare: React.FC<SwipeSplitPhotoCompareProps> = ({
           }
         }}
         onPointerCancel={() => setIsDragging(false)}
-        className="relative w-full h-56 sm:h-72 rounded-xl overflow-hidden bg-[#06180F] border border-white/15 select-none touch-none cursor-ew-resize"
+        className="interactive-canvas-surface relative w-full h-56 sm:h-72 rounded-xl overflow-hidden bg-[#06180F] border border-white/15 select-none touch-none cursor-ew-resize"
       >
         {/* Base Layer: Right Species */}
         <CachedImg
@@ -153,7 +153,7 @@ export const SwipeSplitPhotoCompare: React.FC<SwipeSplitPhotoCompareProps> = ({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
         {/* Left Species Label */}
-        <div className="pointer-events-none absolute bottom-2.5 left-2.5 max-w-[44%] bg-black/70 backdrop-blur-md border border-emerald-400/40 rounded-xl px-2.5 py-1">
+        <div className="pointer-events-none absolute bottom-2.5 left-2.5 max-w-[44%] bg-[#061810]/92 border border-emerald-400/40 rounded-xl px-2.5 py-1">
           <p className="text-[11px] font-extrabold text-emerald-300 truncate leading-tight">
             {currentLang === 'en' ? leftSpecies.englishName : leftSpecies.marathiName}
           </p>
@@ -163,7 +163,7 @@ export const SwipeSplitPhotoCompare: React.FC<SwipeSplitPhotoCompareProps> = ({
         </div>
 
         {/* Right Species Label */}
-        <div className="pointer-events-none absolute bottom-2.5 right-2.5 max-w-[44%] bg-black/70 backdrop-blur-md border border-amber-400/40 rounded-xl px-2.5 py-1 text-right">
+        <div className="pointer-events-none absolute bottom-2.5 right-2.5 max-w-[44%] bg-[#061810]/92 border border-amber-400/40 rounded-xl px-2.5 py-1 text-right">
           <p className="text-[11px] font-extrabold text-amber-300 truncate leading-tight">
             {currentLang === 'en' ? rightSpecies.englishName : rightSpecies.marathiName}
           </p>

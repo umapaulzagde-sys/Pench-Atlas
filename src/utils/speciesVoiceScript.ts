@@ -19,6 +19,10 @@ import {
   getSpeciesWildlifeProfile
 } from './wildlifeDependencyHelper';
 import { getSpeciesTasteProfile } from './grassTasteHelper';
+import {
+  deduplicateNarrationBuffer,
+  formatTextForNarration
+} from './narrationFormatter';
 
 export interface VoiceBriefingPoint {
   id: string;
@@ -142,24 +146,7 @@ function dedupeRepeatedWords(text: string): string {
     .replace(/बोंड\s+शेंग/g, 'बोंड')
     .replace(/खडबडीत कागदासारखे खडबडीत/g, 'पॉलिश पेपरसारखे खडबडीत');
 
-  const tokens = cleaned.split(/\s+/).filter(Boolean);
-  const out: string[] = [];
-  for (const tok of tokens) {
-    const prev = out[out.length - 1];
-    if (
-      prev &&
-      prev.toLowerCase().replace(/[.,!?।:;]+$/g, '') === tok.toLowerCase().replace(/[.,!?।:;]+$/g, '') &&
-      !/[.,!?।]/.test(prev)
-    ) {
-      // Keep the token that carries trailing punctuation if any
-      if (/[.,!?।:;]$/.test(tok)) {
-        out[out.length - 1] = tok;
-      }
-      continue;
-    }
-    out.push(tok);
-  }
-  return out.join(' ').trim();
+  return deduplicateNarrationBuffer(cleaned);
 }
 
 /**
@@ -462,14 +449,21 @@ function cleanSpoken(raw: string | undefined | null, lang: Language, maxLen = 26
 
   if (text.length > maxLen) {
     const cut = text.slice(0, maxLen);
-    const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'));
-    if (lastStop > maxLen * 0.42) {
+    const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('?'));
+    if (lastStop > maxLen * 0.38) {
       text = cut.slice(0, lastStop + 1).trim();
     } else {
-      const lastComma = cut.lastIndexOf(',');
-      const lastSpace = cut.lastIndexOf(' ');
-      const breakAt = lastComma > maxLen * 0.5 ? lastComma : lastSpace > maxLen * 0.5 ? lastSpace : maxLen;
-      text = cut.slice(0, breakAt).trim();
+      // Look slightly ahead (up to +70 chars) for the natural end of the current sentence
+      const ahead = text.slice(maxLen, maxLen + 70);
+      const nextStopMatch = ahead.match(/[.!?।]/);
+      if (nextStopMatch && nextStopMatch.index !== undefined) {
+        text = text.slice(0, maxLen + nextStopMatch.index + 1).trim();
+      } else {
+        const lastComma = cut.lastIndexOf(',');
+        const lastSpace = cut.lastIndexOf(' ');
+        const breakAt = lastComma > maxLen * 0.55 ? lastComma : lastSpace > maxLen * 0.55 ? lastSpace : maxLen;
+        text = cut.slice(0, breakAt).trim();
+      }
     }
   }
 
@@ -543,11 +537,181 @@ function cleanScientificNameForVoice(rawSci: string | undefined): string {
   return out.join(' ');
 }
 
-function buildScientificIntroClause(sciName: string, lang: Language): string {
+interface SpeciesGrammarProfile {
+  mrSubject: string;
+  mrSciPoss: string;
+  mrObj: string;
+  mrGrowsVerb: string;
+  mrFoundVerb: string;
+  mrSeenVerb: string;
+  hiSubject: string;
+  hiGrowsVerb: string;
+  hiFoundVerb: string;
+  hiKnownVerb: string;
+  hiSeenVerb: string;
+}
+
+function getSpeciesGrammarProfile(
+  plantType: GrassSpecies['plantType'] | undefined,
+  isLegume: boolean
+): SpeciesGrammarProfile {
+  if (plantType === 'tree') {
+    return {
+      mrSubject: 'हा वृक्ष',
+      mrSciPoss: 'ज्याचे',
+      mrObj: 'या वृक्षाला',
+      mrGrowsVerb: 'वाढतो',
+      mrFoundVerb: 'आढळतो',
+      mrSeenVerb: 'दिसतो',
+      hiSubject: 'यह वृक्ष',
+      hiGrowsVerb: 'बढ़ता है',
+      hiFoundVerb: 'पाया जाता है',
+      hiKnownVerb: 'जाना जाता है',
+      hiSeenVerb: 'दिखाई देता है'
+    };
+  }
+  if (plantType === 'weed') {
+    return {
+      mrSubject: 'हे तण',
+      mrSciPoss: 'ज्याचे',
+      mrObj: 'या तणाला',
+      mrGrowsVerb: 'वाढते',
+      mrFoundVerb: 'आढळते',
+      mrSeenVerb: 'दिसते',
+      hiSubject: 'यह खरपतवार',
+      hiGrowsVerb: 'बढ़ता है',
+      hiFoundVerb: 'पाया जाता है',
+      hiKnownVerb: 'जाना जाता है',
+      hiSeenVerb: 'दिखाई देता है'
+    };
+  }
+  if (!isLegume && (!plantType || plantType === 'grass')) {
+    return {
+      mrSubject: 'हे गवत',
+      mrSciPoss: 'ज्याचे',
+      mrObj: 'या गवताला',
+      mrGrowsVerb: 'वाढते',
+      mrFoundVerb: 'आढळते',
+      mrSeenVerb: 'दिसते',
+      hiSubject: 'यह घास',
+      hiGrowsVerb: 'बढ़ती है',
+      hiFoundVerb: 'पाई जाती है',
+      hiKnownVerb: 'जानी जाती है',
+      hiSeenVerb: 'दिखाई देती है'
+    };
+  }
+  if (plantType === 'medicinal') {
+    return {
+      mrSubject: 'ही वनौषधी',
+      mrSciPoss: 'जिचे',
+      mrObj: 'या वनौषधीला',
+      mrGrowsVerb: 'वाढते',
+      mrFoundVerb: 'आढळते',
+      mrSeenVerb: 'दिसते',
+      hiSubject: 'यह वनौषधि',
+      hiGrowsVerb: 'बढ़ती है',
+      hiFoundVerb: 'पाई जाती है',
+      hiKnownVerb: 'जानी जाती है',
+      hiSeenVerb: 'दिखाई देती है'
+    };
+  }
+  return {
+    mrSubject: 'ही वनस्पती',
+    mrSciPoss: 'जिचे',
+    mrObj: 'या वनस्पतीला',
+    mrGrowsVerb: 'वाढते',
+    mrFoundVerb: 'आढळते',
+    mrSeenVerb: 'दिसते',
+    hiSubject: 'यह वनस्पति',
+    hiGrowsVerb: 'बढ़ती है',
+    hiFoundVerb: 'पाई जाती है',
+    hiKnownVerb: 'जानी जाती है',
+    hiSeenVerb: 'दिखाई देती है'
+  };
+}
+
+function buildScientificIntroClause(
+  sciName: string,
+  primaryName: string,
+  lang: Language,
+  grammar: SpeciesGrammarProfile
+): string {
   if (!sciName) return '';
-  if (lang === 'mr') return `, जिचे शास्त्रीय नाव ${sciName} आहे,`;
+  const normName = primaryName.toLowerCase().replace(/[^a-z\u0900-\u097f]+/g, ' ').trim();
+  const normSci = sciName.toLowerCase().replace(/[^a-z\u0900-\u097f]+/g, ' ').trim();
+  // Avoid repeating the scientific name if the primary spoken name is already the same Latin binomial
+  if (normName && normSci && (normName === normSci || normName.includes(normSci))) {
+    return '';
+  }
+  if (lang === 'mr') return `, ${grammar.mrSciPoss} शास्त्रीय नाव ${sciName} आहे,`;
   if (lang === 'hi') return `, जिसका वैज्ञानिक नाम ${sciName} है,`;
   return `, scientifically known as ${sciName},`;
+}
+
+function hasFiniteVerbForLang(text: string, lang: Language): boolean {
+  const s = text.trim();
+  if (!s) return false;
+  if (lang === 'mr') {
+    return /(?:आहे|आहेत|असते|असतात|दिसते|दिसतात|दिसतो|होते|होतात|होतो|येते|येतात|येतो|वाढते|वाढतो|पसरते|पसरतात|करते|करतात|मिळते|मिळतात|राहते|राहतात|लागते|लागतात|निघते|निघतात|सोडते|येईल)\s*[.!?।]?$/.test(
+      s
+    );
+  }
+  if (lang === 'hi') {
+    return /(?:है|हैं|होता|होती|होते|दिखाई\s*देता|दिखाई\s*देती|दिखाई\s*देते|पाया\s*जाता|पाई\s*जाती|पाए\s*जाते|मिलता|मिलती|मिलते|रहता|रहती|रहते|करता|करती|करते|आता|आती|आते|निकलता|निकलती|निकलते|देता|देती|देते)\s*[.!?।]?$/.test(
+      s
+    );
+  }
+  return /\b(?:is|are|was|were|has|have|shows|show|features|feature|grows|grow|forms|form|produces|produce|releases|release|carries|carry|bears|bear|splits|split|turns|turn|smells|smell|tastes|taste|feels|feel|looks|look|remains|remain|appears|appear|spreads|spread|provides|provide|supports|support|thrives|thrive|can|will)\b/i.test(
+    s
+  );
+}
+
+/**
+ * Formats a habitat or distribution clause with a clean locative preposition
+ * so we never double-up ("in in dry forest", "जंगलात येथे", "में में").
+ */
+function formatLocativePhrase(rawClause: string, lang: Language): string {
+  const c = rawClause.trim();
+  if (!c) return '';
+  if (lang === 'en') {
+    if (/^(?:in|on|along|near|across|throughout|around|among|within|from|around|over|under|by)\b/i.test(c)) {
+      return c;
+    }
+    return `in ${c}`;
+  }
+  if (lang === 'mr') {
+    if (/(?:मध्ये|येथे|भागात|परिसरात|जवळ|वर|खाली|कडे|जंगलात|कुरणांत|जमिनीत|क्षेत्रात|काठावर|तलावात|नाल्यात)$/.test(c)) {
+      return c;
+    }
+    return `${c} परिसरात`;
+  }
+  // Hindi
+  if (/(?:में|पर|के\s*पास|के\s*किनारे|क्षेत्र\s*में|इलाके\s*में|तट\s*पर)$/.test(c)) {
+    return c;
+  }
+  return `${c} में`;
+}
+
+function formatMonthListWithType(
+  monthNums: number[],
+  lang: Language
+): { text: string; isRange: boolean } {
+  if (!monthNums.length) return { text: '', isRange: false };
+  const names = MONTH_NAMES[lang];
+  const unique = Array.from(new Set(monthNums)).filter((m) => m >= 1 && m <= 12);
+  if (unique.length === 0) return { text: '', isRange: false };
+  if (unique.length <= 3) {
+    return { text: joinNaturalList(unique.map((m) => names[m - 1]), lang), isRange: false };
+  }
+  const first = names[unique[0] - 1];
+  const last = names[unique[unique.length - 1] - 1];
+  const text =
+    lang === 'mr'
+      ? `${first} ते ${last}`
+      : lang === 'hi'
+      ? `${first} से ${last}`
+      : `${first} to ${last}`;
+  return { text, isRange: true };
 }
 
 function isSubstantiallyCovered(candidate: string, existing: string): boolean {
@@ -612,8 +776,9 @@ export function buildDetailedSpeciesVoiceScript(
     plantType === 'legume' ||
     (plantType === 'grass' && (species.family || '').toLowerCase().includes('fab'));
 
+  const grammar = getSpeciesGrammarProfile(plantType, isLegume);
+
   const sciName = cleanScientificNameForVoice(species.scientificName);
-  const sciClause = buildScientificIntroClause(sciName, lang);
 
   const name =
     cleanPrimarySpokenName(
@@ -623,18 +788,27 @@ export function buildDetailedSpeciesVoiceScript(
       lang
     ) || (lang === 'en' ? sciName : species.marathiName || '');
 
-  const localNamesList = (species.localNames || [])
-    .map((n) => cleanShortEntityName(n, lang))
-    .filter((n) => n && n.length > 1 && n.toLowerCase() !== name.toLowerCase())
-    .slice(0, 3);
+  const sciClause = buildScientificIntroClause(sciName, name, lang, grammar);
+
+  const localNamesList = Array.from(
+    new Set(
+      (species.localNames || [])
+        .map((n) => cleanShortEntityName(n, lang))
+        .filter((n) => n && n.length > 1 && n.toLowerCase() !== name.toLowerCase())
+    )
+  ).slice(0, 3);
 
   const localNamesSentence =
     localNamesList.length > 0
       ? lang === 'mr'
-        ? `स्थानिक लोक याला ${joinNaturalList(localNamesList, 'mr')} या नावांनीही ओळखतात.`
+        ? localNamesList.length === 1
+          ? `स्थानिक लोक ${grammar.mrObj} ${localNamesList[0]} या नावानेही ओळखतात.`
+          : `स्थानिक लोक ${grammar.mrObj} ${joinNaturalList(localNamesList, 'mr')} या नावांनीही ओळखतात.`
         : lang === 'hi'
-        ? `स्थानीय भाषा में इसे ${joinNaturalList(localNamesList, 'hi')} के नाम से भी जाना जाता है।`
-        : `Locally, people also call it ${joinNaturalList(localNamesList, 'en')}.`
+        ? localNamesList.length === 1
+          ? `स्थानीय भाषा में इसे ${localNamesList[0]} के नाम से भी ${grammar.hiKnownVerb}।`
+          : `स्थानीय भाषा में इसे ${joinNaturalList(localNamesList, 'hi')} के नामों से भी ${grammar.hiKnownVerb}।`
+        : `Locally, it is also known as ${joinNaturalList(localNamesList, 'en')}.`
       : '';
 
   const familyClean = stripParentheticalAsides(String(species.family || '')).trim();
@@ -650,7 +824,7 @@ export function buildDetailedSpeciesVoiceScript(
       ? sureShot.sureShotHi
       : sureShot.sureShotEn,
     lang,
-    220
+    240
   );
 
   const fieldTestCue = cleanSpoken(
@@ -660,10 +834,10 @@ export function buildDetailedSpeciesVoiceScript(
       ? sureShot.fieldTestHi
       : sureShot.fieldTestEn,
     lang,
-    180
+    200
   );
 
-  const keyDiagCue = cleanSpoken(species.keyDiagnosticFeatures, lang, 210);
+  const keyDiagCue = cleanSpoken(species.keyDiagnosticFeatures, lang, 220);
 
   const heightStr = species.heightRange
     ? asClause(cleanSpoken(formatBotanicalHeight(species.heightRange, lang), lang, 75), lang)
@@ -672,8 +846,10 @@ export function buildDetailedSpeciesVoiceScript(
   const distText = asClause(cleanSpoken(species.distributionInMH, lang, 120), lang);
   const floweringNums = getFloweringMonthNumbers(species);
   const seedNums = getSeedHarvestMonthNumbers(species);
-  const floweringText = formatMonthList(floweringNums, lang);
-  const seedMonthsText = formatMonthList(seedNums, lang);
+  const floweringInfo = formatMonthListWithType(floweringNums, lang);
+  const seedInfo = formatMonthListWithType(seedNums, lang);
+  const floweringText = floweringInfo.text;
+  const seedMonthsText = seedInfo.text;
 
   const points: VoiceBriefingPoint[] = [];
   const finalizeParagraph = (sentences: string[]): string => {
@@ -682,16 +858,18 @@ export function buildDetailedSpeciesVoiceScript(
       .filter((s) => s.length >= 6 && !looksGarbledForSpeech(s, lang))
       .join(' ');
     if (!joined) return '';
+    let polished = joined;
     if (lang === 'hi') {
-      return ensureSentenceEnd(
-        polishHindiNaturalness(sanitizePureDevanagariVoice(joined, 'hi')),
-        'hi'
-      );
+      polished = polishHindiNaturalness(sanitizePureDevanagariVoice(joined, 'hi'));
+    } else if (lang === 'mr') {
+      polished = sanitizePureDevanagariVoice(joined, 'mr');
     }
-    if (lang === 'mr') {
-      return ensureSentenceEnd(sanitizePureDevanagariVoice(joined, 'mr'), 'mr');
-    }
-    return ensureSentenceEnd(joined, 'en');
+    const formatted = formatTextForNarration(polished, lang, {
+      applyOfflinePhonetics: false,
+      insertBinomialPause: false,
+      stripGreeting: true
+    });
+    return ensureSentenceEnd(formatted || polished, lang);
   };
 
   const addPoint = (id: string, labelMr: string, labelHi: string, labelEn: string, sentences: string[]) => {
@@ -704,14 +882,15 @@ export function buildDetailedSpeciesVoiceScript(
     });
   };
 
-  // Build natural size & habitat sentence (used seamlessly in Paragraph 1)
+  // Build natural, gender-accurate size & habitat sentence (used seamlessly in Paragraph 1)
   const buildHabitatSentence = (): string => {
-    if (heightStr && habitatText) {
+    const locHabitat = formatLocativePhrase(habitatText, lang);
+    if (heightStr && locHabitat) {
       return lang === 'mr'
-        ? `ही वनस्पती साधारण ${heightStr} इतकी वाढते आणि प्रामुख्याने ${habitatText} येथे सहज आढळते.`
+        ? `${grammar.mrSubject} साधारण ${heightStr} उंचीपर्यंत ${grammar.mrGrowsVerb} आणि प्रामुख्याने ${locHabitat} सहज ${grammar.mrFoundVerb}.`
         : lang === 'hi'
-        ? `यह पौधा लगभग ${heightStr} तक बढ़ता है और मुख्य रूप से ${habitatText} में उगता है।`
-        : `It grows about ${heightStr} tall and thrives in ${habitatText}.`;
+        ? `${grammar.hiSubject} लगभग ${heightStr} की ऊँचाई तक ${grammar.hiGrowsVerb} और मुख्य रूप से ${locHabitat} ${grammar.hiFoundVerb}।`
+        : `It grows about ${heightStr} tall and thrives ${locHabitat}.`;
     }
     if (heightStr) {
       return lang === 'mr'
@@ -720,24 +899,40 @@ export function buildDetailedSpeciesVoiceScript(
         ? `इसकी सामान्य ऊँचाई लगभग ${heightStr} होती है।`
         : `It typically reaches a height of ${heightStr}.`;
     }
-    if (habitatText) {
+    if (locHabitat) {
       return lang === 'mr'
-        ? `ही प्रजाती प्रामुख्याने ${habitatText} भागात वाढते.`
+        ? `${grammar.mrSubject} प्रामुख्याने ${locHabitat} सहज ${grammar.mrFoundVerb}.`
         : lang === 'hi'
-        ? `यह प्रजाति मुख्य रूप से ${habitatText} में पाई जाती है।`
-        : `It is commonly found in ${habitatText}.`;
+        ? `${grammar.hiSubject} मुख्य रूप से ${locHabitat} ${grammar.hiFoundVerb}।`
+        : `It thrives naturally ${locHabitat}.`;
     }
     return '';
   };
 
   const habitatSentence = buildHabitatSentence();
-  const distSentence = distText
+  const locDist = formatLocativePhrase(distText, lang);
+  const distSentence = locDist
     ? lang === 'mr'
-      ? `पेंच व्याघ्र प्रकल्पासह महाराष्ट्रात ${distText} या परिसरात ही प्रजाती पाहायला मिळते.`
+      ? `पेंच व्याघ्र प्रकल्पासह महाराष्ट्रात ${locDist} ${grammar.mrSubject} पाहायला मिळते.`
+          .replace(/हा वृक्ष पाहायला मिळते\./, 'हा वृक्ष पाहायला मिळतो.')
       : lang === 'hi'
-      ? `पेंच टाइगर रिजर्व सहित महाराष्ट्र के ${distText} क्षेत्र में यह प्रजाति देखने को मिलती है।`
-      : `Across Pench and Maharashtra, it occurs in ${distText}.`
+      ? `पेंच टाइगर रिजर्व सहित महाराष्ट्र में ${locDist} ${grammar.hiSubject} ${grammar.hiSeenVerb}।`
+      : `Across Pench and Maharashtra, it occurs ${locDist}.`
     : '';
+
+  const wrapCueAsSentence = (cue: string, leadMr: string, leadHi: string, leadEn: string): string => {
+    if (!cue) return '';
+    if (hasFiniteVerbForLang(cue, lang)) {
+      return ensureSentenceEnd(cue, lang);
+    }
+    const clause = asClause(cue, lang);
+    if (!clause) return '';
+    return lang === 'mr'
+      ? `${leadMr} ${clause}.`
+      : lang === 'hi'
+      ? `${leadHi} ${clause}।`
+      : `${leadEn} ${clause}.`;
+  };
 
   let summaryTopicLabel = '';
   const paragraph1Sentences: string[] = [];
@@ -768,17 +963,25 @@ export function buildDetailedSpeciesVoiceScript(
     const idSentences: string[] = [];
     if (sureShotCue) {
       idSentences.push(
-        lang === 'mr'
-          ? `जंगलात याची अचूक ओळख पटवायची झाल्यास, ${sureShotCue}`
-          : lang === 'hi'
-          ? `जंगल में इसकी पक्की पहचान के लिए ध्यान दें, ${sureShotCue}`
-          : `In the field, look for ${asClause(sureShotCue, 'en')}.`
+        wrapCueAsSentence(
+          sureShotCue,
+          'जंगलात याची अचूक ओळख पटवायची झाल्यास लक्षात ठेवा,',
+          'जंगल में इसकी पक्की पहचान के लिए ध्यान दें,',
+          'In the field, look for'
+        )
       );
     }
     if (fieldTestCue && !isSubstantiallyCovered(fieldTestCue, idSentences.join(' '))) {
       idSentences.push(fieldTestCue);
     } else if (!sureShotCue && keyDiagCue) {
-      idSentences.push(keyDiagCue);
+      idSentences.push(
+        wrapCueAsSentence(
+          keyDiagCue,
+          'याची प्रमुख ओळख म्हणजे',
+          'इसकी मुख्य पहचान है',
+          'Key identifying features include'
+        )
+      );
     }
     paragraph1Sentences.push(...idSentences);
 
@@ -863,68 +1066,81 @@ export function buildDetailedSpeciesVoiceScript(
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
     if (habitatSentence) paragraph1Sentences.push(habitatSentence);
 
-    if (sureShotCue) paragraph1Sentences.push(sureShotCue);
+    if (sureShotCue) {
+      paragraph1Sentences.push(
+        wrapCueAsSentence(
+          sureShotCue,
+          'जंगलात या वृक्षाची अचूक ओळख म्हणजे',
+          'जंगल में इस वृक्ष की खास पहचान है',
+          'In the field, this tree is recognized by'
+        )
+      );
+    }
     if (species.treeIdentification) {
-      const bark = asClause(
-        cleanSpoken(
-          pickSourceForLang(lang, species.treeIdentification.barkAndTrunkMr, species.treeIdentification.barkAndTrunkEn),
-          lang,
-          140
-        ),
-        lang
+      const barkRaw = cleanSpoken(
+        pickSourceForLang(lang, species.treeIdentification.barkAndTrunkMr, species.treeIdentification.barkAndTrunkEn),
+        lang,
+        150
       );
-      const leaves = asClause(
-        cleanSpoken(
-          pickSourceForLang(lang, species.treeIdentification.leavesPatternMr, species.treeIdentification.leavesPatternEn),
-          lang,
-          140
-        ),
-        lang
+      const leavesRaw = cleanSpoken(
+        pickSourceForLang(lang, species.treeIdentification.leavesPatternMr, species.treeIdentification.leavesPatternEn),
+        lang,
+        150
       );
-      const flowersFruit = asClause(
-        cleanSpoken(
-          pickSourceForLang(lang, species.treeIdentification.flowersAndFruitMr, species.treeIdentification.flowersAndFruitEn),
-          lang,
-          145
-        ),
-        lang
+      const flowersFruitRaw = cleanSpoken(
+        pickSourceForLang(lang, species.treeIdentification.flowersAndFruitMr, species.treeIdentification.flowersAndFruitEn),
+        lang,
+        155
       );
       const diff = cleanSpoken(
         pickSourceForLang(lang, species.treeIdentification.similarSpeciesDiffMr, species.treeIdentification.similarSpeciesDiffEn),
         lang,
-        140
+        150
       );
 
-      if (bark) {
+      if (barkRaw) {
         paragraph1Sentences.push(
-          lang === 'mr'
-            ? `याच्या बुंध्याची आणि सालीची ओळख म्हणजे ${bark}.`
+          hasFiniteVerbForLang(barkRaw, lang)
+            ? barkRaw
+            : lang === 'mr'
+            ? `याच्या बुंध्याची आणि सालीची ओळख म्हणजे ${asClause(barkRaw, 'mr')}.`
             : lang === 'hi'
-            ? `इसके तने और छाल की खास पहचान ${bark} है।`
-            : `Its trunk is easily recognized by ${bark}.`
+            ? `इसके तने और छाल की खास पहचान ${asClause(barkRaw, 'hi')} है।`
+            : `Its trunk is easily recognized by ${asClause(barkRaw, 'en')}.`
         );
       }
-      if (leaves) {
+      if (leavesRaw) {
         paragraph1Sentences.push(
-          lang === 'mr'
-            ? `पानांची रचना पाहिली तर ${leaves}.`
+          hasFiniteVerbForLang(leavesRaw, lang)
+            ? leavesRaw
+            : lang === 'mr'
+            ? `पानांच्या रचनेत ${asClause(leavesRaw, 'mr')} असे वैशिष्ट्य दिसते.`
             : lang === 'hi'
-            ? `पत्तों की बनावट देखें तो इसमें ${leaves} होते हैं।`
-            : `Its foliage shows ${leaves}.`
+            ? `पत्तों की बनावट देखें तो इसमें ${asClause(leavesRaw, 'hi')} होते हैं।`
+            : `Its foliage shows ${asClause(leavesRaw, 'en')}.`
         );
       }
-      if (flowersFruit) {
+      if (flowersFruitRaw) {
         paragraph1Sentences.push(
-          lang === 'mr'
-            ? `फुले आणि फळांमध्ये ${flowersFruit} दिसून येतात.`
+          hasFiniteVerbForLang(flowersFruitRaw, lang)
+            ? flowersFruitRaw
+            : lang === 'mr'
+            ? `फुले आणि फळांमध्ये ${asClause(flowersFruitRaw, 'mr')} दिसून येतात.`
             : lang === 'hi'
-            ? `फूल और फल के रूप में इसमें ${flowersFruit} दिखाई देते हैं।`
-            : `Its flowers and fruits feature ${flowersFruit}.`
+            ? `फूल और फल के रूप में इसमें ${asClause(flowersFruitRaw, 'hi')} दिखाई देते हैं।`
+            : `Its flowers and fruits feature ${asClause(flowersFruitRaw, 'en')}.`
         );
       }
       if (diff) paragraph1Sentences.push(diff);
     } else if (keyDiagCue && !isSubstantiallyCovered(keyDiagCue, paragraph1Sentences.join(' '))) {
-      paragraph1Sentences.push(keyDiagCue);
+      paragraph1Sentences.push(
+        wrapCueAsSentence(
+          keyDiagCue,
+          'याची प्रमुख ओळख म्हणजे',
+          'इसकी मुख्य पहचान है',
+          'Key identifying features include'
+        )
+      );
     }
 
     addPoint('intro_id', 'परिचय व झाडाची अचूक ओळख', 'परिचय व वृक्ष की पहचान', 'Introduction & Tree Identification', paragraph1Sentences);
@@ -1005,7 +1221,7 @@ export function buildDetailedSpeciesVoiceScript(
         : 'जंगलातील रानवेल';
     const subKindHi =
       species.climberParasiteCategory === 'epiphyte_vanda'
-        ? 'पेड़ों की डालियों पर उगने वाला जंगली वांदा पौधा'
+        ? 'पेड़ों की डालियों पर उगने वाली जंगली वांदा वनस्पति'
         : species.climberParasiteCategory === 'parasitic_plant'
         ? 'पेड़ों पर उगने वाली परजीवी वनस्पति'
         : 'जंगली लता';
@@ -1185,11 +1401,27 @@ export function buildDetailedSpeciesVoiceScript(
     if (familySentence) paragraph1Sentences.push(familySentence);
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
     if (habitatSentence) paragraph1Sentences.push(habitatSentence);
-    if (sureShotCue) paragraph1Sentences.push(sureShotCue);
+    if (sureShotCue) {
+      paragraph1Sentences.push(
+        wrapCueAsSentence(
+          sureShotCue,
+          'जंगलात याची अचूक ओळख म्हणजे',
+          'जंगल में इसकी खास पहचान है',
+          'In the field, look for'
+        )
+      );
+    }
     if (fieldTestCue && !isSubstantiallyCovered(fieldTestCue, paragraph1Sentences.join(' '))) {
       paragraph1Sentences.push(fieldTestCue);
     } else if (!sureShotCue && keyDiagCue) {
-      paragraph1Sentences.push(keyDiagCue);
+      paragraph1Sentences.push(
+        wrapCueAsSentence(
+          keyDiagCue,
+          'याची प्रमुख ओळख म्हणजे',
+          'इसकी मुख्य पहचान है',
+          'Key identifying features include'
+        )
+      );
     }
     addPoint('intro_id', 'परिचय व अचूक ओळख', 'परिचय व पक्की पहचान', 'Introduction & Field Identification', paragraph1Sentences);
 
@@ -1327,19 +1559,29 @@ export function buildDetailedSpeciesVoiceScript(
 
   if (floweringText || seedMonthsText) {
     if (plantType === 'fungi_algae_lichen') {
+      const seasonText = floweringText || seedMonthsText;
+      const isRange = floweringText ? floweringInfo.isRange : seedInfo.isRange;
       paragraph3Sentences.push(
         lang === 'mr'
-          ? `जंगलात ही प्रजाती प्रामुख्याने ${floweringText || seedMonthsText} या महिन्यांत स्पष्टपणे दिसते.`
+          ? `जंगलात ही प्रजाती प्रामुख्याने ${seasonText} ${isRange ? 'या काळात' : 'या महिन्यांत'} स्पष्टपणे दिसते.`
           : lang === 'hi'
-          ? `जंगल में यह प्रजाति मुख्य रूप से ${floweringText || seedMonthsText} के महीनों में दिखाई देती है।`
-          : `In the forest, it is most clearly visible during ${floweringText || seedMonthsText}.`
+          ? `जंगल में यह प्रजाति मुख्य रूप से ${seasonText} ${isRange ? 'के बीच' : 'के महीनों में'} दिखाई देती है।`
+          : `In the forest, it is most clearly visible ${isRange ? `from ${seasonText}` : `during ${seasonText}`}.`
       );
     } else if (lang === 'mr') {
       const clauses: string[] = [];
-      if (floweringText) clauses.push(`याला ${floweringText} या महिन्यांत फुलोरा येतो`);
-      if (seedMonthsText) clauses.push(`बियाणे आणि फळे ${seedMonthsText} मध्ये पक्व होतात`);
+      if (floweringText) {
+        clauses.push(
+          `याला ${floweringText} ${floweringInfo.isRange ? 'या काळात' : 'या महिन्यांत'} फुलोरा येतो`
+        );
+      }
+      if (seedMonthsText) {
+        clauses.push(
+          `बियाणे आणि फळे ${seedMonthsText} ${seedInfo.isRange ? 'दरम्यान' : 'मध्ये'} पक्व होतात`
+        );
+      }
       if (clauses.length > 0) {
-        let line = `हंगामाबद्दल सांगायचे तर, ${clauses.join(' आणि ')}.`;
+        let line = `हंगामाच्या चक्रानुसार, ${clauses.join(' आणि ')}.`;
         if (plantType === 'weed' && seedMonthsText) {
           line += ' त्यामुळे बिया पसरण्याआधीच याचे नियंत्रण करणे सर्वात प्रभावी ठरते.';
         }
@@ -1347,10 +1589,18 @@ export function buildDetailedSpeciesVoiceScript(
       }
     } else if (lang === 'hi') {
       const clauses: string[] = [];
-      if (floweringText) clauses.push(`इसमें ${floweringText} के महीनों में फूल आते हैं`);
-      if (seedMonthsText) clauses.push(`बीज और फल ${seedMonthsText} में पककर तैयार होते हैं`);
+      if (floweringText) {
+        clauses.push(
+          `इसमें ${floweringText} ${floweringInfo.isRange ? 'के बीच' : 'के महीनों में'} फूल आते हैं`
+        );
+      }
+      if (seedMonthsText) {
+        clauses.push(
+          `बीज और फल ${seedMonthsText} ${seedInfo.isRange ? 'के दौरान' : 'में'} पककर तैयार हो जाते हैं`
+        );
+      }
       if (clauses.length > 0) {
-        let line = `मौसम की बात करें तो ${clauses.join(' और ')}।`;
+        let line = `मौसम के चक्र के अनुसार, ${clauses.join(' और ')}।`;
         if (plantType === 'weed' && seedMonthsText) {
           line += ' इसलिए बीज फैलने से पहले इसे हटाना सबसे असरदार रहता है।';
         }
@@ -1358,12 +1608,24 @@ export function buildDetailedSpeciesVoiceScript(
       }
     } else {
       const clauses: string[] = [];
-      if (floweringText) clauses.push(`flowering takes place from ${floweringText}`);
-      if (seedMonthsText) clauses.push(`seeds and fruits mature during ${seedMonthsText}`);
+      if (floweringText) {
+        clauses.push(
+          floweringInfo.isRange
+            ? `it flowers from ${floweringText}`
+            : `it flowers during ${floweringText}`
+        );
+      }
+      if (seedMonthsText) {
+        clauses.push(
+          seedInfo.isRange
+            ? `its seeds and fruits ripen from ${seedMonthsText}`
+            : `its seeds and fruits ripen during ${seedMonthsText}`
+        );
+      }
       if (clauses.length > 0) {
-        let line = `Seasonally, ${clauses.join(', and ')}.`;
+        let line = `Through the seasons, ${clauses.join(', and ')}.`;
         if (plantType === 'weed' && seedMonthsText) {
-          line += ' Removing it before seed set is the best way to prevent spread.';
+          line += ' Removing it before seed set is the most effective way to prevent spread.';
         }
         paragraph3Sentences.push(line);
       }

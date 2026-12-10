@@ -72,7 +72,7 @@ export const LookAlikeCompareCard: React.FC<LookAlikeCompareCardProps> = ({
       : primary.reasonEn;
 
   return (
-    <div className="bg-amber-950/30 backdrop-blur-md rounded-2xl p-4 border border-amber-400/25 shadow-sm space-y-3 animate-in fade-in duration-150">
+    <div className="bg-amber-950/30 rounded-2xl p-4 border border-amber-400/25 shadow-sm space-y-3 animate-in fade-in duration-150">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

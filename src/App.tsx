@@ -249,54 +249,189 @@ export default function App() {
     }
   }, [allSpecies]);
 
-  // Android Hardware Back Button Support (navigates back inside app instead of abruptly exiting)
+  // Android Hardware Back Button Support (closes overlays/modals -> detail -> category -> tab -> exits on Home)
   const navStateRef = React.useRef({
     inspectedSpecies: null as GrassSpecies | null,
     speciesViewMode: 'home' as 'home' | 'category',
-    activeTab: 'species' as TabType
+    activeTab: 'species' as TabType,
+    showTranslatorModal: false,
+    showOfflineDownloadModal: false,
+    showMonitorModal: false,
+    showAboutModal: false,
+    hasComparingPair: false
   });
   const isHandlingPopStateRef = React.useRef(false);
 
   useEffect(() => {
-    navStateRef.current = { inspectedSpecies, speciesViewMode, activeTab };
+    navStateRef.current = {
+      inspectedSpecies,
+      speciesViewMode,
+      activeTab,
+      showTranslatorModal,
+      showOfflineDownloadModal,
+      showMonitorModal,
+      showAboutModal,
+      hasComparingPair: Boolean(comparingPair)
+    };
     if (isHandlingPopStateRef.current) {
       isHandlingPopStateRef.current = false;
       return;
     }
-    const isSubView = Boolean(inspectedSpecies) || speciesViewMode === 'category' || activeTab !== 'species';
+    const isSubView =
+      Boolean(inspectedSpecies) ||
+      speciesViewMode === 'category' ||
+      activeTab !== 'species' ||
+      showTranslatorModal ||
+      showOfflineDownloadModal ||
+      showMonitorModal ||
+      showAboutModal ||
+      Boolean(comparingPair);
     if (isSubView) {
       try {
         window.history.pushState({ penchAtlasNav: true }, '');
       } catch {}
     }
-  }, [inspectedSpecies, speciesViewMode, activeTab]);
+  }, [
+    inspectedSpecies,
+    speciesViewMode,
+    activeTab,
+    showTranslatorModal,
+    showOfflineDownloadModal,
+    showMonitorModal,
+    showAboutModal,
+    comparingPair
+  ]);
 
   useEffect(() => {
-    const handlePopState = () => {
+    const handleBackNavigation = (): boolean => {
+      // 1. Let active child overlays (e.g. fullscreen photo lightbox, image report modal) intercept back first
+      try {
+        const backEvent = new CustomEvent('pench:back-request', { cancelable: true });
+        if (!window.dispatchEvent(backEvent)) {
+          triggerHaptic(8);
+          return true;
+        }
+      } catch {}
+
       const current = navStateRef.current;
+
+      // 2. Close top-level modals cleanly before navigating screens
+      if (current.showTranslatorModal) {
+        aiVoicePlayer.stop();
+        isHandlingPopStateRef.current = true;
+        setShowTranslatorModal(false);
+        triggerHaptic(8);
+        return true;
+      }
+      if (current.showOfflineDownloadModal) {
+        isHandlingPopStateRef.current = true;
+        setShowOfflineDownloadModal(false);
+        setIsFirstTimeOfflinePrompt(false);
+        triggerHaptic(8);
+        return true;
+      }
+      if (current.showMonitorModal) {
+        isHandlingPopStateRef.current = true;
+        setShowMonitorModal(false);
+        triggerHaptic(8);
+        return true;
+      }
+      if (current.showAboutModal) {
+        isHandlingPopStateRef.current = true;
+        setShowAboutModal(false);
+        triggerHaptic(8);
+        return true;
+      }
+      if (current.hasComparingPair) {
+        aiVoicePlayer.stop();
+        isHandlingPopStateRef.current = true;
+        setComparingPair(null);
+        triggerHaptic(8);
+        return true;
+      }
+
+      // 3. Navigate back from species detail -> category/home
       if (current.inspectedSpecies) {
+        aiVoicePlayer.stop();
         isHandlingPopStateRef.current = true;
         setInspectedSpecies(null);
         triggerHaptic(8);
-        return;
+        return true;
       }
+
+      // 4. Navigate back from category species list -> Home Hub
       if (current.activeTab === 'species' && current.speciesViewMode === 'category') {
+        aiVoicePlayer.stop();
         isHandlingPopStateRef.current = true;
         setOpenCalendarOnCategory(false);
         setSpeciesViewMode('home');
         triggerHaptic(8);
-        return;
+        return true;
       }
+
+      // 5. Navigate back from Identify / Settings tab -> Home Hub
       if (current.activeTab !== 'species') {
+        aiVoicePlayer.stop();
         isHandlingPopStateRef.current = true;
         setActiveTab('species');
         setSpeciesViewMode('home');
         triggerHaptic(8);
+        return true;
       }
+
+      // 6. On Home Hub with no open overlays -> let Android cleanly exit / minimize
+      return false;
     };
 
+    const handlePopState = () => {
+      handleBackNavigation();
+    };
+
+    // Bridge called directly by MainActivity.java OnBackPressedCallback
+    const win = window as unknown as {
+      __onAndroidHardwareBack?: () => boolean;
+      Capacitor?: {
+        Plugins?: {
+          App?: {
+            addListener?: (
+              event: string,
+              cb: () => void
+            ) => Promise<{ remove: () => Promise<void> }>;
+            exitApp?: () => Promise<void>;
+          };
+        };
+      };
+    };
+    win.__onAndroidHardwareBack = handleBackNavigation;
+
+    let capBackHandle: { remove: () => Promise<void> } | null = null;
+    try {
+      const capApp = win.Capacitor?.Plugins?.App;
+      if (capApp?.addListener) {
+        void capApp
+          .addListener('backButton', () => {
+            const handled = handleBackNavigation();
+            if (!handled && capApp.exitApp) {
+              void capApp.exitApp();
+            }
+          })
+          .then((h) => {
+            capBackHandle = h;
+          })
+          .catch(() => {});
+      }
+    } catch {}
+
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (win.__onAndroidHardwareBack === handleBackNavigation) {
+        delete win.__onAndroidHardwareBack;
+      }
+      if (capBackHandle) {
+        void capBackHandle.remove().catch(() => {});
+      }
+    };
   }, []);
 
   const isAndroidNative = isNativeAndroidPlatform();
@@ -595,6 +730,8 @@ export default function App() {
   }, [allSpecies]);
 
   const handleLanguageChange = useCallback((lang: Language) => {
+    // Immediately flush any active speech queue in the previous language before switching
+    aiVoicePlayer.stop();
     userSelectedLangThisSessionRef.current = true;
     document.documentElement.lang = lang;
     startTransition(() => {
@@ -686,15 +823,16 @@ export default function App() {
       {/* Pench Teak Plus Tree Woodland Backdrop */}
       <ForestAmbienceBackdrop />
 
-      {/* Status-bar safe-area scrim behind --sat so Android status icons remain crisp */}
-      <div aria-hidden="true" className="app-status-bar-guard print:hidden" />
-
-      {/* 1. Fixed Top Header (aligned directly below --sat with zero duplicate gap) */}
+      {/* 1. Fixed Edge-to-Edge Top Header (extends cleanly behind Android status bar --safe-top) */}
       <Navbar
         currentLang={settings.language}
         onLanguageChange={handleLanguageChange}
-        onOpenAbout={() => setShowAboutModal(true)}
+        onOpenAbout={() => {
+          aiVoicePlayer.stop();
+          setShowAboutModal(true);
+        }}
         onGoHome={() => {
+          aiVoicePlayer.stop();
           setInspectedSpecies(null);
           setActiveTab('species');
           setSpeciesViewMode('home');
@@ -721,7 +859,10 @@ export default function App() {
                 aiVoicePlayer.stop();
                 setInspectedSpecies(null);
               }}
-              onCompareWith={(sp, lookAlike) => setComparingPair({ first: sp, second: lookAlike })}
+              onCompareWith={(sp, lookAlike) => {
+                aiVoicePlayer.stop();
+                setComparingPair({ first: sp, second: lookAlike });
+              }}
               onSelectSpecies={(nextSp) => openSpeciesDetail(nextSp, false)}
               onPhotosUpdated={reloadPhotos}
             />
@@ -737,6 +878,7 @@ export default function App() {
                   currentLang={settings.language}
                   lastViewedSpeciesId={lastViewedSpeciesId}
                   onOpenCategory={(category, options) => {
+                    aiVoicePlayer.stop();
                     scrollAppViewportTo(0, 'instant');
                     startTransition(() => {
                       setPlantTypeFilter(category);
@@ -755,6 +897,7 @@ export default function App() {
                   }}
                   onSelectSpecies={(sp) => openSpeciesDetail(sp, true)}
                   onOpenIdentify={(subTab = 'toughKey') => {
+                    aiVoicePlayer.stop();
                     scrollAppViewportTo(0, 'instant');
                     startTransition(() => {
                       setIdentifyInitialSubTab(subTab);
@@ -762,16 +905,24 @@ export default function App() {
                       setActiveTab('identify');
                     });
                   }}
-                  onOpenTranslator={() => setShowTranslatorModal(true)}
+                  onOpenTranslator={() => {
+                    aiVoicePlayer.stop();
+                    setShowTranslatorModal(true);
+                  }}
                   onOpenSettings={() => {
+                    aiVoicePlayer.stop();
                     scrollAppViewportTo(0, 'instant');
                     startTransition(() => {
                       setInspectedSpecies(null);
                       setActiveTab('settings');
                     });
                   }}
-                  onOpenAbout={() => setShowAboutModal(true)}
+                  onOpenAbout={() => {
+                    aiVoicePlayer.stop();
+                    setShowAboutModal(true);
+                  }}
                   onOpenOfflineDownload={() => {
+                    aiVoicePlayer.stop();
                     setIsFirstTimeOfflinePrompt(false);
                     setShowOfflineDownloadModal(true);
                   }}
@@ -887,15 +1038,25 @@ export default function App() {
                 }}
                 onSpeciesUpdated={(updatedList) => setAllSpecies(updatedList)}
                 onPhotosUpdated={reloadPhotos}
-                onOpenTranslator={() => setShowTranslatorModal(true)}
-                onOpenAbout={() => setShowAboutModal(true)}
+                onOpenTranslator={() => {
+                  aiVoicePlayer.stop();
+                  setShowTranslatorModal(true);
+                }}
+                onOpenAbout={() => {
+                  aiVoicePlayer.stop();
+                  setShowAboutModal(true);
+                }}
                 onOpenGlossary={() => {
+                  aiVoicePlayer.stop();
                   setIdentifyInitialSubTab('glossary');
                   setInspectedSpecies(null);
                   setActiveTab('identify');
                   scrollAppViewportTo(0, 'instant');
                 }}
-                onOpenMonitor={() => setShowMonitorModal(true)}
+                onOpenMonitor={() => {
+                  aiVoicePlayer.stop();
+                  setShowMonitorModal(true);
+                }}
                 dataUpdatedAt={dataUpdatedAt}
                 isSyncingIncremental={isSyncingIncremental}
                 onCheckIncrementalUpdates={handleManualIncrementalSync}
@@ -985,7 +1146,10 @@ export default function App() {
         <TranslatorModal
           currentLang={settings.language}
           onLanguageChange={handleLanguageChange}
-          onClose={() => setShowTranslatorModal(false)}
+          onClose={() => {
+            aiVoicePlayer.stop();
+            setShowTranslatorModal(false);
+          }}
         />
       )}
 
@@ -994,13 +1158,14 @@ export default function App() {
         {!inspectedSpecies && (
           <nav
             aria-label="Main navigation"
-            className="app-bottom-nav bg-[#061810]/96 border-t border-white/12 py-1 shadow-[0_-4px_14px_rgba(0,0,0,0.34)]"
+            className="app-bottom-nav bg-[#061810] border-t border-white/12 py-1 shadow-[0_-4px_14px_rgba(0,0,0,0.34)]"
           >
             <div className="w-full max-w-3xl mx-auto grid grid-cols-3 gap-1">
               {/* Tab 1: Home Hub */}
               <button
                 type="button"
                 onClick={() => {
+                  aiVoicePlayer.stop();
                   scrollAppViewportTo(0, 'instant');
                   startTransition(() => {
                     setActiveTab('species');
@@ -1027,6 +1192,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  aiVoicePlayer.stop();
                   scrollAppViewportTo(0, 'instant');
                   startTransition(() => {
                     setActiveTab('identify');
@@ -1052,6 +1218,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  aiVoicePlayer.stop();
                   scrollAppViewportTo(0, 'instant');
                   startTransition(() => {
                     setActiveTab('settings');

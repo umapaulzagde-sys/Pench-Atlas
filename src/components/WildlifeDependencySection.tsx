@@ -88,12 +88,49 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
       ? 'कीट व परागणक'
       : 'Insects & Pollinators';
 
+  const joinList = (items: string[]) => {
+    const clean = items.map((s) => s.trim()).filter(Boolean);
+    if (clean.length <= 1) return clean[0] || '';
+    const conj = currentLang === 'mr' ? ' आणि ' : currentLang === 'hi' ? ' और ' : ' and ';
+    if (clean.length === 2) return `${clean[0]}${conj}${clean[1]}`;
+    return `${clean.slice(0, -1).join(', ')}${conj}${clean[clean.length - 1]}`;
+  };
+
+  const buildGroupSentence = (
+    group: 'animals' | 'birds' | 'reptiles' | 'insects',
+    items: string[]
+  ): string => {
+    const list = joinList(items.slice(0, 6));
+    if (!list) return '';
+    if (currentLang === 'mr') {
+      if (group === 'animals') return `वन्यप्राण्यांमध्ये ${list} या वनस्पतीवर अवलंबून असतात.`;
+      if (group === 'birds') return `पक्ष्यांमध्ये ${list} अन्न किंवा आश्रयासाठी येथे येतात.`;
+      if (group === 'reptiles') return `सरपटणाऱ्या आणि उभयचर प्राण्यांमध्ये ${list} या परिसरात आढळतात.`;
+      return `कीटक आणि परागीभवन करणाऱ्यांमध्ये ${list} यांचा सहभाग महत्त्वाचा असतो.`;
+    }
+    if (currentLang === 'hi') {
+      if (group === 'animals') return `वन्यजीवों और स्तनधारियों में ${list} इस वनस्पति पर निर्भर रहते हैं।`;
+      if (group === 'birds') return `पक्षियों में ${list} भोजन या आश्रय के लिए यहाँ आते हैं।`;
+      if (group === 'reptiles') return `सरीसृप और उभयचर जीवों में ${list} इस आवास में पाए जाते हैं।`;
+      return `कीट और परागणकों में ${list} इस प्रजाति से जुड़े रहते हैं।`;
+    }
+    if (group === 'animals') return `Among mammals and forest wildlife, ${list} interact closely with this species.`;
+    if (group === 'birds') return `Birds such as ${list} visit this plant for food, nectar, or shelter.`;
+    if (group === 'reptiles') return `Reptiles and amphibians including ${list} use the shelter around this species.`;
+    return `Insects and pollinators such as ${list} are closely associated with this plant.`;
+  };
+
+  const animalsSpeech = buildGroupSentence('animals', data.animals);
+  const birdsSpeech = buildGroupSentence('birds', data.birds);
+  const reptilesSpeech = buildGroupSentence('reptiles', data.reptiles);
+  const insectsSpeech = buildGroupSentence('insects', data.insects);
+
   const fullWildlifeSpeech = [
-    `${animalsLabel}: ${data.animals.slice(0, 5).join(', ')}.`,
-    `${birdsLabel}: ${data.birds.slice(0, 5).join(', ')}.`,
-    `${reptilesLabel}: ${data.reptiles.slice(0, 5).join(', ')}.`,
-    `${insectsLabel}: ${data.insects.slice(0, 5).join(', ')}.`,
-    data.howUseful
+    data.howUseful,
+    animalsSpeech,
+    birdsSpeech,
+    reptilesSpeech,
+    insectsSpeech
   ]
     .filter(Boolean)
     .join(' ');
@@ -213,7 +250,7 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
             </div>
             <SpeakSectionButton
               snippetId={`${species.id}::wl_animals`}
-              text={`${animalsLabel}: ${data.animals.slice(0, 6).join(', ')}`}
+              text={animalsSpeech || `${animalsLabel}. ${data.animals.slice(0, 6).join(', ')}`}
               currentLang={currentLang}
               tone="teal"
             />
@@ -236,7 +273,7 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
             </div>
             <SpeakSectionButton
               snippetId={`${species.id}::wl_birds`}
-              text={`${birdsLabel}: ${data.birds.slice(0, 6).join(', ')}`}
+              text={birdsSpeech || `${birdsLabel}. ${data.birds.slice(0, 6).join(', ')}`}
               currentLang={currentLang}
               tone="emerald"
             />
@@ -259,7 +296,7 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
             </div>
             <SpeakSectionButton
               snippetId={`${species.id}::wl_reptiles`}
-              text={`${reptilesLabel}: ${data.reptiles.slice(0, 6).join(', ')}`}
+              text={reptilesSpeech || `${reptilesLabel}. ${data.reptiles.slice(0, 6).join(', ')}`}
               currentLang={currentLang}
               tone="emerald"
             />
@@ -282,7 +319,7 @@ export const WildlifeDependencySection: React.FC<WildlifeDependencySectionProps>
             </div>
             <SpeakSectionButton
               snippetId={`${species.id}::wl_insects`}
-              text={`${insectsLabel}: ${data.insects.slice(0, 6).join(', ')}`}
+              text={insectsSpeech || `${insectsLabel}. ${data.insects.slice(0, 6).join(', ')}`}
               currentLang={currentLang}
               tone="amber"
             />

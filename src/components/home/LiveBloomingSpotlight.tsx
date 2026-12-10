@@ -482,7 +482,7 @@ export const LiveBloomingSpotlight: React.FC<LiveBloomingSpotlightProps> = ({
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/80 to-transparent" />
-                  <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/75 backdrop-blur-sm border border-white/15 text-[10px] font-bold text-amber-200 max-w-[90%] truncate">
+                  <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/85 border border-white/15 text-[10px] font-bold text-amber-200 max-w-[90%] truncate">
                     <span>{stage}</span>
                   </span>
                 </div>

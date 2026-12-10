@@ -282,7 +282,7 @@ export const RegionalSpeciesView: React.FC<RegionalSpeciesViewProps> = ({
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/55 to-transparent" />
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                     <span
-                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-lg backdrop-blur-md border border-white/15 ${
+                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-lg border border-white/15 ${
                         isTree
                           ? 'bg-amber-900/90 text-amber-100'
                           : isMedicinal

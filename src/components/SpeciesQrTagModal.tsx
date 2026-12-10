@@ -207,10 +207,15 @@ export const SpeciesQrTagModal: React.FC<SpeciesQrTagModalProps> = ({
       ctx.fillText('Compiled by Govind Mendhe · govind.mendhe@gmail.com', canvas.width / 2, 1340);
 
       const pngUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.download = `${species.scientificName.replace(/\s+/g, '_')}_QR_Tag.png`;
-      link.href = pngUrl;
-      link.click();
+      const { saveOrDownloadDataUrl } = await import('../utils/nativeFileExport');
+      await saveOrDownloadDataUrl(
+        pngUrl,
+        `${species.scientificName.replace(/\s+/g, '_')}_QR_Tag.png`,
+        {
+          tryNativeShare: true,
+          shareTitle: `${species.scientificName} QR Tag`
+        }
+      );
     } catch {
     } finally {
       setIsExporting(false);
@@ -220,7 +225,7 @@ export const SpeciesQrTagModal: React.FC<SpeciesQrTagModalProps> = ({
   return (
     <div
       data-no-species-swipe="true"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/82 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div

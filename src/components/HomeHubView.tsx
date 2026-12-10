@@ -1486,7 +1486,7 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
                 <div className="pointer-events-none relative h-full p-3.5 sm:p-4 flex flex-col justify-between">
                   {/* Top-Right Species Count Pill */}
                   <div className="flex items-center justify-end">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-black/55 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#061810]/88 px-2.5 py-1 rounded-full border border-white/20 tabular-nums">
                       <Icon className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                       <span>
                         {formatNum(cat.count)} {countWord}

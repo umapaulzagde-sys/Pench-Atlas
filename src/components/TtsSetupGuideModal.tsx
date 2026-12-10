@@ -100,7 +100,7 @@ export const TtsSetupGuideModal: React.FC<TtsSetupGuideModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Text-to-Speech Setup Guide"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/84 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

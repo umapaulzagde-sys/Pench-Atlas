@@ -119,16 +119,9 @@ export function clearExportedAudioHistory(): void {
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // Keep ObjectURL alive for 60s so large ZIP downloads never abort mid-save
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  void import('../utils/nativeFileExport').then(({ saveOrDownloadBlob }) =>
+    saveOrDownloadBlob(blob, filename)
+  );
 }
 
 function filterSpeciesByScope(

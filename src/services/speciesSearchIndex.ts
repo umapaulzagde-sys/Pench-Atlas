@@ -509,20 +509,184 @@ interface NormalizedSpeciesEntry {
   blob: string;
 }
 
+const SEARCH_IDB_NAME = 'pench_search_index_idb';
+const SEARCH_IDB_STORE = 'mini_index_v2';
+
+function readSearchIndexFromIdb(signature: string): Promise<string | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(SEARCH_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(SEARCH_IDB_STORE)) {
+          db.createObjectStore(SEARCH_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction(SEARCH_IDB_STORE, 'readonly');
+          const store = tx.objectStore(SEARCH_IDB_STORE);
+          const getReq = store.get('payload');
+          getReq.onsuccess = () => {
+            const val = getReq.result as { signature?: string; indexJson?: string } | undefined;
+            db.close();
+            if (val && val.signature === signature && typeof val.indexJson === 'string') {
+              resolve(val.indexJson);
+            } else {
+              resolve(null);
+            }
+          };
+          getReq.onerror = () => {
+            db.close();
+            resolve(null);
+          };
+        } catch {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function writeSearchIndexToIdb(signature: string, indexJson: string): void {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const req = indexedDB.open(SEARCH_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SEARCH_IDB_STORE)) {
+        db.createObjectStore(SEARCH_IDB_STORE);
+      }
+    };
+    req.onsuccess = () => {
+      try {
+        const db = req.result;
+        const tx = db.transaction(SEARCH_IDB_STORE, 'readwrite');
+        tx.objectStore(SEARCH_IDB_STORE).put({ signature, indexJson }, 'payload');
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => db.close();
+      } catch {}
+    };
+  } catch {}
+}
+
 class OfflineSpeciesSearchEngine {
   private miniSearch: MiniSearch<SpeciesSearchDocument> | null = null;
   private speciesById = new Map<string, GrassSpecies>();
   private normalizedEntries: NormalizedSpeciesEntry[] = [];
   private currentSignature = '';
-  private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  private indexWorker: Worker | null = null;
+  private buildInFlightSig = '';
+
+  private buildIndexInBackground(speciesList: GrassSpecies[], sig: string): void {
+    if (this.buildInFlightSig === sig) return;
+    this.buildInFlightSig = sig;
+
+    const finalizeJson = (indexJson: string, persistToStorage: boolean) => {
+      if (this.currentSignature !== sig) return;
+      try {
+        this.miniSearch = MiniSearch.loadJSON<SpeciesSearchDocument>(
+          indexJson,
+          getMiniSearchOptions()
+        );
+      } catch {
+        // Keep normalized fallback if deserialization fails
+      }
+      if (persistToStorage) {
+        writeSearchIndexToIdb(sig, indexJson);
+        if (typeof localStorage !== 'undefined' && indexJson.length < 1_800_000) {
+          try {
+            localStorage.setItem(INDEX_STORAGE_KEY, indexJson);
+            localStorage.setItem(INDEX_SIG_STORAGE_KEY, sig);
+          } catch {}
+        }
+      }
+      this.buildInFlightSig = '';
+    };
+
+    const runWorkerOrIdleBuild = () => {
+      if (this.currentSignature !== sig) {
+        this.buildInFlightSig = '';
+        return;
+      }
+
+      const docs = speciesList.map(buildSearchDocument);
+
+      if (typeof Worker !== 'undefined') {
+        try {
+          if (!this.indexWorker) {
+            this.indexWorker = new Worker(
+              new URL('../workers/speciesSearchWorker.ts', import.meta.url),
+              { type: 'module' }
+            );
+          }
+          const worker = this.indexWorker;
+          worker.onmessage = (ev: MessageEvent<{ type?: string; signature?: string; indexJson?: string }>) => {
+            if (ev.data?.type === 'built' && ev.data.signature && ev.data.indexJson) {
+              finalizeJson(ev.data.indexJson, true);
+            }
+          };
+          worker.onerror = () => {
+            try {
+              worker.terminate();
+            } catch {}
+            this.indexWorker = null;
+            this.buildInFlightSig = '';
+          };
+          worker.postMessage({ type: 'build', signature: sig, docs });
+          return;
+        } catch {
+          // Fall through to idle-sliced build if Worker creation is blocked
+        }
+      }
+
+      const scheduleIdle =
+        typeof window !== 'undefined' && 'requestIdleCallback' in window
+          ? (cb: () => void) =>
+              (window as unknown as { requestIdleCallback: (fn: () => void, opts?: { timeout: number }) => void })
+                .requestIdleCallback(cb, { timeout: 600 })
+          : (cb: () => void) => setTimeout(cb, 16);
+
+      scheduleIdle(() => {
+        if (this.currentSignature !== sig) {
+          this.buildInFlightSig = '';
+          return;
+        }
+        try {
+          const index = new MiniSearch<SpeciesSearchDocument>(getMiniSearchOptions());
+          index.addAll(docs);
+          this.miniSearch = index;
+          const serialized = JSON.stringify(index.toJSON());
+          writeSearchIndexToIdb(sig, serialized);
+        } catch {}
+        this.buildInFlightSig = '';
+      });
+    };
+
+    // Fast path 1: try IndexedDB cache asynchronously without touching main thread JSON.stringify
+    void readSearchIndexFromIdb(sig).then((cachedJson) => {
+      if (this.currentSignature !== sig) return;
+      if (cachedJson) {
+        finalizeJson(cachedJson, false);
+        return;
+      }
+      runWorkerOrIdleBuild();
+    });
+  }
 
   /**
-   * Ensures the MiniSearch full-text index & pre-normalized name table are synchronized
-   * with the current catalog without blocking UI interactions.
+   * Synchronizes the pre-normalized lookup table immediately and builds/hydrates
+   * the full MiniSearch index off the main UI thread (Web Worker + IndexedDB cache)
+   * so Android WebView startup & scrolling stay at 60 FPS.
    */
   public syncCatalog(speciesList: GrassSpecies[]): void {
     const sig = computeCatalogSignature(speciesList);
-    if (this.miniSearch && this.currentSignature === sig) {
+    if (this.currentSignature === sig && (this.miniSearch || this.buildInFlightSig === sig)) {
       return;
     }
 
@@ -550,6 +714,7 @@ class OfflineSpeciesSearchEngine {
     });
     this.currentSignature = sig;
 
+    // Fast path 0: hydrate immediately from localStorage if exact signature already persisted
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
       try {
         const storedSig = localStorage.getItem(INDEX_SIG_STORAGE_KEY);
@@ -562,34 +727,16 @@ class OfflineSpeciesSearchEngine {
           return;
         }
       } catch {
-        // Fallback to fresh in-memory build below
+        // Fall through to IndexedDB + Web Worker build
       }
     }
 
-    const index = new MiniSearch<SpeciesSearchDocument>(getMiniSearchOptions());
-    const docs = speciesList.map(buildSearchDocument);
-    index.addAll(docs);
-    this.miniSearch = index;
-
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      if (this.persistTimer) clearTimeout(this.persistTimer);
-      this.persistTimer = setTimeout(() => {
-        try {
-          if (this.currentSignature !== sig) return;
-          const serialized = JSON.stringify(index.toJSON());
-          if (serialized.length < 2_200_000) {
-            localStorage.setItem(INDEX_STORAGE_KEY, serialized);
-            localStorage.setItem(INDEX_SIG_STORAGE_KEY, sig);
-          }
-        } catch {
-          // Ignore quota errors; in-memory index remains 100% functional offline
-        }
-      }, 900);
-    }
+    this.buildIndexInBackground(speciesList, sig);
   }
 
   /**
    * Real-time, offline fuzzy + prefix + bilingual-synonym full-text search across all indexed species fields.
+   * Serves instant results via pre-normalized table if the background Web Worker index is still warming up.
    */
   public search(
     speciesList: GrassSpecies[],
@@ -600,7 +747,6 @@ class OfflineSpeciesSearchEngine {
     if (!trimmed) return [];
 
     this.syncCatalog(speciesList);
-    if (!this.miniSearch) return [];
 
     const queryTokens = tokenizeSpeciesText(trimmed);
     const searchOpts = {
@@ -618,11 +764,13 @@ class OfflineSpeciesSearchEngine {
       }
     };
 
-    // 1. High-precision AND match across all query tokens
-    let rawResults: SearchResult[] = this.miniSearch.search(trimmed, {
-      ...searchOpts,
-      combineWith: 'AND'
-    });
+    // 1. High-precision AND match across all query tokens (skipped gracefully if Web Worker is warming up)
+    let rawResults: SearchResult[] = this.miniSearch
+      ? this.miniSearch.search(trimmed, {
+          ...searchOpts,
+          combineWith: 'AND'
+        })
+      : [];
 
     // 2. Bilingual/Trilingual synonym expansion if direct query has few matches
     const expandedTerms = new Set<string>();
@@ -634,7 +782,7 @@ class OfflineSpeciesSearchEngine {
       }
     }
 
-    if (rawResults.length < 6 && expandedTerms.size > 0) {
+    if (this.miniSearch && rawResults.length < 6 && expandedTerms.size > 0) {
       const synonymQuery = Array.from(expandedTerms).join(' ');
       const synResults = this.miniSearch.search(synonymQuery, {
         ...searchOpts,
@@ -650,7 +798,7 @@ class OfflineSpeciesSearchEngine {
     }
 
     // 3. If multi-word query had no strict AND hits, gracefully fall back to OR fuzzy matching
-    if (rawResults.length === 0 && queryTokens.length > 1) {
+    if (this.miniSearch && rawResults.length === 0 && queryTokens.length > 1) {
       rawResults = this.miniSearch.search(trimmed, {
         ...searchOpts,
         combineWith: 'OR'

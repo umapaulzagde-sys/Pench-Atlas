@@ -179,7 +179,7 @@ export const SureShotIdentityCard: React.FC<SureShotIdentityCardProps> = ({
                 className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-              <div className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/55 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-emerald-500 transition-colors">
+              <div className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-[#061810]/88 border border-white/20 flex items-center justify-center text-white group-hover:bg-emerald-500 transition-colors">
                 <ZoomIn className="w-4 h-4" />
               </div>
               <div className="absolute bottom-2 left-2.5 right-2.5">

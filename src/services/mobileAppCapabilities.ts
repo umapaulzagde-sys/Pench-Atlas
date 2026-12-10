@@ -20,7 +20,7 @@ export interface AppFolderStatus {
   appVersion: string;
 }
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.0.0';
 export const APP_PACKAGE_ID = 'com.gomen.grassfieldnotebook';
 export const APP_ROOT_FOLDER = 'PenchFloraAtlas';
 export const APP_SUBFOLDERS = ['catalog', 'photos', 'observations', 'exports', 'translations'] as const;
@@ -257,31 +257,18 @@ export async function exportWorkspaceBackupFile(payload: Record<string, unknown>
     }
   } catch {}
 
-  // Try native Android Share Sheet with File attachment
+  // Native-safe Android Share Sheet -> Capacitor Filesystem -> Web download fallback
   try {
-    const file = new File([jsonText], filename, { type: 'application/json' });
-    if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({
-        title: 'Flora and Grassland (Pench) Backup',
-        text: 'Offline field workspace backup from Flora and Grassland (Pench)',
-        files: [file]
-      });
-      return 'shared';
-    }
-  } catch {}
-
-  // Fallback to direct file download into device Downloads folder
-  try {
+    const { saveOrDownloadBlob } = await import('../utils/nativeFileExport');
     const blob = new Blob([jsonText], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    return 'downloaded';
+    const res = await saveOrDownloadBlob(blob, filename, {
+      tryNativeShare: true,
+      shareTitle: 'Flora and Grassland (Pench) Backup',
+      shareText: 'Offline field workspace backup from Flora and Grassland (Pench)'
+    });
+    if (res.status === 'shared') return 'shared';
+    if (res.status === 'saved_native' || res.status === 'downloaded') return 'downloaded';
+    return 'failed';
   } catch {
     return 'failed';
   }

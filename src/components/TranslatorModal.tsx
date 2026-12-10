@@ -148,7 +148,7 @@ export const TranslatorModal: React.FC<TranslatorModalProps> = ({
   return (
     <div
       data-no-dom-translate="true"
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-black/84 flex items-center justify-center p-3 sm:p-5"
     >
       <div className="bg-[#FAF8F0] rounded-3xl max-w-lg w-full shadow-2xl border border-[#DCE5DA] overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}

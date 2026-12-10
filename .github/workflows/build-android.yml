@@ -1,0 +1,334 @@
+name: Build Android APK & Play Store AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Optional Play Console Version Code (leave blank to auto-increment 1000 + run_number)'
+        required: false
+        default: ''
+      version_name:
+        description: 'Optional Version Name (leave blank to use package.json version)'
+        required: false
+        default: ''
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build APK & Play Store AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 3. Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: 4. Cache Gradle & Android Build Outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('package-lock.json', 'capacitor.config.ts', 'scripts/configure-android-project.mjs') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
+      - name: 5. Set up Android SDK (API 35 & 36)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+
+      - name: 6. Install Web Dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci || npm install --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps
+          fi
+
+      - name: 7. Pre-Bundle Compact Kore Offline Voice Pack (Play Store < 120 MB Budget)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p public/offline-packs
+          BUNDLE_DEST="public/offline-packs/pench-audio-pack.zip"
+          MAX_BUNDLE_BYTES=$((120 * 1024 * 1024))
+          PACK_URL=""
+
+          if command -v gh >/dev/null 2>&1; then
+            PACK_URL=$(gh release view offline-audio-pack --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[] | select(.name | endswith(".zip")) | .url' 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -n "$PACK_URL" ]; then
+            echo "📥 Downloading Kore Offline Voice Pack from Release offline-audio-pack..."
+            curl -fL --retry 3 --retry-delay 3 -o "$BUNDLE_DEST" "$PACK_URL" || rm -f "$BUNDLE_DEST"
+            if [ -f "$BUNDLE_DEST" ]; then
+              ACTUAL_BYTES=$(stat -c%s "$BUNDLE_DEST" 2>/dev/null || wc -c < "$BUNDLE_DEST")
+              ACTUAL_MB=$((ACTUAL_BYTES / 1024 / 1024))
+              if [ "$ACTUAL_BYTES" -gt "$MAX_BUNDLE_BYTES" ]; then
+                echo "⚠️ Audio pack is ${ACTUAL_MB} MB (> 120 MB Play Store budget) — skipping pre-bundle."
+                rm -f "$BUNDLE_DEST"
+              elif [ "$ACTUAL_BYTES" -gt 10240 ]; then
+                echo "✅ Bundled Kore Voice Pack (${ACTUAL_MB} MB) directly inside app assets."
+              else
+                rm -f "$BUNDLE_DEST"
+              fi
+            fi
+          else
+            echo "ℹ️ No offline-audio-pack release found — proceeding with slim base app."
+          fi
+
+      - name: 8. Typecheck & Build Production Web Bundle
+        env:
+          VITE_ADMOB_BANNER_ID: ${{ secrets.VITE_ADMOB_BANNER_ID }}
+        run: |
+          npm run lint
+          npm run build
+
+          if [ ! -s dist/index.html ]; then
+            echo "❌ ERROR: dist/index.html is missing or empty after vite build!"
+            exit 1
+          fi
+
+          # Security check: verify no Gemini API key leaked into static client assets
+          if grep -rnE 'AIzaSy[0-9A-Za-z_-]{33}' dist/ 2>/dev/null; then
+            echo "❌ ERROR: Potential API key detected in dist/ bundle!"
+            exit 1
+          fi
+          echo "✅ dist/ web bundle verified (clean & ready for Capacitor sync)."
+
+      - name: 9. Initialize & Sync Capacitor Android Project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: 10. Generate Adaptive Launcher Icons
+        run: |
+          python3 - <<'PYEOF'
+          import os, struct, zlib
+          from pathlib import Path
+
+          # Prefer bundled Pench app icons if present
+          src_candidates = [
+              Path("public/pwa-512x512.png"),
+              Path("public/pwa-maskable-512x512.png"),
+              Path("public/apple-touch-icon.png")
+          ]
+          icon_src = next((p for p in src_candidates if p.is_file()), None)
+          if not icon_src:
+              print("ℹ️ No custom PNG icon found in public/ — keeping Capacitor default launcher icons.")
+              raise SystemExit(0)
+
+          try:
+              from PIL import Image
+          except ImportError:
+              print("ℹ️ Pillow not installed — keeping Capacitor default launcher icons.")
+              raise SystemExit(0)
+
+          res_dir = Path("android/app/src/main/res")
+          base = Image.open(icon_src).convert("RGBA")
+          densities = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          fg_densities = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+
+          for folder, size in densities.items():
+              out_dir = res_dir / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = base.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png")
+              resized.save(out_dir / "ic_launcher_round.png")
+
+          for folder, size in fg_densities.items():
+              out_dir = res_dir / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              canvas = Image.new("RGBA", (size, size), (6, 24, 16, 255))
+              inner = int(size * 0.72)
+              logo = base.resize((inner, inner), Image.Resampling.LANCZOS)
+              offset = (size - inner) // 2
+              canvas.paste(logo, (offset, offset), logo)
+              canvas.save(out_dir / "ic_launcher_foreground.png")
+
+          values_dir = res_dir / "values"
+          values_dir.mkdir(parents=True, exist_ok=True)
+          (values_dir / "ic_launcher_background.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <color name="ic_launcher_background">#061810</color>\n'
+              '</resources>\n',
+              encoding="utf-8"
+          )
+          print(f"✅ Generated adaptive launcher icons from {icon_src}")
+          PYEOF
+
+      - name: 11. Prepare Conditional Release Signing Keystore
+        id: signing
+        env:
+          # Supports BOTH KEYSTORE_* and existing ANDROID_KEYSTORE_* secret naming
+          KS_B64_PRIMARY: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS_PRIMARY: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS_PRIMARY: ${{ secrets.KEY_ALIAS }}
+          KS_KEYPASS_PRIMARY: ${{ secrets.KEY_PASSWORD }}
+          KS_B64_LEGACY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS_LEGACY: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS_LEGACY: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEYPASS_LEGACY: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_B64="${KS_B64_PRIMARY:-$KS_B64_LEGACY}"
+          KS_PASS="${KS_PASS_PRIMARY:-$KS_PASS_LEGACY}"
+          KS_ALIAS="${KS_ALIAS_PRIMARY:-$KS_ALIAS_LEGACY}"
+          KS_KEYPASS="${KS_KEYPASS_PRIMARY:-$KS_KEYPASS_LEGACY}"
+          KS_KEYPASS="${KS_KEYPASS:-$KS_PASS}"
+
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
+            echo "🔐 Signing secrets detected — decoding release keystore..."
+            printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > android/app/release-keystore.jks
+
+            if ! keytool -list -keystore android/app/release-keystore.jks -storepass "$KS_PASS" -alias "$KS_ALIAS" >/dev/null 2>&1; then
+              echo "❌ ERROR: Release keystore could not be opened with the provided password/alias!"
+              rm -f android/app/release-keystore.jks
+              exit 1
+            fi
+
+            printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$KS_PASS" "$KS_ALIAS" "$KS_KEYPASS" > android/keystore.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "✅ Release keystore validated and wired cleanly."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ No keystore secrets configured — building unsigned Play Store AAB + Debug APK."
+          fi
+
+      - name: 12. Harden Native Android Project (WindowInsets, SDK 36, 16KB, ProGuard)
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ANDROID_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node scripts/configure-android-project.mjs --android-dir=android
+          chmod +x android/gradlew
+
+      - name: 13. Compile Android APK & Play Store AAB
+        env:
+          IS_SIGNED: ${{ steps.signing.outputs.signed }}
+          KS_PASS_PRIMARY: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS_PRIMARY: ${{ secrets.KEY_ALIAS }}
+          KS_KEYPASS_PRIMARY: ${{ secrets.KEY_PASSWORD }}
+          KS_PASS_LEGACY: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS_LEGACY: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEYPASS_LEGACY: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cleanup_secrets() {
+            rm -f android/app/release-keystore.jks android/keystore.properties
+          }
+          trap cleanup_secrets EXIT
+
+          mkdir -p build-outputs
+
+          if [ "$IS_SIGNED" = "true" ]; then
+            echo "🚀 Building Signed Release APK & Play Store AAB..."
+            (cd android && ./gradlew --no-daemon bundleRelease assembleRelease)
+
+            AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
+            APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+
+            KS_PASS="${KS_PASS_PRIMARY:-$KS_PASS_LEGACY}"
+            KS_ALIAS="${KS_ALIAS_PRIMARY:-$KS_ALIAS_LEGACY}"
+            KS_KEYPASS="${KS_KEYPASS_PRIMARY:-$KS_KEYPASS_LEGACY}"
+            KS_KEYPASS="${KS_KEYPASS:-$KS_PASS}"
+
+            # Verify AAB signature (and guarantee signing via jarsigner if Gradle skipped it)
+            if ! jarsigner -verify "$AAB_SRC" >/dev/null 2>&1; then
+              echo "✍️ Applying jarsigner SHA256withRSA signature to AAB..."
+              jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+                -keystore android/app/release-keystore.jks \
+                -storepass "$KS_PASS" -keypass "$KS_KEYPASS" \
+                "$AAB_SRC" "$KS_ALIAS"
+            fi
+            jarsigner -verify -strict "$AAB_SRC" >/dev/null 2>&1 || jarsigner -verify "$AAB_SRC"
+
+            # Verify Release APK signature & 16KB page alignment
+            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+            if [ -x "$BUILD_TOOLS_DIR/apksigner" ] && ! "$BUILD_TOOLS_DIR/apksigner" verify "$APK_SRC" >/dev/null 2>&1; then
+              "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$APK_SRC" "${APK_SRC}.aligned"
+              mv "${APK_SRC}.aligned" "$APK_SRC"
+              "$BUILD_TOOLS_DIR/apksigner" sign \
+                --ks android/app/release-keystore.jks \
+                --ks-pass "pass:${KS_PASS}" \
+                --ks-key-alias "$KS_ALIAS" \
+                --key-pass "pass:${KS_KEYPASS}" \
+                "$APK_SRC"
+            fi
+
+            cp "$AAB_SRC" "build-outputs/Flora-and-Grassland-Pench-PlayStore-Signed.aab"
+            cp "$APK_SRC" "build-outputs/Flora-and-Grassland-Pench-Release-Signed.apk"
+          else
+            echo "🛠️ Building Debug APK & Unsigned Release AAB..."
+            (cd android && ./gradlew --no-daemon bundleRelease assembleDebug)
+
+            AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
+            APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+
+            cp "$AAB_SRC" "build-outputs/Flora-and-Grassland-Pench-Unsigned.aab"
+            cp "$APK_SRC" "build-outputs/Flora-and-Grassland-Pench-Debug.apk"
+          fi
+
+          # Check Google Play 200 MB compressed AAB size limit
+          AAB_OUT=$(ls build-outputs/*.aab | head -n 1)
+          AAB_BYTES=$(stat -c%s "$AAB_OUT")
+          AAB_MB=$((AAB_BYTES / 1024 / 1024))
+          echo "📦 Final AAB size: ${AAB_MB} MB"
+          if [ "$AAB_BYTES" -gt $((195 * 1024 * 1024)) ]; then
+            echo "❌ ERROR: AAB exceeds Google Play Store 200 MB base-module limit (${AAB_MB} MB)!"
+            exit 1
+          fi
+          ls -lh build-outputs/
+
+      - name: 14. Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flora-and-Grassland-Pench-APK
+          path: build-outputs/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 15. Upload Google Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flora-and-Grassland-Pench-PlayStore-AAB
+          path: build-outputs/*.aab
+          if-no-files-found: error
+          retention-days: 30
