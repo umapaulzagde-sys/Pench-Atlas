@@ -1,0 +1,2354 @@
+/**
+ * UniversalAudioPlayer — Cross-Device Android WebView & Web Audio / TTS Engine
+ *
+ * Engineered for 100% reliable pronunciation & voice guide playback across ALL Android devices,
+ * including older tablets like Samsung Galaxy Tab A7 Lite (SM-T220, Android 11–13 WebView)
+ * as well as modern Android 14/15/16 phones and desktop browsers.
+ *
+ * Architecture:
+ *  0. Synchronous User-Gesture Unlock:
+ *     Single global reusable `window.__appAudio` (HTMLAudioElement) + `AudioContext` unlocked
+ *     synchronously on first touchstart/pointerdown/click AND before every async play call.
+ *  1. Tier 1 — Offline Cached Audio (Capacitor.convertFileSrc URI / IndexedDB FileReader Data URL /
+ *     Bundled APK MP3/WAV). Automatically skips unsupported codecs (.ogg/.opus) on older WebViews.
+ *  2. Tier 2 — Online HTTPS MP3 Stream Fallback (universal audio/mpeg over https:// when online
+ *     & offline clip missing/unplayable; auto-caches locally for future offline use).
+ *  3. Tier 3 — Smart Cross-Device TTS Fallback (safe runtime Capacitor TextToSpeech bridge +
+ *     window.speechSynthesis with 500ms voiceschanged wait, mr-IN -> hi-IN -> en-IN -> voices[0]
+ *     priority, cancel()-before-speak queue flush, rate=0.9, volume=1.0).
+ *  4. Never Fails Silently:
+ *     Emits localized, actionable error guidance if all 3 tiers fail (e.g. muted volume or
+ *     missing offline TTS data), and provides a full Settings "Test Audio / ऑडिओ तपासा" diagnostic.
+ */
+
+import { Capacitor } from '@capacitor/core';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { Language } from '../types';
+import {
+  getOfflineVoiceClip,
+  saveOfflineVoiceClip,
+  hasOfflineVoiceClip,
+  hydrateOfflineVoiceKeyIndex,
+  isOfflineVoiceKeyIndexHydrated,
+  hasOfflineVoiceClipSync,
+  clearOfflineVoiceKeyIndex
+} from './offlineVoiceVault';
+import {
+  NATIVE_MEDIA_UPDATED_EVENT,
+  readNativeAudioFileBytes,
+  getNativeAudioWebViewSrc,
+  hasNativeAudioFileSync
+} from './nativeStorage';
+import { fetchCommunitySpeciesAudio } from './communitySpeciesAudio';
+import { getAudioPackZipUrl, isStandaloneApkMode } from '../config/offlineMediaConfig';
+import {
+  AI_VOICE_PCM_SAMPLE_RATE,
+  pcm16ToWavBytes,
+  wavOrPcmToRawPcm
+} from '../utils/wavAudioHelper';
+import {
+  formatExpressiveSpeechText,
+  splitIntoFluentParagraphChunks
+} from '../utils/botanicalSpeechHelper';
+import { forestSoundscape } from './forestSoundscape';
+
+export type AiVoicePersona = 'Kore' | 'Puck' | 'Charon';
+export type AiVoiceStatus = 'idle' | 'connecting' | 'playing' | 'awaiting_gesture';
+export type AiVoiceEngine = 'ai_stream' | 'offline_ai_vault' | 'offline_speech' | null;
+export type AiSpeechSpeed = 0.85 | 1 | 1.15;
+export type AiBriefingMode = 'full' | 'quick';
+
+export interface AiVoiceSnapshot {
+  status: AiVoiceStatus;
+  activeSpeciesId: string | null;
+  activeSnippetId: string | null;
+  activeParagraphIndex: number;
+  engine: AiVoiceEngine;
+  voicePersona: AiVoicePersona;
+  autoPlayEnabled: boolean;
+  speechRateMultiplier: AiSpeechSpeed;
+  briefingMode: AiBriefingMode;
+  isCurrentSavedOffline: boolean;
+  quotaLimited: boolean;
+  errorMessage: string | null;
+}
+
+export interface AudioDiagnosticReport {
+  mp3EngineOk: boolean;
+  mp3DetailMr: string;
+  mp3DetailHi: string;
+  mp3DetailEn: string;
+  ttsEngineOk: boolean;
+  activeEngineLabel: string;
+  activeVoiceLabel: string;
+  detectedVoiceCount: number;
+  hasMarathiVoice: boolean;
+  hasHindiVoice: boolean;
+  hasEnglishVoice: boolean;
+  offlinePackSource: 'extracted_pack' | 'bundled_audio' | 'online_mp3' | 'tts_only';
+  summaryMr: string;
+  summaryHi: string;
+  summaryEn: string;
+}
+
+type Listener = (snapshot: AiVoiceSnapshot) => void;
+
+interface NativeTtsVoice {
+  voiceURI?: string;
+  name?: string;
+  lang?: string;
+  localService?: boolean;
+}
+
+interface RuntimeCapacitorTtsPlugin {
+  speak: (options: {
+    text: string;
+    lang?: string;
+    rate?: number;
+    pitch?: number;
+    volume?: number;
+    category?: string;
+    voice?: number;
+  }) => Promise<void>;
+  stop: () => Promise<void>;
+  getSupportedVoices?: () => Promise<{ voices?: NativeTtsVoice[] }>;
+}
+
+declare global {
+  interface Window {
+    __appAudio?: HTMLAudioElement;
+    __appAudioContext?: AudioContext;
+  }
+}
+
+const AUTO_PLAY_KEY = 'pench_auto_voice_guide_v1';
+const VOICE_PERSONA_KEY = 'pench_ai_voice_persona_v1';
+const SPEECH_SPEED_KEY = 'pench_voice_speed_mult_v1';
+const BRIEFING_MODE_KEY = 'pench_voice_briefing_mode_v1';
+const PCM_SAMPLE_RATE = AI_VOICE_PCM_SAMPLE_RATE;
+const FAVOURITE_VOICE: AiVoicePersona = 'Kore';
+
+// Tiny 44-byte + 4-sample silent PCM WAV data URI used strictly to prime window.__appAudio on first user gesture
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+function getLocalizedAudioError(lang: Language): string {
+  if (lang === 'mr') {
+    return 'आवाज सुरू होऊ शकला नाही — कृपया डिव्हाइसचा मीडिया व्हॉल्यूम तपासा किंवा सेटिंग्जमधून ऑफलाइन ऑडिओ पॅक / TTS आवाज डाउनलोड करा.';
+  }
+  if (lang === 'hi') {
+    return 'ऑडियो नहीं चल सका — कृपया डिवाइस का मीडिया वॉल्यूम जांचें या सेटिंग्स से ऑफ़लाइन ऑडियो पैक / TTS आवाज़ डाउनलोड करें।';
+  }
+  return 'Audio could not play — please check your device media volume or download offline voice data / audio pack in Settings.';
+}
+
+/**
+ * Compatibility fetch timeout using standard AbortController (works on Android 11/12 WebViews
+ * where AbortSignal.timeout is unavailable).
+ */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    try {
+      controller.abort();
+    } catch {}
+  }, timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Converts a Blob into a base64 Data URL via FileReader (`data:audio/mpeg;base64,...`)
+ * so older Android WebViews (SM-T220) play offline audio without `blob:` or `file://` errors.
+ */
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('FileReader did not produce a valid data URL'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Generates a short, pleasant 220ms confirmation chime WAV Blob (440Hz + 660Hz soft envelope)
+ * for the Settings "Test Audio / ऑडिओ तपासा" diagnostic without requiring external files.
+ */
+function createDiagnosticChimeWavBlob(): Blob {
+  const sampleRate = 22050;
+  const durationSec = 0.24;
+  const numSamples = Math.floor(sampleRate * durationSec);
+  const pcm = new Uint8Array(numSamples * 2);
+  const view = new DataView(pcm.buffer);
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    const env = Math.sin(Math.PI * (i / numSamples));
+    const sample =
+      (Math.sin(2 * Math.PI * 523.25 * t) * 0.55 + Math.sin(2 * Math.PI * 659.25 * t) * 0.35) *
+      env *
+      0.32;
+    view.setInt16(i * 2, Math.max(-32767, Math.min(32767, Math.round(sample * 32767))), true);
+  }
+  const wav = pcm16ToWavBytes(pcm, sampleRate);
+  return new Blob([wav.slice().buffer], { type: 'audio/wav' });
+}
+
+/**
+ * Safely resolves the native Capacitor TextToSpeech bridge at runtime without crashing
+ * if the plugin is absent or unavailable on web/older runtimes.
+ */
+function getSafeNativeTtsPlugin(): RuntimeCapacitorTtsPlugin | null {
+  try {
+    if (!Capacitor.isNativePlatform()) return null;
+  } catch {
+    return null;
+  }
+  try {
+    const winPlugin = (window as unknown as {
+      Capacitor?: { Plugins?: { TextToSpeech?: RuntimeCapacitorTtsPlugin } };
+    })?.Capacitor?.Plugins?.TextToSpeech;
+    if (winPlugin && typeof winPlugin.speak === 'function') {
+      return winPlugin;
+    }
+  } catch {}
+  try {
+    if (TextToSpeech && typeof TextToSpeech.speak === 'function') {
+      return TextToSpeech as unknown as RuntimeCapacitorTtsPlugin;
+    }
+  } catch {}
+  return null;
+}
+
+class UniversalAudioPlayerService {
+  private audioCtx: AudioContext | null = null;
+  private activeSources: Set<AudioBufferSourceNode> = new Set();
+  private htmlAudioUnlocked = false;
+  private isHtmlAudioPlaying = false;
+  private abortController: AbortController | null = null;
+  private offlinePauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private speechKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
+  private ttsWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  private nativeVoicesCache: NativeTtsVoice[] | null = null;
+  private playbackToken = 0;
+  private nextStartTime = 0;
+  private streamFinished = false;
+  private pcmMemoryCache = new Map<string, Uint8Array>();
+  private bundledAudioMissCache = new Set<string>();
+  private onlineMp3MissCache = new Set<string>();
+  private bundledAudioAvailability: 'unknown' | 'available' | 'absent' = 'unknown';
+  private listeners = new Set<Listener>();
+  private pendingReplayArgs: {
+    speciesId: string;
+    text: string;
+    lang: Language;
+    voiceName?: AiVoicePersona;
+  } | null = null;
+  private gestureHookAttached = false;
+  private activeLang: Language | null = null;
+  private isNativeTtsSpeaking = false;
+  private nativeStopPromise: Promise<void> | null = null;
+
+  private state: AiVoiceSnapshot = {
+    status: 'idle',
+    activeSpeciesId: null,
+    activeSnippetId: null,
+    activeParagraphIndex: -1,
+    engine: null,
+    voicePersona: this.readSavedPersona(),
+    autoPlayEnabled: this.readSavedAutoPlay(),
+    speechRateMultiplier: this.readSavedSpeechSpeed(),
+    briefingMode: this.readSavedBriefingMode(),
+    isCurrentSavedOffline: false,
+    quotaLimited: false,
+    errorMessage: null
+  };
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      // Pre-create the single reusable global HTMLAudioElement
+      this.getSharedAudioElement();
+
+      // Pre-warm IndexedDB Kore key index + device TTS voices so first tile click plays immediately
+      void hydrateOfflineVoiceKeyIndex();
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.getVoices?.();
+        } catch {}
+      }
+
+      const nativeTts = getSafeNativeTtsPlugin();
+      if (nativeTts?.getSupportedVoices) {
+        void nativeTts
+          .getSupportedVoices()
+          .then((res) => {
+            if (Array.isArray(res?.voices)) {
+              this.nativeVoicesCache = res.voices;
+            }
+          })
+          .catch(() => {});
+      }
+
+      // Attach global first-interaction synchronous unlock listeners (critical for SM-T220 WebView)
+      const firstGestureUnlock = () => {
+        this.unlockAudio();
+      };
+      window.addEventListener('touchstart', firstGestureUnlock, { passive: true, capture: true, once: true });
+      window.addEventListener('pointerdown', firstGestureUnlock, { passive: true, capture: true, once: true });
+      window.addEventListener('click', firstGestureUnlock, { passive: true, capture: true, once: true });
+
+      // Pre-probe bundled static Kore audio once on startup
+      void this.probeBundledAudioAvailability();
+
+      window.addEventListener(NATIVE_MEDIA_UPDATED_EVENT, (ev: Event) => {
+        const detail = (ev as CustomEvent<{ kind?: string }>).detail;
+        if (!detail?.kind || detail.kind === 'audio') {
+          this.pcmMemoryCache.clear();
+          this.bundledAudioMissCache.clear();
+          this.onlineMp3MissCache.clear();
+          this.bundledAudioAvailability = 'unknown';
+          clearOfflineVoiceKeyIndex();
+          void hydrateOfflineVoiceKeyIndex();
+          void this.probeBundledAudioAvailability();
+        }
+      });
+
+      // Smart Auto-Pause when app is backgrounded or screen locks
+      const handleAppBackground = () => {
+        if (this.state.status === 'playing' || this.state.status === 'connecting') {
+          this.stop();
+        }
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          handleAppBackground();
+        }
+      });
+      window.addEventListener('pagehide', handleAppBackground);
+    }
+  }
+
+  private getSharedAudioElement(): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
+    if (!window.__appAudio) {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.volume = 1.0;
+      (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+      window.__appAudio = audio;
+    }
+    return window.__appAudio;
+  }
+
+  private readSavedAutoPlay(): boolean {
+    try {
+      const raw = localStorage.getItem(AUTO_PLAY_KEY);
+      if (raw === null) return true;
+      return raw === 'true';
+    } catch {
+      return true;
+    }
+  }
+
+  private readSavedSpeechSpeed(): AiSpeechSpeed {
+    try {
+      const raw = Number(localStorage.getItem(SPEECH_SPEED_KEY));
+      if (raw === 0.85 || raw === 1 || raw === 1.15) return raw;
+    } catch {}
+    return 1;
+  }
+
+  private readSavedBriefingMode(): AiBriefingMode {
+    try {
+      const raw = localStorage.getItem(BRIEFING_MODE_KEY);
+      if (raw === 'quick' || raw === 'full') return raw;
+    } catch {}
+    return 'full';
+  }
+
+  private readSavedPersona(): AiVoicePersona {
+    try {
+      localStorage.setItem(VOICE_PERSONA_KEY, FAVOURITE_VOICE);
+    } catch {}
+    return FAVOURITE_VOICE;
+  }
+
+  private emit() {
+    const snap = { ...this.state };
+    this.listeners.forEach((fn) => {
+      try {
+        fn(snap);
+      } catch {}
+    });
+  }
+
+  private setState(partial: Partial<AiVoiceSnapshot>) {
+    const prevPlaying = this.state.status === 'playing';
+    this.state = { ...this.state, ...partial };
+    const nowPlaying = this.state.status === 'playing';
+    if (prevPlaying !== nowPlaying) {
+      forestSoundscape.setDucked(nowPlaying);
+    }
+    this.emit();
+  }
+
+  public getSnapshot(): AiVoiceSnapshot {
+    return { ...this.state };
+  }
+
+  public clearError(): void {
+    if (this.state.errorMessage) {
+      this.setState({ errorMessage: null });
+    }
+  }
+
+  public setSpeechRateMultiplier(mult: AiSpeechSpeed) {
+    const safe: AiSpeechSpeed = mult === 0.85 || mult === 1.15 ? mult : 1;
+    try {
+      localStorage.setItem(SPEECH_SPEED_KEY, String(safe));
+    } catch {}
+    const audio = this.getSharedAudioElement();
+    if (audio && this.isHtmlAudioPlaying) {
+      try {
+        audio.playbackRate = safe;
+      } catch {}
+    }
+    this.activeSources.forEach((src) => {
+      try {
+        src.playbackRate.value = safe;
+      } catch {}
+    });
+    this.setState({ speechRateMultiplier: safe });
+  }
+
+  public setBriefingMode(mode: AiBriefingMode) {
+    const safe: AiBriefingMode = mode === 'quick' ? 'quick' : 'full';
+    try {
+      localStorage.setItem(BRIEFING_MODE_KEY, safe);
+    } catch {}
+    this.setState({ briefingMode: safe });
+  }
+
+  public isActiveFor(speciesId: string, lang: Language): boolean {
+    return (
+      this.state.activeSpeciesId === speciesId &&
+      this.activeLang === lang &&
+      (this.state.status === 'playing' || this.state.status === 'connecting')
+    );
+  }
+
+  public subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    listener({ ...this.state });
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public setAutoPlayEnabled(enabled: boolean) {
+    try {
+      localStorage.setItem(AUTO_PLAY_KEY, String(enabled));
+    } catch {}
+    this.setState({ autoPlayEnabled: enabled });
+    if (!enabled) {
+      this.stop();
+    }
+  }
+
+  public setVoicePersona(_persona: AiVoicePersona) {
+    try {
+      localStorage.setItem(VOICE_PERSONA_KEY, FAVOURITE_VOICE);
+    } catch {}
+    this.setState({ voicePersona: FAVOURITE_VOICE });
+  }
+
+  public async checkOfflineSaved(speciesId: string, lang: Language): Promise<boolean> {
+    const nativeUri = await getNativeAudioWebViewSrc(speciesId, lang).catch(() => null);
+    if (nativeUri) return true;
+    const nativeBytes = await readNativeAudioFileBytes(speciesId, lang).catch(() => null);
+    if (nativeBytes && nativeBytes.byteLength > 200) return true;
+    return hasOfflineVoiceClip(speciesId, lang);
+  }
+
+  public async prefetchToOfflineVault(
+    speciesId: string,
+    _text: string,
+    lang: Language,
+    _voiceName?: AiVoicePersona
+  ): Promise<boolean> {
+    const already = await getOfflineVoiceClip(speciesId, lang, FAVOURITE_VOICE);
+    if (already && already.byteLength > 200) return true;
+    const bundled = await this.tryReadBundledStaticAudio(speciesId, lang);
+    if (bundled && bundled.byteLength > 200) {
+      if (this.state.activeSpeciesId === speciesId) {
+        this.setState({ isCurrentSavedOffline: true });
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Synchronous User-Gesture Unlock (Critical for SM-T220 Android 11–13 WebView):
+   * - Resumes global AudioContext (with hardware-rate fallback if 24kHz is rejected)
+   * - Calls `window.__appAudio.load()` on the shared HTMLAudioElement synchronously inside the tap
+   * - Pre-warms `window.speechSynthesis.getVoices()`
+   */
+  public unlockAudio(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices?.();
+      } catch {}
+    }
+
+    // Unlock the single global HTMLAudioElement synchronously inside the user gesture
+    const sharedAudio = this.getSharedAudioElement();
+    if (sharedAudio && !this.htmlAudioUnlocked && !this.isHtmlAudioPlaying) {
+      try {
+        sharedAudio.muted = true;
+        sharedAudio.src = SILENT_WAV_DATA_URI;
+        sharedAudio.load();
+        const primePromise = sharedAudio.play();
+        if (primePromise && typeof primePromise.then === 'function') {
+          primePromise
+            .then(() => {
+              if (!this.isHtmlAudioPlaying) {
+                try {
+                  sharedAudio.pause();
+                } catch {}
+                sharedAudio.muted = false;
+                sharedAudio.volume = 1.0;
+              }
+              this.htmlAudioUnlocked = true;
+            })
+            .catch(() => {
+              if (!this.isHtmlAudioPlaying) {
+                sharedAudio.muted = false;
+                sharedAudio.volume = 1.0;
+              }
+            });
+        } else {
+          sharedAudio.muted = false;
+          sharedAudio.volume = 1.0;
+          this.htmlAudioUnlocked = true;
+        }
+      } catch {
+        try {
+          sharedAudio.muted = false;
+          sharedAudio.volume = 1.0;
+        } catch {}
+      }
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!this.audioCtx) {
+      if (window.__appAudioContext && window.__appAudioContext.state !== 'closed') {
+        this.audioCtx = window.__appAudioContext;
+      } else {
+        try {
+          this.audioCtx = new AudioCtx({ sampleRate: PCM_SAMPLE_RATE });
+        } catch {
+          // Older Samsung tablets may reject custom sampleRate — fall back to hardware rate cleanly
+          try {
+            this.audioCtx = new AudioCtx();
+          } catch {
+            this.audioCtx = null;
+          }
+        }
+        if (this.audioCtx) {
+          window.__appAudioContext = this.audioCtx;
+        }
+      }
+    }
+
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
+    }
+    return this.audioCtx;
+  }
+
+  public stop() {
+    this.playbackToken += 1;
+    this.pendingReplayArgs = null;
+    this.activeLang = null;
+
+    if (this.offlinePauseTimer) {
+      clearTimeout(this.offlinePauseTimer);
+      this.offlinePauseTimer = null;
+    }
+
+    if (this.speechKeepAliveTimer) {
+      clearInterval(this.speechKeepAliveTimer);
+      this.speechKeepAliveTimer = null;
+    }
+
+    if (this.ttsWatchdogTimer) {
+      clearTimeout(this.ttsWatchdogTimer);
+      this.ttsWatchdogTimer = null;
+    }
+
+    if (this.abortController) {
+      try {
+        this.abortController.abort();
+      } catch {}
+      this.abortController = null;
+    }
+
+    this.activeSources.forEach((src) => {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {}
+    });
+    this.activeSources.clear();
+
+    const sharedAudio = this.getSharedAudioElement();
+    if (sharedAudio && this.isHtmlAudioPlaying) {
+      this.isHtmlAudioPlaying = false;
+      try {
+        sharedAudio.onended = null;
+        sharedAudio.onerror = null;
+        sharedAudio.onpause = null;
+        sharedAudio.pause();
+        sharedAudio.currentTime = 0;
+      } catch {}
+    }
+
+    this.nextStartTime = 0;
+    this.streamFinished = true;
+
+    const nativeTts = getSafeNativeTtsPlugin();
+    if (nativeTts && this.isNativeTtsSpeaking) {
+      this.isNativeTtsSpeaking = false;
+      try {
+        const stopTask = nativeTts
+          .stop()
+          .catch(() => {})
+          .finally(() => {
+            if (this.nativeStopPromise === stopTask) {
+              this.nativeStopPromise = null;
+            }
+          });
+        this.nativeStopPromise = stopTask;
+      } catch {}
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+
+    this.setState({
+      status: 'idle',
+      activeSpeciesId: null,
+      activeSnippetId: null,
+      activeParagraphIndex: -1,
+      engine: null,
+      errorMessage: null
+    });
+  }
+
+  private detectEncodedAudioMime(bytes: Uint8Array): string | null {
+    if (!bytes || bytes.byteLength < 16) return null;
+    // WAV: "RIFF....WAVE"
+    if (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x41 &&
+      bytes[10] === 0x56 &&
+      bytes[11] === 0x45
+    ) {
+      return 'audio/wav';
+    }
+    // MP3: ID3 tag or MPEG frame sync
+    if (
+      (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) ||
+      (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)
+    ) {
+      return 'audio/mpeg';
+    }
+    // OGG / Opus: "OggS"
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
+      return 'audio/ogg';
+    }
+    // MP4 / M4A: "ftyp" at offset 4
+    if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+      return 'audio/mp4';
+    }
+    // WebM: EBML header
+    if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+      return 'audio/webm';
+    }
+    return null;
+  }
+
+  /**
+   * Checks whether this WebView's HTMLAudioElement actually supports the codec.
+   * Prevents silent MediaError failures on SM-T220 for .ogg/.opus/.webm files.
+   */
+  private isMimeSupportedByWebView(mime: string): boolean {
+    const audio = this.getSharedAudioElement();
+    if (!audio || typeof audio.canPlayType !== 'function') return true;
+    const normalized = mime.toLowerCase();
+    if (normalized === 'audio/mpeg' || normalized === 'audio/wav') return true;
+    try {
+      return audio.canPlayType(normalized) !== '';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Plays any WebView-safe URL (`data:audio/mpeg;base64,...`, `https://...`, or
+   * `Capacitor.convertFileSrc(...)`) on the single unlocked global `window.__appAudio`.
+   * Returns `true` if playback started successfully, or `false` so the caller can
+   * immediately fall back to the next tier (zero silent failures).
+   */
+  private async playSourceOnGlobalAudio(params: {
+    src: string;
+    speciesId: string | null;
+    snippetId?: string | null;
+    token: number;
+    engine: 'ai_stream' | 'offline_ai_vault';
+    isSavedOffline: boolean;
+  }): Promise<boolean> {
+    const { src, speciesId, snippetId = null, token, engine, isSavedOffline } = params;
+    const audio = this.getSharedAudioElement();
+    if (!audio || token !== this.playbackToken) return false;
+
+    const rateMult = this.state.speechRateMultiplier || 1;
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finishStart = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(startTimeout);
+        resolve(ok);
+      };
+
+      const startTimeout = setTimeout(() => {
+        if (!settled) {
+          this.isHtmlAudioPlaying = false;
+          try {
+            audio.onended = null;
+            audio.onerror = null;
+            audio.onpause = null;
+            audio.pause();
+          } catch {}
+          finishStart(false);
+        }
+      }, 4500);
+
+      const resetIdle = () => {
+        this.isHtmlAudioPlaying = false;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onpause = null;
+        if (token === this.playbackToken) {
+          this.setState({
+            status: 'idle',
+            activeSpeciesId: null,
+            activeSnippetId: null,
+            activeParagraphIndex: -1,
+            engine: null
+          });
+        }
+      };
+
+      try {
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onpause = null;
+        audio.pause();
+        audio.muted = false;
+        audio.volume = 1.0;
+        audio.src = src;
+        audio.playbackRate = rateMult;
+        audio.load();
+
+        audio.onended = () => {
+          finishStart(true);
+          resetIdle();
+        };
+
+        audio.onerror = () => {
+          this.isHtmlAudioPlaying = false;
+          audio.onended = null;
+          audio.onerror = null;
+          audio.onpause = null;
+          if (!settled) {
+            finishStart(false);
+          } else {
+            resetIdle();
+          }
+        };
+
+        audio.onpause = () => {
+          // Cleanly reset UI if system audio focus / media control paused playback externally
+          if (settled && token === this.playbackToken && audio.ended) {
+            resetIdle();
+          }
+        };
+
+        this.isHtmlAudioPlaying = true;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              if (token !== this.playbackToken) {
+                try {
+                  audio.pause();
+                } catch {}
+                this.isHtmlAudioPlaying = false;
+                finishStart(false);
+                return;
+              }
+              this.htmlAudioUnlocked = true;
+              this.setState({
+                status: 'playing',
+                activeSpeciesId: speciesId,
+                activeSnippetId: snippetId,
+                engine,
+                isCurrentSavedOffline: isSavedOffline,
+                quotaLimited: false,
+                errorMessage: null
+              });
+              finishStart(true);
+            })
+            .catch(() => {
+              this.isHtmlAudioPlaying = false;
+              audio.onended = null;
+              audio.onerror = null;
+              audio.onpause = null;
+              finishStart(false);
+            });
+        } else {
+          this.htmlAudioUnlocked = true;
+          this.setState({
+            status: 'playing',
+            activeSpeciesId: speciesId,
+            activeSnippetId: snippetId,
+            engine,
+            isCurrentSavedOffline: isSavedOffline,
+            quotaLimited: false,
+            errorMessage: null
+          });
+          finishStart(true);
+        }
+      } catch {
+        this.isHtmlAudioPlaying = false;
+        finishStart(false);
+      }
+    });
+  }
+
+  /**
+   * Plays raw bytes (MP3, M4A, WAV, or raw PCM16) reliably on BOTH modern phones and SM-T220:
+   * - Encoded MP3/M4A/WAV -> converted via `FileReader.readAsDataURL()` and played on `window.__appAudio`
+   *   (zero `blob:` URL issues, zero `AudioContext.decodeAudioData` failures on older WebViews!).
+   * - Raw PCM16 -> wrapped with 44-byte WAV header and played via `AudioContext` (with automatic
+   *   `FileReader` WAV data-URI fallback on `window.__appAudio` if `AudioContext` is unavailable/suspended).
+   * - Unsupported codecs (.ogg/.opus/.webm on SM-T220) -> returns `false` so caller falls through cleanly.
+   */
+  private async playAudioBytesReliably(params: {
+    speciesId: string | null;
+    audioBytes: Uint8Array;
+    ctx: AudioContext | null;
+    token: number;
+    engine: 'ai_stream' | 'offline_ai_vault';
+    snippetId?: string | null;
+    isSavedOffline?: boolean;
+  }): Promise<boolean> {
+    const {
+      speciesId,
+      audioBytes,
+      ctx,
+      token,
+      engine,
+      snippetId = null,
+      isSavedOffline = true
+    } = params;
+    if (!audioBytes || audioBytes.byteLength < 200 || token !== this.playbackToken) return false;
+
+    const detectedMime = this.detectEncodedAudioMime(audioBytes);
+
+    // 1. Encoded audio (MP3 / WAV / M4A / OGG / WebM)
+    if (detectedMime) {
+      // Skip unsupported OGG/WebM on older Samsung WebViews so we immediately fall through to Tier 2/3
+      if (!this.isMimeSupportedByWebView(detectedMime)) {
+        // Still try Web Audio decodeAudioData as a quick check before giving up on the codec
+        if (ctx && ctx.state === 'running') {
+          try {
+            const decoded = await ctx.decodeAudioData(audioBytes.slice().buffer);
+            if (token !== this.playbackToken) return false;
+            return this.startDecodedBuffer(decoded, speciesId, snippetId, ctx, token, engine, isSavedOffline);
+          } catch {
+            return false;
+          }
+        }
+        return false;
+      }
+
+      // Preferred universal path for SM-T220 & all Android WebViews: FileReader Data URL -> window.__appAudio
+      try {
+        const blob = new Blob([audioBytes.slice().buffer], { type: detectedMime });
+        const dataUrl = await blobToDataUrl(blob);
+        if (token !== this.playbackToken) return false;
+        const ok = await this.playSourceOnGlobalAudio({
+          src: dataUrl,
+          speciesId,
+          snippetId,
+          token,
+          engine,
+          isSavedOffline
+        });
+        if (ok) return true;
+      } catch {}
+
+      // Secondary path: Web Audio decodeAudioData
+      if (ctx) {
+        try {
+          if (ctx.state === 'suspended') {
+            await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 120))]).catch(() => {});
+          }
+          if (token !== this.playbackToken) return false;
+          const decoded = await ctx.decodeAudioData(audioBytes.slice().buffer);
+          if (token !== this.playbackToken) return false;
+          return this.startDecodedBuffer(decoded, speciesId, snippetId, ctx, token, engine, isSavedOffline);
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    // 2. Raw PCM16 bytes: try Web Audio first if running, else wrap as WAV data URL for window.__appAudio
+    const { pcm, sampleRate } = wavOrPcmToRawPcm(audioBytes);
+    if (ctx && ctx.state === 'running') {
+      try {
+        this.streamFinished = true;
+        this.nextStartTime = ctx.currentTime + 0.02;
+        this.setState({
+          status: 'playing',
+          activeSpeciesId: speciesId,
+          activeSnippetId: snippetId,
+          engine,
+          isCurrentSavedOffline: isSavedOffline,
+          quotaLimited: false,
+          errorMessage: null
+        });
+        const SLICE_BYTES = sampleRate * 2 * 4;
+        for (let offset = 0; offset < pcm.byteLength; offset += SLICE_BYTES) {
+          const end = Math.min(offset + SLICE_BYTES, pcm.byteLength);
+          const evenEnd = offset + ((end - offset) - ((end - offset) % 2));
+          if (evenEnd > offset) {
+            this.schedulePcmChunk(pcm.subarray(offset, evenEnd), ctx, token, sampleRate);
+          }
+        }
+        return true;
+      } catch {}
+    }
+
+    // Wrap raw PCM as standard WAV and play on global window.__appAudio via FileReader Data URL
+    try {
+      const wavBytes = pcm16ToWavBytes(pcm, sampleRate);
+      const wavBlob = new Blob([wavBytes.slice().buffer], { type: 'audio/wav' });
+      const dataUrl = await blobToDataUrl(wavBlob);
+      if (token !== this.playbackToken) return false;
+      return await this.playSourceOnGlobalAudio({
+        src: dataUrl,
+        speciesId,
+        snippetId,
+        token,
+        engine,
+        isSavedOffline
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  private startDecodedBuffer(
+    decoded: AudioBuffer,
+    speciesId: string | null,
+    snippetId: string | null,
+    ctx: AudioContext,
+    token: number,
+    engine: 'ai_stream' | 'offline_ai_vault',
+    isSavedOffline: boolean
+  ): boolean {
+    try {
+      const rateMult = this.state.speechRateMultiplier || 1;
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      source.playbackRate.value = rateMult;
+      source.connect(ctx.destination);
+      this.activeSources.add(source);
+      source.onended = () => {
+        this.activeSources.delete(source);
+        if (token !== this.playbackToken) return;
+        if (this.activeSources.size === 0) {
+          this.setState({
+            status: 'idle',
+            activeSpeciesId: null,
+            activeSnippetId: null,
+            activeParagraphIndex: -1,
+            engine: null
+          });
+        }
+      };
+      this.setState({
+        status: 'playing',
+        activeSpeciesId: speciesId,
+        activeSnippetId: snippetId,
+        engine,
+        isCurrentSavedOffline: isSavedOffline,
+        quotaLimited: false,
+        errorMessage: null
+      });
+      source.start(Math.max(ctx.currentTime + 0.02, 0));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private schedulePcmChunk(
+    pcmBytes: Uint8Array,
+    ctx: AudioContext,
+    token: number,
+    sampleRate: number = PCM_SAMPLE_RATE
+  ) {
+    if (token !== this.playbackToken) return;
+    const sampleCount = Math.floor(pcmBytes.byteLength / 2);
+    if (sampleCount <= 0) return;
+
+    const audioBuffer = ctx.createBuffer(1, sampleCount, sampleRate);
+    const channelData = audioBuffer.getChannelData(0);
+    const view = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, sampleCount * 2);
+
+    for (let i = 0; i < sampleCount; i++) {
+      channelData[i] = view.getInt16(i * 2, true) / 32768;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    const rateMult = this.state.speechRateMultiplier || 1;
+    source.playbackRate.value = rateMult;
+    source.connect(ctx.destination);
+
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.02, this.nextStartTime);
+    this.nextStartTime = startAt + audioBuffer.duration / rateMult;
+
+    this.activeSources.add(source);
+    source.onended = () => {
+      this.activeSources.delete(source);
+      if (token !== this.playbackToken) return;
+      if (this.streamFinished && this.activeSources.size === 0) {
+        this.setState({
+          status: 'idle',
+          activeSpeciesId: null,
+          activeSnippetId: null,
+          activeParagraphIndex: -1,
+          engine: null
+        });
+      }
+    };
+
+    source.start(startAt);
+  }
+
+  private async probeBundledAudioAvailability(): Promise<void> {
+    const sampleUrls = [
+      './bundled-media/audio/dichanthium_annulatum.mp3',
+      './bundled-media/audio/madhuca_longifolia.mp3',
+      './bundled-media/audio/tectona_grandis.mp3',
+      './bundled-media/audio/dichanthium_annulatum.wav'
+    ];
+    try {
+      const checks = await Promise.all(
+        sampleUrls.map(async (url) => {
+          try {
+            const res = await fetchWithTimeout(url, { method: 'HEAD' }, 350);
+            if (!res.ok) return false;
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            return !ct.includes('text/html');
+          } catch {
+            return false;
+          }
+        })
+      );
+      this.bundledAudioAvailability = checks.some(Boolean) ? 'available' : 'absent';
+    } catch {
+      this.bundledAudioAvailability = 'absent';
+    }
+  }
+
+  private async tryReadBundledStaticAudio(
+    speciesId: string,
+    lang: Language
+  ): Promise<Uint8Array | null> {
+    if (this.bundledAudioAvailability === 'absent') return null;
+
+    const safeId = speciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const cacheKey = `${safeId}::${lang}`;
+    if (this.bundledAudioMissCache.has(cacheKey)) return null;
+
+    const candidates: string[] = [];
+    if (lang === 'mr') {
+      candidates.push(`./bundled-media/audio/${safeId}.mp3`);
+      candidates.push(`./bundled-media/audio/${safeId}_mr.mp3`);
+      candidates.push(`./bundled-media/audio/${safeId}.wav`);
+      candidates.push(`./bundled-media/audio/${safeId}_mr.wav`);
+    } else {
+      candidates.push(`./bundled-media/audio/${safeId}_${lang}.mp3`);
+      candidates.push(`./bundled-media/audio/${safeId}_${lang}.wav`);
+    }
+
+    const results = await Promise.all(
+      candidates.map(async (url) => {
+        try {
+          const res = await fetchWithTimeout(url, {}, 400);
+          if (!res.ok) return null;
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html')) return null;
+          const buf = await res.arrayBuffer();
+          return buf.byteLength > 200 ? new Uint8Array(buf) : null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    const hit = results.find((r) => r !== null) ?? null;
+    if (hit) {
+      this.bundledAudioAvailability = 'available';
+      return hit;
+    }
+
+    this.bundledAudioMissCache.add(cacheKey);
+    return null;
+  }
+
+  /**
+   * Tier 2 — Online Universal MP3 Stream Fallback (HTTPS only, Google Play compliant):
+   * Attempts to fetch universal `audio/mpeg` (`.mp3`) bytes from remote HTTPS sources
+   * (community audio store + configured GitHub repo raw HTTPS audio folder) and caches
+   * them locally in IndexedDB for 100% offline playback next time.
+   */
+  private async tryFetchOnlineHttpsMp3(
+    speciesId: string,
+    lang: Language
+  ): Promise<Uint8Array | null> {
+    const safeId = speciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const missKey = `${safeId}::${lang}`;
+    if (this.onlineMp3MissCache.has(missKey)) return null;
+
+    // 2A. Community Firestore/Storage Kore audio clip (if published for this species)
+    try {
+      const communityBytes = await Promise.race([
+        fetchCommunitySpeciesAudio(speciesId, lang),
+        new Promise<null>((r) => setTimeout(() => r(null), 1600))
+      ]);
+      if (communityBytes && communityBytes.byteLength > 200) {
+        return communityBytes;
+      }
+    } catch {}
+
+    // 2B. Universal HTTPS MP3 stream from the configured GitHub repository CDN
+    try {
+      const packUrl = getAudioPackZipUrl();
+      const repoMatch = packUrl.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//i);
+      const repoPath = repoMatch ? repoMatch[1] : 'umapaulzagde-sys/Pench-Atlas';
+      const fileNames =
+        lang === 'mr' ? [`${safeId}.mp3`, `${safeId}_mr.mp3`] : [`${safeId}_${lang}.mp3`];
+
+      for (const fileName of fileNames) {
+        const httpsUrl = `https://raw.githubusercontent.com/${repoPath}/main/public/bundled-media/audio/${fileName}`;
+        try {
+          const res = await fetchWithTimeout(httpsUrl, { mode: 'cors' }, 1400);
+          if (!res.ok) continue;
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html')) continue;
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength > 200) {
+            return new Uint8Array(buf);
+          }
+        } catch {}
+      }
+    } catch {}
+
+    this.onlineMp3MissCache.add(missKey);
+    return null;
+  }
+
+  private attachOneTimeGestureResume() {
+    if (this.gestureHookAttached || typeof window === 'undefined') return;
+    this.gestureHookAttached = true;
+
+    const resumeHandler = () => {
+      this.gestureHookAttached = false;
+      window.removeEventListener('pointerdown', resumeHandler, true);
+      window.removeEventListener('touchstart', resumeHandler, true);
+      window.removeEventListener('keydown', resumeHandler, true);
+      const pending = this.pendingReplayArgs;
+      this.pendingReplayArgs = null;
+      this.unlockAudio();
+      if (pending && this.state.status === 'awaiting_gesture') {
+        void this.speak(pending);
+      }
+    };
+
+    window.addEventListener('pointerdown', resumeHandler, { capture: true, once: true });
+    window.addEventListener('touchstart', resumeHandler, { capture: true, once: true });
+    window.addEventListener('keydown', resumeHandler, { capture: true, once: true });
+  }
+
+  /**
+   * Smart Cross-Device Web Speech Voice Picker (SM-T220 & All Android Devices):
+   * Priority order:
+   *  1. Exact locale match (`mr-IN` for Marathi, `hi-IN` for Hindi, `en-IN` / `en-US` for English)
+   *  2. Any Hindi / Indian voice (`hi-IN` phonetically reads Devanagari Marathi when Samsung TTS lacks `mr-IN`!)
+   *  3. `en-IN` / any English voice
+   *  4. Default device voice (`voices[0]`) — NEVER returns null when any voice exists.
+   */
+  private pickBestWebVoice(lang: Language, isBotanicalName = false): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    if (voices.length === 0) return null;
+
+    const effectiveLang: Language = isBotanicalName ? 'en' : lang;
+    const targetLocale =
+      effectiveLang === 'mr' ? 'mr-in' : effectiveLang === 'hi' ? 'hi-in' : 'en-in';
+
+    let best: SpeechSynthesisVoice | null = null;
+    let bestScore = -9999;
+
+    for (const v of voices) {
+      const vLang = (v.lang || '').toLowerCase().replace('_', '-');
+      const vName = (v.name || '').toLowerCase();
+      let score = 0;
+
+      if (isBotanicalName) {
+        if (vLang === 'en-in') score += 140;
+        else if (vLang === 'en-us') score += 125;
+        else if (vLang === 'en-gb') score += 120;
+        else if (vLang.startsWith('en')) score += 95;
+        else score += 5;
+      } else if (effectiveLang === 'mr') {
+        if (vLang === 'mr-in' || vLang === 'mr') score += 160;
+        else if (vLang.startsWith('mr-')) score += 140;
+        // Samsung SM-T220 fallback: hi-IN reads Devanagari Marathi text phonetically!
+        else if (vLang === 'hi-in' || vLang === 'hi') score += 110;
+        else if (vLang.startsWith('hi-')) score += 95;
+        else if (vLang === 'en-in') score += 60;
+        else if (vLang.startsWith('en')) score += 35;
+        else score += 5;
+      } else if (effectiveLang === 'hi') {
+        if (vLang === 'hi-in' || vLang === 'hi') score += 160;
+        else if (vLang.startsWith('hi-')) score += 140;
+        else if (vLang === 'mr-in') score += 95;
+        else if (vLang === 'en-in') score += 60;
+        else if (vLang.startsWith('en')) score += 35;
+        else score += 5;
+      } else {
+        if (vLang === targetLocale) score += 150;
+        else if (vLang === 'en-us') score += 135;
+        else if (vLang === 'en-gb') score += 125;
+        else if (vLang.startsWith('en')) score += 105;
+        else if (vLang.includes('-in')) score += 45;
+        else score += 5;
+      }
+
+      if (/natural|neural|online|wavenet|studio/.test(vName)) score += 45;
+      if (/google/.test(vName)) score += 38;
+      if (/aarohi|swara|neerja|lekha|aditi|veena|heera|kalpana|raveena|female/.test(vName)) {
+        score += 22;
+      }
+      if (v.localService) score += 14;
+      if (/espeak|festival|pico|robot/.test(vName)) score -= 80;
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+
+    return best || voices[0] || null;
+  }
+
+  private async pickBestNativeVoice(
+    lang: Language,
+    isBotanicalName = false
+  ): Promise<{ locale: string; voiceIndex?: number; voiceLabel?: string }> {
+    const effectiveLang: Language = isBotanicalName ? 'en' : lang;
+    const defaultLocale =
+      effectiveLang === 'mr' ? 'mr-IN' : effectiveLang === 'hi' ? 'hi-IN' : 'en-IN';
+    const nativeTts = getSafeNativeTtsPlugin();
+
+    try {
+      if (!this.nativeVoicesCache && nativeTts?.getSupportedVoices) {
+        const res = await nativeTts.getSupportedVoices();
+        this.nativeVoicesCache = Array.isArray(res?.voices) ? res.voices : [];
+      }
+      const voices = this.nativeVoicesCache;
+      if (!voices || voices.length === 0) {
+        return { locale: defaultLocale };
+      }
+
+      const targetLocale = defaultLocale.toLowerCase();
+      let bestIndex: number | undefined;
+      let bestLocale = defaultLocale;
+      let bestLabel = '';
+      let bestScore = -9999;
+      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+
+      for (let i = 0; i < voices.length; i++) {
+        const v = voices[i];
+        const vLang = String(v.lang || '').toLowerCase().replace('_', '-');
+        const vName = `${v.name || ''} ${v.voiceURI || ''}`.toLowerCase();
+        let score = 0;
+
+        if (isBotanicalName) {
+          if (vLang === 'en-in') score += 145;
+          else if (vLang === 'en-us') score += 128;
+          else if (vLang === 'en-gb') score += 120;
+          else if (vLang.startsWith('en')) score += 95;
+          else score += 5;
+        } else if (effectiveLang === 'mr') {
+          if (vLang === 'mr-in' || vLang === 'mr') score += 160;
+          else if (vLang.startsWith('mr-')) score += 140;
+          // Reliable Devanagari fallback for Samsung SM-T220 lacking mr-IN offline pack
+          else if (vLang === 'hi-in' || vLang === 'hi') score += 110;
+          else if (vLang.startsWith('hi-')) score += 95;
+          else if (vLang === 'en-in') score += 60;
+          else if (vLang.startsWith('en')) score += 35;
+          else score += 5;
+        } else if (effectiveLang === 'hi') {
+          if (vLang === 'hi-in' || vLang === 'hi') score += 160;
+          else if (vLang.startsWith('hi-')) score += 140;
+          else if (vLang === 'mr-in') score += 95;
+          else if (vLang === 'en-in') score += 60;
+          else if (vLang.startsWith('en')) score += 35;
+          else score += 5;
+        } else {
+          if (vLang === targetLocale) score += 150;
+          else if (vLang === 'en-us') score += 135;
+          else if (vLang === 'en-gb') score += 125;
+          else if (vLang.startsWith('en')) score += 105;
+          else score += 5;
+        }
+
+        const isNetworkOnly = /network/.test(vName) && !/local/.test(vName);
+        if (v.localService || /local/.test(vName)) {
+          score += isOfflineNow ? 90 : 35;
+        } else if (isNetworkOnly && isOfflineNow) {
+          score -= 110;
+        }
+
+        if (/google|neural|natural|wavenet|studio/.test(vName)) score += 38;
+        if (/(?:mrf|hia|hid|ena|ene|female|aarohi|swara|neerja|aditi|lekha|veena)/.test(vName)) {
+          score += 24;
+        }
+        if (/espeak|pico|robot|compact/.test(vName)) score -= 90;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestIndex = i;
+          bestLocale = v.lang ? String(v.lang).replace('_', '-') : defaultLocale;
+          bestLabel = v.name || v.voiceURI || bestLocale;
+        }
+      }
+
+      if (bestIndex !== undefined) {
+        return { locale: bestLocale, voiceIndex: bestIndex, voiceLabel: bestLabel };
+      }
+      // Fallback to first available device voice if none matched above
+      const first = voices[0];
+      if (first) {
+        return {
+          locale: first.lang ? String(first.lang).replace('_', '-') : defaultLocale,
+          voiceIndex: 0,
+          voiceLabel: first.name || first.voiceURI || defaultLocale
+        };
+      }
+    } catch {}
+
+    return { locale: defaultLocale };
+  }
+
+  /**
+   * Tier 3 — Smart Cross-Device TTS Fallback (Safe Runtime Capacitor Bridge -> Web Speech API)
+   */
+  private async speakTier3Tts(
+    speciesId: string | null,
+    text: string,
+    lang: Language,
+    token: number,
+    options?: {
+      snippetId?: string | null;
+      isBotanicalName?: boolean;
+      isAutoStart?: boolean;
+      deferAfterCancel?: boolean;
+    }
+  ): Promise<boolean> {
+    const isBotanicalName = Boolean(options?.isBotanicalName);
+    const snippetId = options?.snippetId ?? null;
+    const smoothText = formatExpressiveSpeechText(text, lang, isBotanicalName);
+
+    if (!smoothText) {
+      this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+      return false;
+    }
+
+    // 3A. Safe runtime Capacitor Native TTS Bridge (Android / iOS)
+    const nativeTts = getSafeNativeTtsPlugin();
+    if (nativeTts) {
+      const paragraphChunks = splitIntoFluentParagraphChunks(
+        smoothText,
+        'native_paragraph',
+        isBotanicalName
+      );
+      if (paragraphChunks.length > 0) {
+        if (this.nativeStopPromise) {
+          await Promise.race([
+            this.nativeStopPromise,
+            new Promise<void>((resolve) => setTimeout(resolve, 100))
+          ]);
+          if (token !== this.playbackToken) return false;
+        }
+
+        const pickedVoice = await this.pickBestNativeVoice(lang, isBotanicalName);
+        if (token !== this.playbackToken) return false;
+
+        this.setState({
+          status: 'playing',
+          activeSpeciesId: speciesId,
+          activeSnippetId: snippetId,
+          activeParagraphIndex: paragraphChunks[0]?.paragraphIndex ?? 0,
+          engine: 'offline_speech',
+          isCurrentSavedOffline: false,
+          errorMessage: null
+        });
+
+        this.isNativeTtsSpeaking = true;
+        try {
+          for (let i = 0; i < paragraphChunks.length; i++) {
+            if (token !== this.playbackToken) return true;
+            const chunk = paragraphChunks[i];
+
+            if (chunk.prePauseMs && chunk.prePauseMs > 0) {
+              await new Promise<void>((resolve) => {
+                this.offlinePauseTimer = setTimeout(() => {
+                  this.offlinePauseTimer = null;
+                  resolve();
+                }, chunk.prePauseMs);
+              });
+              if (token !== this.playbackToken) return true;
+            }
+
+            if (this.state.activeParagraphIndex !== chunk.paragraphIndex) {
+              this.setState({ activeParagraphIndex: chunk.paragraphIndex });
+            }
+
+            const speedMult = this.state.speechRateMultiplier || 1;
+            const baseRate = isBotanicalName ? 0.85 : 0.9;
+            const alertFactor = !isBotanicalName && chunk.isSafetyAlert ? 0.94 : 1;
+            const effectiveRate = Math.max(
+              0.65,
+              Math.min(1.4, Number((baseRate * speedMult * alertFactor).toFixed(2)))
+            );
+
+            const speakPayload: {
+              text: string;
+              lang: string;
+              rate: number;
+              pitch: number;
+              volume: number;
+              category: string;
+              voice?: number;
+            } = {
+              text: chunk.text,
+              lang: pickedVoice.locale,
+              rate: effectiveRate,
+              pitch: 1.0,
+              volume: 1.0,
+              category: 'ambient'
+            };
+            if (typeof pickedVoice.voiceIndex === 'number') {
+              speakPayload.voice = pickedVoice.voiceIndex;
+            }
+
+            try {
+              await nativeTts.speak(speakPayload);
+            } catch {
+              // Retry chain for Samsung tablets: hi-IN -> en-IN -> en-US
+              const retryLocales =
+                !isBotanicalName && lang === 'mr'
+                  ? ['hi-IN', 'en-IN', 'en-US']
+                  : !isBotanicalName && lang === 'hi'
+                  ? ['hi-IN', 'en-IN', 'en-US']
+                  : ['en-IN', 'en-US'];
+
+              let retryOk = false;
+              for (const loc of retryLocales) {
+                if (token !== this.playbackToken) return true;
+                try {
+                  await nativeTts.speak({
+                    text: chunk.text,
+                    lang: loc,
+                    rate: effectiveRate,
+                    pitch: 1.0,
+                    volume: 1.0,
+                    category: 'ambient'
+                  });
+                  retryOk = true;
+                  break;
+                } catch {}
+              }
+              if (!retryOk) {
+                throw new Error('Native TTS unavailable for all fallback locales');
+              }
+            }
+
+            if (token !== this.playbackToken) return true;
+            if (i < paragraphChunks.length - 1 && chunk.pauseAfterMs > 0) {
+              await new Promise<void>((resolve) => {
+                this.offlinePauseTimer = setTimeout(() => {
+                  this.offlinePauseTimer = null;
+                  resolve();
+                }, chunk.pauseAfterMs);
+              });
+            }
+          }
+
+          if (token === this.playbackToken) {
+            this.isNativeTtsSpeaking = false;
+            this.setState({
+              status: 'idle',
+              activeSpeciesId: null,
+              activeSnippetId: null,
+              activeParagraphIndex: -1,
+              engine: null
+            });
+          }
+          return true;
+        } catch {
+          // Seamlessly drop into Web SpeechSynthesis fallback below
+          if (token === this.playbackToken) {
+            this.isNativeTtsSpeaking = false;
+          } else {
+            return true;
+          }
+        }
+      }
+    }
+
+    // 3B. Cross-Device Web SpeechSynthesis Fallback
+    return this.speakWebSpeechChunked(speciesId, smoothText, lang, token, {
+      snippetId,
+      isBotanicalName,
+      isAutoStart: options?.isAutoStart,
+      deferAfterCancel: options?.deferAfterCancel
+    });
+  }
+
+  private waitForWebSpeechVoices(timeoutMs = 500): Promise<SpeechSynthesisVoice[]> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return Promise.resolve([]);
+    }
+    const existing = window.speechSynthesis.getVoices?.() || [];
+    if (existing.length > 0) {
+      return Promise.resolve(existing);
+    }
+    return new Promise<SpeechSynthesisVoice[]>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try {
+          window.speechSynthesis.removeEventListener?.('voiceschanged', finish);
+        } catch {}
+        clearTimeout(timer);
+        resolve(window.speechSynthesis.getVoices?.() || []);
+      };
+      try {
+        window.speechSynthesis.addEventListener?.('voiceschanged', finish);
+      } catch {}
+      const timer = setTimeout(finish, timeoutMs);
+    });
+  }
+
+  private async speakWebSpeechChunked(
+    speciesId: string | null,
+    smoothText: string,
+    lang: Language,
+    token: number,
+    options?: {
+      snippetId?: string | null;
+      isBotanicalName?: boolean;
+      isAutoStart?: boolean;
+      deferAfterCancel?: boolean;
+    }
+  ): Promise<boolean> {
+    const isBotanicalName = Boolean(options?.isBotanicalName);
+    const snippetId = options?.snippetId ?? null;
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (token === this.playbackToken) {
+        this.setState({
+          status: 'idle',
+          activeSpeciesId: null,
+          activeSnippetId: null,
+          activeParagraphIndex: -1,
+          engine: null,
+          errorMessage: getLocalizedAudioError(lang)
+        });
+      }
+      return false;
+    }
+
+    // Wait up to 500ms for voiceschanged (0ms when already loaded; essential for Samsung SM-T220)
+    await this.waitForWebSpeechVoices(500);
+    if (token !== this.playbackToken) return false;
+
+    const clearTimers = () => {
+      if (this.speechKeepAliveTimer) {
+        clearInterval(this.speechKeepAliveTimer);
+        this.speechKeepAliveTimer = null;
+      }
+      if (this.ttsWatchdogTimer) {
+        clearTimeout(this.ttsWatchdogTimer);
+        this.ttsWatchdogTimer = null;
+      }
+    };
+
+    try {
+      // Always cancel() before speak() to flush stuck Samsung TTS queues
+      const wasBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.paused) {
+        try {
+          window.speechSynthesis.resume();
+        } catch {}
+      }
+
+      const phrases = splitIntoFluentParagraphChunks(smoothText, 'web_sentence', isBotanicalName);
+      if (phrases.length === 0) {
+        this.setState({ status: 'idle', activeSpeciesId: null, activeSnippetId: null, engine: null });
+        return false;
+      }
+
+      const targetLocale = isBotanicalName
+        ? 'en-IN'
+        : lang === 'mr'
+        ? 'mr-IN'
+        : lang === 'hi'
+        ? 'hi-IN'
+        : 'en-IN';
+      const bestVoice = this.pickBestWebVoice(lang, isBotanicalName);
+
+      clearTimers();
+      this.speechKeepAliveTimer = setInterval(() => {
+        if (token !== this.playbackToken) {
+          clearTimers();
+          return;
+        }
+        try {
+          if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        } catch {}
+      }, 7000);
+
+      let idx = 0;
+      let anyUtteranceStarted = false;
+      let failedChunks = 0;
+
+      const speakNext = () => {
+        if (token !== this.playbackToken) {
+          clearTimers();
+          return;
+        }
+        if (idx >= phrases.length) {
+          clearTimers();
+          const failedCompletely = !anyUtteranceStarted && failedChunks >= phrases.length;
+          this.setState({
+            status: 'idle',
+            activeSpeciesId: null,
+            activeSnippetId: null,
+            activeParagraphIndex: -1,
+            engine: null,
+            errorMessage: failedCompletely ? getLocalizedAudioError(lang) : null
+          });
+          return;
+        }
+
+        const currentPhrase = phrases[idx];
+        const launchUtterance = () => {
+          if (token !== this.playbackToken) {
+            clearTimers();
+            return;
+          }
+          if (this.state.activeParagraphIndex !== currentPhrase.paragraphIndex) {
+            this.setState({ activeParagraphIndex: currentPhrase.paragraphIndex });
+          }
+
+          const speedMult = this.state.speechRateMultiplier || 1;
+          const baseRate = isBotanicalName ? 0.85 : 0.9;
+          const alertFactor = !isBotanicalName && currentPhrase.isSafetyAlert ? 0.94 : 1;
+          const effectiveRate = Math.max(
+            0.65,
+            Math.min(1.4, Number((baseRate * speedMult * alertFactor).toFixed(2)))
+          );
+
+          const utter = new SpeechSynthesisUtterance(currentPhrase.text);
+          utter.lang = bestVoice?.lang || targetLocale;
+          utter.rate = effectiveRate;
+          utter.pitch = 1.0;
+          utter.volume = 1.0;
+          if (bestVoice) utter.voice = bestVoice;
+
+          utter.onstart = () => {
+            anyUtteranceStarted = true;
+            if (this.ttsWatchdogTimer) {
+              clearTimeout(this.ttsWatchdogTimer);
+              this.ttsWatchdogTimer = null;
+            }
+          };
+
+          utter.onend = () => {
+            if (token !== this.playbackToken) return;
+            anyUtteranceStarted = true;
+            if (this.ttsWatchdogTimer) {
+              clearTimeout(this.ttsWatchdogTimer);
+              this.ttsWatchdogTimer = null;
+            }
+            idx += 1;
+            if (idx >= phrases.length) {
+              clearTimers();
+              this.setState({
+                status: 'idle',
+                activeSpeciesId: null,
+                activeSnippetId: null,
+                activeParagraphIndex: -1,
+                engine: null
+              });
+              return;
+            }
+            const pauseMs = currentPhrase.pauseAfterMs || 90;
+            this.offlinePauseTimer = setTimeout(() => {
+              this.offlinePauseTimer = null;
+              speakNext();
+            }, pauseMs);
+          };
+
+          utter.onerror = (ev) => {
+            if (token !== this.playbackToken) return;
+            if (this.ttsWatchdogTimer) {
+              clearTimeout(this.ttsWatchdogTimer);
+              this.ttsWatchdogTimer = null;
+            }
+            const errCode = String((ev as SpeechSynthesisErrorEvent)?.error || '').toLowerCase();
+            if (errCode === 'not-allowed' && options?.isAutoStart && speciesId) {
+              clearTimers();
+              this.pendingReplayArgs = {
+                speciesId,
+                text: smoothText,
+                lang,
+                voiceName: FAVOURITE_VOICE
+              };
+              this.setState({
+                status: 'awaiting_gesture',
+                activeSpeciesId: speciesId,
+                activeSnippetId: snippetId,
+                activeParagraphIndex: -1,
+                engine: 'offline_speech'
+              });
+              this.attachOneTimeGestureResume();
+              return;
+            }
+            if (errCode === 'interrupted' || errCode === 'canceled') {
+              clearTimers();
+              return;
+            }
+
+            failedChunks += 1;
+            idx += 1;
+            if (idx < phrases.length) {
+              this.offlinePauseTimer = setTimeout(() => {
+                this.offlinePauseTimer = null;
+                speakNext();
+              }, 80);
+            } else {
+              clearTimers();
+              this.setState({
+                status: 'idle',
+                activeSpeciesId: null,
+                activeSnippetId: null,
+                activeParagraphIndex: -1,
+                engine: null,
+                errorMessage: !anyUtteranceStarted ? getLocalizedAudioError(lang) : null
+              });
+            }
+          };
+
+          // SM-T220 silent-hang watchdog on the very first utterance
+          if (idx === 0) {
+            if (this.ttsWatchdogTimer) clearTimeout(this.ttsWatchdogTimer);
+            this.ttsWatchdogTimer = setTimeout(() => {
+              this.ttsWatchdogTimer = null;
+              if (
+                token === this.playbackToken &&
+                !anyUtteranceStarted &&
+                !window.speechSynthesis.speaking
+              ) {
+                clearTimers();
+                try {
+                  window.speechSynthesis.cancel();
+                } catch {}
+                this.setState({
+                  status: 'idle',
+                  activeSpeciesId: null,
+                  activeSnippetId: null,
+                  activeParagraphIndex: -1,
+                  engine: null,
+                  errorMessage: getLocalizedAudioError(lang)
+                });
+              }
+            }, 3200);
+          }
+
+          window.speechSynthesis.speak(utter);
+        };
+
+        if (currentPhrase.prePauseMs && currentPhrase.prePauseMs > 0) {
+          this.offlinePauseTimer = setTimeout(() => {
+            this.offlinePauseTimer = null;
+            launchUtterance();
+          }, currentPhrase.prePauseMs);
+        } else {
+          launchUtterance();
+        }
+      };
+
+      this.setState({
+        status: 'playing',
+        activeSpeciesId: speciesId,
+        activeSnippetId: snippetId,
+        activeParagraphIndex: phrases[0]?.paragraphIndex ?? 0,
+        engine: 'offline_speech',
+        isCurrentSavedOffline: false,
+        errorMessage: null
+      });
+
+      if (options?.deferAfterCancel || wasBusy) {
+        this.offlinePauseTimer = setTimeout(() => {
+          this.offlinePauseTimer = null;
+          speakNext();
+        }, 40);
+      } else {
+        speakNext();
+      }
+      return true;
+    } catch {
+      clearTimers();
+      if (token === this.playbackToken) {
+        this.setState({
+          status: 'idle',
+          activeSpeciesId: null,
+          activeSnippetId: null,
+          activeParagraphIndex: -1,
+          engine: null,
+          errorMessage: getLocalizedAudioError(lang)
+        });
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Tap-to-Speak for any species content snippet (botanical name, habitat note, bullet, translator).
+   */
+  public async speakSnippet(params: {
+    snippetId: string;
+    text: string;
+    lang: Language;
+    isBotanicalName?: boolean;
+  }): Promise<void> {
+    const rawText = String(params.text || '').trim();
+    if (!rawText) return;
+
+    if (
+      this.state.activeSnippetId === params.snippetId &&
+      (this.state.status === 'playing' || this.state.status === 'connecting')
+    ) {
+      this.stop();
+      return;
+    }
+
+    const wasWebSpeechActive =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+
+    this.stop();
+    const token = this.playbackToken;
+    const voice: AiVoicePersona = FAVOURITE_VOICE;
+    const isBotanicalName = Boolean(params.isBotanicalName);
+    const speechLang: Language = isBotanicalName ? 'en' : params.lang;
+    const expressiveText = formatExpressiveSpeechText(rawText, params.lang, isBotanicalName);
+    if (!expressiveText) return;
+
+    // Synchronous user-gesture unlock BEFORE any await
+    const ctx = this.unlockAudio();
+
+    const memKey = `snip_${params.snippetId}_${speechLang}_${voice}`;
+    const memPcm = this.pcmMemoryCache.get(memKey);
+    if (memPcm && memPcm.byteLength > 200) {
+      const ok = await this.playAudioBytesReliably({
+        speciesId: null,
+        audioBytes: memPcm,
+        ctx,
+        token,
+        engine: 'offline_ai_vault',
+        snippetId: params.snippetId,
+        isSavedOffline: true
+      });
+      if (ok || token !== this.playbackToken) return;
+    }
+
+    const vaultPcm = await getOfflineVoiceClip(params.snippetId, speechLang, voice).catch(() => null);
+    if (token !== this.playbackToken) return;
+    if (vaultPcm && vaultPcm.byteLength > 200) {
+      this.pcmMemoryCache.set(memKey, vaultPcm);
+      const ok = await this.playAudioBytesReliably({
+        speciesId: null,
+        audioBytes: vaultPcm,
+        ctx,
+        token,
+        engine: 'offline_ai_vault',
+        snippetId: params.snippetId,
+        isSavedOffline: true
+      });
+      if (ok || token !== this.playbackToken) return;
+    }
+
+    // Tier 3 Smart Cross-Device TTS
+    await this.speakTier3Tts(null, rawText, params.lang, token, {
+      snippetId: params.snippetId,
+      isBotanicalName,
+      deferAfterCancel: wasWebSpeechActive
+    });
+  }
+
+  /**
+   * Main 3-Tier Species Audio Playback Entry Point:
+   *  - Synchronously unlocks `window.__appAudio` + `AudioContext` inside the tap gesture
+   *  - Tier 1: Offline Cached Audio (Memory -> Native Capacitor URI -> IndexedDB FileReader Data URL -> Bundled APK MP3/WAV)
+   *  - Tier 2: Online HTTPS MP3 Stream Fallback (if offline missing/unsupported & online; auto-caches offline)
+   *  - Tier 3: Smart Cross-Device TTS (Safe Capacitor Native TTS Bridge -> Web SpeechSynthesis)
+   */
+  public async speak(params: {
+    speciesId: string;
+    text: string;
+    lang: Language;
+    voiceName?: AiVoicePersona;
+    isAutoStart?: boolean;
+    isQuickMode?: boolean;
+  }): Promise<void> {
+    const cleanText = String(params.text || '').trim();
+    if (!cleanText) return;
+
+    const wasWebSpeechActive =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+
+    this.stop();
+    const token = this.playbackToken;
+    this.activeLang = params.lang;
+    const voice: AiVoicePersona = FAVOURITE_VOICE;
+    const isQuick = Boolean(params.isQuickMode);
+
+    const isOfflineOnly =
+      typeof localStorage !== 'undefined' && localStorage.getItem('offline_only_mode') === 'true';
+    const hasNetwork = typeof navigator !== 'undefined' ? navigator.onLine && !isOfflineOnly : false;
+
+    // 0. SYNCHRONOUS user-gesture unlock BEFORE any await (critical for Samsung SM-T220 WebView)
+    const ctx = this.unlockAudio();
+    const memKey = `${params.speciesId}_${params.lang}_${voice}`;
+
+    // Quick 15s ID mode speaks concise summary directly via Tier 3 Smart TTS
+    if (isQuick) {
+      this.setState({
+        status: 'playing',
+        activeSpeciesId: params.speciesId,
+        activeSnippetId: null,
+        activeParagraphIndex: 0,
+        engine: 'offline_speech',
+        isCurrentSavedOffline: false,
+        errorMessage: null
+      });
+      await this.speakTier3Tts(params.speciesId, cleanText, params.lang, token, {
+        isAutoStart: params.isAutoStart,
+        deferAfterCancel: wasWebSpeechActive
+      });
+      return;
+    }
+
+    // Immediate visual feedback on tap (`connecting` -> `playing`) so SpeciesDetail handoff stays synchronized
+    this.setState({
+      status: 'connecting',
+      activeSpeciesId: params.speciesId,
+      activeSnippetId: null,
+      engine: 'offline_ai_vault',
+      errorMessage: null
+    });
+
+    // === TIER 1A: In-Memory Decoded/Cached Kore Audio (0ms) ===
+    const memPcm = this.pcmMemoryCache.get(memKey);
+    if (memPcm && memPcm.byteLength > 200) {
+      const ok = await this.playAudioBytesReliably({
+        speciesId: params.speciesId,
+        audioBytes: memPcm,
+        ctx,
+        token,
+        engine: 'offline_ai_vault',
+        isSavedOffline: true
+      });
+      if (ok || token !== this.playbackToken) return;
+    }
+
+    // Check fast-path indicators so we don't stall when no offline audio pack is installed
+    const hasNativeSync = hasNativeAudioFileSync(params.speciesId, params.lang);
+    const vaultHydrated = isOfflineVoiceKeyIndexHydrated();
+    const hasVaultSync = vaultHydrated
+      ? hasOfflineVoiceClipSync(params.speciesId, params.lang, voice)
+      : false;
+    const safeId = params.speciesId.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const mightHaveBundled =
+      this.bundledAudioAvailability !== 'absent' &&
+      !this.bundledAudioMissCache.has(`${safeId}::${params.lang}`);
+
+    // === TIER 1B: Extracted Native Disk Audio via Capacitor.convertFileSrc() / Filesystem ===
+    if (hasNativeSync) {
+      const nativeMedia = await getNativeAudioWebViewSrc(params.speciesId, params.lang).catch(() => null);
+      if (token !== this.playbackToken) return;
+      if (nativeMedia && this.isMimeSupportedByWebView(nativeMedia.mime)) {
+        const ok = await this.playSourceOnGlobalAudio({
+          src: nativeMedia.src,
+          speciesId: params.speciesId,
+          token,
+          engine: 'offline_ai_vault',
+          isSavedOffline: true
+        });
+        if (ok || token !== this.playbackToken) return;
+      }
+
+      const nativeBytes = await readNativeAudioFileBytes(params.speciesId, params.lang).catch(() => null);
+      if (token !== this.playbackToken) return;
+      if (nativeBytes && nativeBytes.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, nativeBytes);
+        const ok = await this.playAudioBytesReliably({
+          speciesId: params.speciesId,
+          audioBytes: nativeBytes,
+          ctx,
+          token,
+          engine: 'offline_ai_vault',
+          isSavedOffline: true
+        });
+        if (ok || token !== this.playbackToken) return;
+      }
+    }
+
+    // === TIER 1C: IndexedDB Offline Kore Voice Vault (FileReader Data URL -> window.__appAudio) ===
+    if (!vaultHydrated || hasVaultSync) {
+      const vaultBytes = await getOfflineVoiceClip(params.speciesId, params.lang, voice).catch(() => null);
+      if (token !== this.playbackToken) return;
+      if (vaultBytes && vaultBytes.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, vaultBytes);
+        const ok = await this.playAudioBytesReliably({
+          speciesId: params.speciesId,
+          audioBytes: vaultBytes,
+          ctx,
+          token,
+          engine: 'offline_ai_vault',
+          isSavedOffline: true
+        });
+        if (ok || token !== this.playbackToken) return;
+      }
+    }
+
+    // === TIER 1D: Bundled Static APK/AAB Kore Audio (`./bundled-media/audio/<species_id>.mp3`) ===
+    if (mightHaveBundled) {
+      const bundledBytes = await this.tryReadBundledStaticAudio(params.speciesId, params.lang).catch(
+        () => null
+      );
+      if (token !== this.playbackToken) return;
+      if (bundledBytes && bundledBytes.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, bundledBytes);
+        void saveOfflineVoiceClip(params.speciesId, params.lang, voice, bundledBytes).catch(() => {});
+        const ok = await this.playAudioBytesReliably({
+          speciesId: params.speciesId,
+          audioBytes: bundledBytes,
+          ctx,
+          token,
+          engine: 'offline_ai_vault',
+          isSavedOffline: true
+        });
+        if (ok || token !== this.playbackToken) return;
+      }
+    }
+
+    // === TIER 2: Online HTTPS MP3 Stream Fallback (when online & offline clip missing/failed) ===
+    if (hasNetwork && !this.onlineMp3MissCache.has(`${safeId}::${params.lang}`)) {
+      const onlineBytes = await this.tryFetchOnlineHttpsMp3(params.speciesId, params.lang).catch(
+        () => null
+      );
+      if (token !== this.playbackToken) return;
+      if (onlineBytes && onlineBytes.byteLength > 200) {
+        this.pcmMemoryCache.set(memKey, onlineBytes);
+        void saveOfflineVoiceClip(params.speciesId, params.lang, voice, onlineBytes).catch(() => {});
+        const ok = await this.playAudioBytesReliably({
+          speciesId: params.speciesId,
+          audioBytes: onlineBytes,
+          ctx,
+          token,
+          engine: 'ai_stream',
+          isSavedOffline: true
+        });
+        if (ok || token !== this.playbackToken) return;
+      }
+    }
+
+    // === TIER 3: Smart Cross-Device TTS Fallback (Capacitor Native Bridge -> Web SpeechSynthesis) ===
+    await this.speakTier3Tts(params.speciesId, cleanText, params.lang, token, {
+      isAutoStart: params.isAutoStart,
+      deferAfterCancel: wasWebSpeechActive
+    });
+  }
+
+  /**
+   * Legacy diagnostic helper used by OfflineMediaPackManager.
+   */
+  public async playDiagnosticTestVoice(lang: Language): Promise<{
+    source: 'extracted_pack' | 'bundled_audio' | 'ai_preview' | 'offline_tts';
+    labelMr: string;
+    labelHi: string;
+    labelEn: string;
+  }> {
+    this.unlockAudio();
+    const sampleSpeciesId = 'madhuca_longifolia';
+    const sampleText =
+      lang === 'en'
+        ? 'Mahua, Madhuca longifolia. A keystone native forest tree of Pench Tiger Reserve.'
+        : lang === 'hi'
+        ? 'महुआ, वैज्ञानिक नाम Madhuca longifolia। पेंच टाइगर रिजर्व का प्रमुख स्थानीय वन वृक्ष है।'
+        : 'मोह, शास्त्रीय नाव Madhuca longifolia. पेंच व्याघ्र प्रकल्पातील प्रमुख स्थानिक वनवृक्ष.';
+
+    const nativeUri = await getNativeAudioWebViewSrc(sampleSpeciesId, lang).catch(() => null);
+    const vaultPcm = await getOfflineVoiceClip(sampleSpeciesId, lang, FAVOURITE_VOICE).catch(() => null);
+    if (nativeUri || vaultPcm) {
+      await this.speak({ speciesId: sampleSpeciesId, text: sampleText, lang, voiceName: FAVOURITE_VOICE });
+      return {
+        source: 'extracted_pack',
+        labelMr: 'ऑफलाईन Kore AI आवाज पॅक सुरू आहे (100% ऑफलाईन)',
+        labelHi: 'ऑफलाइन Kore AI ऑडियो पैक चालू है (100% ऑफलाइन)',
+        labelEn: 'Playing from Offline Kore AI Voice Pack (100% Offline)'
+      };
+    }
+
+    const bundled = await this.tryReadBundledStaticAudio(sampleSpeciesId, lang);
+    if (bundled) {
+      await this.speak({ speciesId: sampleSpeciesId, text: sampleText, lang, voiceName: FAVOURITE_VOICE });
+      return {
+        source: 'bundled_audio',
+        labelMr: 'अ‍ॅपमधील संग्रहित Kore आवाज सुरू आहे',
+        labelHi: 'ऐप में संग्रहित Kore ऑडियो चालू है',
+        labelEn: 'Playing from Bundled Static Kore Audio'
+      };
+    }
+
+    await this.speak({ speciesId: sampleSpeciesId, text: sampleText, lang, voiceName: FAVOURITE_VOICE });
+    if (!isStandaloneApkMode() && this.state.engine === 'ai_stream') {
+      return {
+        source: 'ai_preview',
+        labelMr: 'ऑनलाइन MP3 Kore आवाज सुरू आहे',
+        labelHi: 'ऑनलाइन MP3 Kore ऑडियो चालू है',
+        labelEn: 'Playing Online MP3 Kore Voice'
+      };
+    }
+    return {
+      source: 'offline_tts',
+      labelMr: 'डिव्हाइस ऑफलाईन TTS आवाज सुरू आहे (AI पॅक डाउनलोड केल्यास Kore आवाज मिळेल)',
+      labelHi: 'डिवाइस ऑफलाइन TTS आवाज़ चालू है (AI पैक डाउनलोड करने पर Kore आवाज़ मिलेगी)',
+      labelEn: 'Playing Native Offline TTS (Download AI Voice Pack ZIP for Kore Voice)'
+    };
+  }
+
+  /**
+   * Comprehensive Settings "Test Audio / ऑडिओ तपासा" Diagnostic:
+   * Tests BOTH HTMLAudio/MP3 playback (via window.__appAudio) AND Device TTS voices
+   * (Native Capacitor TTS + Web SpeechSynthesis), reporting active engines & installed languages.
+   */
+  public async runComprehensiveAudioTest(lang: Language): Promise<AudioDiagnosticReport> {
+    this.stop();
+    const token = this.playbackToken;
+    this.unlockAudio();
+
+    // 1. Test HTMLAudio / MP3 playback engine with a clean universal WAV chime on window.__appAudio
+    let mp3EngineOk = false;
+    try {
+      const chimeBlob = createDiagnosticChimeWavBlob();
+      const chimeDataUrl = await blobToDataUrl(chimeBlob);
+      mp3EngineOk = await this.playSourceOnGlobalAudio({
+        src: chimeDataUrl,
+        speciesId: null,
+        snippetId: 'settings_audio_test_chime',
+        token,
+        engine: 'offline_ai_vault',
+        isSavedOffline: true
+      });
+      if (mp3EngineOk) {
+        await new Promise((r) => setTimeout(r, 290));
+      }
+    } catch {
+      mp3EngineOk = false;
+    }
+
+    // 2. Check offline Kore audio availability
+    const sampleSpeciesId = 'madhuca_longifolia';
+    const hasNative = Boolean(await getNativeAudioWebViewSrc(sampleSpeciesId, lang).catch(() => null));
+    const hasVault = Boolean(await getOfflineVoiceClip(sampleSpeciesId, lang, FAVOURITE_VOICE).catch(() => null));
+    const hasBundled = Boolean(await this.tryReadBundledStaticAudio(sampleSpeciesId, lang).catch(() => null));
+    const offlinePackSource: AudioDiagnosticReport['offlinePackSource'] =
+      hasNative || hasVault ? 'extracted_pack' : hasBundled ? 'bundled_audio' : 'tts_only';
+
+    // 3. Inspect installed TTS voices across Native Capacitor TTS Bridge + Web SpeechSynthesis
+    const nativeTts = getSafeNativeTtsPlugin();
+    let nativeVoices: NativeTtsVoice[] = [];
+    if (nativeTts?.getSupportedVoices) {
+      try {
+        const res = await nativeTts.getSupportedVoices();
+        if (Array.isArray(res?.voices)) {
+          nativeVoices = res.voices;
+          this.nativeVoicesCache = res.voices;
+        }
+      } catch {}
+    }
+
+    const webVoices = await this.waitForWebSpeechVoices(500);
+    const allVoiceLangs = [
+      ...nativeVoices.map((v) => String(v.lang || '').toLowerCase().replace('_', '-')),
+      ...webVoices.map((v) => String(v.lang || '').toLowerCase().replace('_', '-'))
+    ];
+
+    const hasMarathiVoice = allVoiceLangs.some((l) => l === 'mr-in' || l === 'mr' || l.startsWith('mr-'));
+    const hasHindiVoice = allVoiceLangs.some((l) => l === 'hi-in' || l === 'hi' || l.startsWith('hi-'));
+    const hasEnglishVoice = allVoiceLangs.some((l) => l.startsWith('en'));
+    const detectedVoiceCount = Math.max(nativeVoices.length, webVoices.length);
+
+    let activeEngineLabel = 'Web SpeechSynthesis';
+    let activeVoiceLabel = 'Device Default';
+    if (nativeTts) {
+      activeEngineLabel = 'Native Android TTS Bridge';
+      const picked = await this.pickBestNativeVoice(lang, false);
+      activeVoiceLabel = picked.voiceLabel || picked.locale;
+    } else {
+      const picked = this.pickBestWebVoice(lang, false);
+      if (picked) {
+        activeVoiceLabel = `${picked.name} (${picked.lang})`;
+      }
+    }
+
+    // 4. Play a live test voice phrase through Tier 3 TTS so the user hears confirmation immediately
+    const testPhrase =
+      lang === 'mr'
+        ? 'नमस्कार! पेंच वनस्पती मार्गदर्शकाचा ऑडिओ आणि आवाज योग्य प्रकारे सुरू आहे.'
+        : lang === 'hi'
+        ? 'नमस्ते! पेंच वनस्पति गाइड का ऑडियो और आवाज़ सही तरीके से काम कर रहा है।'
+        : 'Hello! Flora and Grassland Pench audio and voice guide are working properly.';
+
+    let ttsEngineOk = false;
+    if (token === this.playbackToken) {
+      ttsEngineOk = await this.speakTier3Tts(null, testPhrase, lang, token, {
+        snippetId: 'settings_audio_test_tts'
+      });
+    }
+
+    const packTextMr =
+      offlinePackSource === 'extracted_pack'
+        ? 'ऑफलाइन Kore MP3/WAV पॅक उपलब्ध'
+        : offlinePackSource === 'bundled_audio'
+        ? 'अ‍ॅपमधील Kore ऑडिओ उपलब्ध'
+        : 'ऑफलाइन ऑडिओ पॅक नाही (TTS सक्रिय)';
+    const packTextHi =
+      offlinePackSource === 'extracted_pack'
+        ? 'ऑफ़लाइन Kore MP3/WAV पैक उपलब्ध'
+        : offlinePackSource === 'bundled_audio'
+        ? 'ऐप में Kore ऑडियो उपलब्ध'
+        : 'ऑफ़लाइन ऑडियो पैक नहीं (TTS सक्रिय)';
+    const packTextEn =
+      offlinePackSource === 'extracted_pack'
+        ? 'Offline Kore MP3/WAV Pack Ready'
+        : offlinePackSource === 'bundled_audio'
+        ? 'Bundled Kore Audio Ready'
+        : 'No Offline Audio Pack (TTS Active)';
+
+    return {
+      mp3EngineOk,
+      mp3DetailMr: mp3EngineOk ? `MP3/ऑडिओ प्लेअर सक्रिय (${packTextMr})` : 'MP3 प्लेअर ब्लॉक झालेला आहे',
+      mp3DetailHi: mp3EngineOk ? `MP3/ऑडियो प्लेयर सक्रिय (${packTextHi})` : 'MP3 प्लेयर अवरुद्ध है',
+      mp3DetailEn: mp3EngineOk ? `HTMLAudio / MP3 OK (${packTextEn})` : 'HTMLAudio / MP3 Blocked',
+      ttsEngineOk,
+      activeEngineLabel,
+      activeVoiceLabel,
+      detectedVoiceCount,
+      hasMarathiVoice,
+      hasHindiVoice,
+      hasEnglishVoice,
+      offlinePackSource,
+      summaryMr:
+        mp3EngineOk || ttsEngineOk
+          ? `इंजिन: ${activeEngineLabel} • आवाज: ${activeVoiceLabel}`
+          : getLocalizedAudioError('mr'),
+      summaryHi:
+        mp3EngineOk || ttsEngineOk
+          ? `इंजन: ${activeEngineLabel} • आवाज़: ${activeVoiceLabel}`
+          : getLocalizedAudioError('hi'),
+      summaryEn:
+        mp3EngineOk || ttsEngineOk
+          ? `Engine: ${activeEngineLabel} • Voice: ${activeVoiceLabel}`
+          : getLocalizedAudioError('en')
+    };
+  }
+}
+
+export const universalAudioPlayer = new UniversalAudioPlayerService();
+export const aiVoicePlayer = universalAudioPlayer;

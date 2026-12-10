@@ -258,6 +258,41 @@ jobs:
             cat "$STYLES_XML"
           fi
 
+          # 2c. Enable WebView async media playback after tap on older Android WebViews (e.g. Samsung SM-T220)
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" -type f | head -n 1 || true)
+          if [ -n "$MAIN_ACT" ] && [ -f "$MAIN_ACT" ]; then
+            python3 - "$MAIN_ACT" <<'PYEOF'
+          import re, sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              src = f.read()
+          if "setMediaPlaybackRequiresUserGesture" not in src:
+              pkg_match = re.search(r'^package\s+([^;]+);', src, re.M)
+              pkg = pkg_match.group(1).strip() if pkg_match else "com.gomen.grassfieldnotebook"
+              updated = (
+                  f"package {pkg};\n\n"
+                  "import android.os.Bundle;\n"
+                  "import android.webkit.WebView;\n"
+                  "import com.getcapacitor.BridgeActivity;\n\n"
+                  "public class MainActivity extends BridgeActivity {\n"
+                  "    @Override\n"
+                  "    public void onCreate(Bundle savedInstanceState) {\n"
+                  "        super.onCreate(savedInstanceState);\n"
+                  "        if (this.bridge != null) {\n"
+                  "            WebView webView = this.bridge.getWebView();\n"
+                  "            if (webView != null) {\n"
+                  "                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);\n"
+                  "            }\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(updated)
+          PYEOF
+            cat "$MAIN_ACT"
+          fi
+
           # 3. Configure AndroidManifest.xml (largeHeap, HTTPS-only cleartext=false, AD_ID, NETWORK_STATE, AdMob APPLICATION_ID)
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then

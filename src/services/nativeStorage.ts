@@ -2055,6 +2055,82 @@ export async function readNativeAudioFileBytes(
 }
 
 /**
+ * Resolves an extracted native audio file (`GrassFieldNotebook/ai_audio/<species_id>.mp3|.wav`)
+ * to a Capacitor WebView-safe HTTPS URL via `Capacitor.convertFileSrc()`, avoiding blocked
+ * `file://` and memory-heavy `blob:` URLs on older Android WebViews (e.g., Samsung SM-T220).
+ */
+export async function getNativeAudioWebViewSrc(
+  speciesId: string,
+  lang: Language
+): Promise<{ src: string; mime: string } | null> {
+  if (!speciesId || !isNativeFs()) return null;
+
+  const variants = buildSpeciesKeyVariants(speciesId);
+  const indexedPaths: string[] = [];
+
+  for (const v of variants) {
+    const indexedLang = audioPathByKey.get(`${v}::${lang}`);
+    if (indexedLang && !indexedLang.startsWith('idb://')) indexedPaths.push(indexedLang);
+    if (lang === 'mr') {
+      const indexedBase = audioPathByKey.get(v);
+      if (indexedBase && !indexedBase.startsWith('idb://')) indexedPaths.push(indexedBase);
+    }
+  }
+
+  if (indexedPaths.length === 0 && foldersInitialized && audioPathByKey.size === 0) {
+    return null;
+  }
+
+  const candidatePaths: string[] = [...indexedPaths];
+  if (indexedPaths.length === 0) {
+    for (const v of variants) {
+      if (lang === 'mr') {
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.mp3`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.mp3`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}.wav`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_mr.wav`);
+      } else {
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.mp3`);
+        candidatePaths.push(`${NATIVE_AUDIO_DIR}/${v}_${lang}.wav`);
+      }
+    }
+  }
+
+  const uniquePaths = Array.from(new Set(candidatePaths));
+  for (const relPath of uniquePaths) {
+    try {
+      // Confirm file exists first via stat() so convertFileSrc never returns a dangling path
+      const info = await Filesystem.stat({
+        path: relPath,
+        directory: Directory.Data
+      });
+      if (!info || (typeof info.size === 'number' && info.size < 200)) continue;
+      const uriRes = await Filesystem.getUri({
+        path: relPath,
+        directory: Directory.Data
+      });
+      if (uriRes?.uri) {
+        const lower = relPath.toLowerCase();
+        const mime = lower.endsWith('.mp3')
+          ? 'audio/mpeg'
+          : lower.endsWith('.m4a')
+          ? 'audio/mp4'
+          : lower.endsWith('.ogg')
+          ? 'audio/ogg'
+          : 'audio/wav';
+        return {
+          src: Capacitor.convertFileSrc(uriRes.uri),
+          mime
+        };
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
+}
+
+/**
  * Returns ALL bundled offline photos (1..5+) for a species from the hydrated multi-photo index
  * (synchronous fast path — works both on Native Android Capacitor and Web/PWA).
  */

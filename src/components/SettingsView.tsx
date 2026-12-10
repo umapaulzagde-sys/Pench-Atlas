@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   ChevronRight,
   Globe,
   Info,
   Languages,
+  Loader2,
   Mail,
   Minus,
   Moon,
+  Play,
   Plus,
   RefreshCw,
   Smartphone,
+  Square,
   Sun,
   Trees,
   Type,
@@ -26,7 +30,14 @@ import { syncFirestoreNetworkState } from '../services/firebase';
 import { triggerHaptic } from '../services/mobileAppCapabilities';
 import { applyFontScale, getSavedFontScale } from '../utils/fontScale';
 import { applySunlightMode, getSavedSunlightMode, SUNLIGHT_MODE_EVENT } from '../utils/sunlightMode';
-import { aiVoicePlayer, AiBriefingMode, AiSpeechSpeed, AiVoiceSnapshot } from '../services/aiVoicePlayer';
+import {
+  aiVoicePlayer,
+  universalAudioPlayer,
+  AiBriefingMode,
+  AiSpeechSpeed,
+  AiVoiceSnapshot,
+  type AudioDiagnosticReport
+} from '../services/aiVoicePlayer';
 import {
   viewportLayoutService,
   type DisplayInsetOverride,
@@ -95,6 +106,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showLangDialog, setShowLangDialog] = useState(false);
   const [showTtsGuide, setShowTtsGuide] = useState(false);
   const [detectedPhoneLabel, setDetectedPhoneLabel] = useState<string>('');
+  const [isTestingAudio, setIsTestingAudio] = useState(false);
+  const [audioDiag, setAudioDiag] = useState<AudioDiagnosticReport | null>(null);
 
   useEffect(() => aiVoicePlayer.subscribe(setVoiceSnap), []);
   useEffect(() => viewportLayoutService.subscribe(setLayoutSnap), []);
@@ -521,6 +534,124 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          {/* Test Audio / ऑडिओ तपासा — Verifies MP3/HTMLAudio + Device TTS Voices */}
+          <div className="pt-2 border-t border-white/8 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-emerald-200/85 pl-12">
+                {currentLang === 'mr'
+                  ? 'ऑडिओ व आवाज चाचणी'
+                  : currentLang === 'hi'
+                  ? 'ऑडियो व आवाज़ जाँच'
+                  : 'Audio & Voice Check'}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  triggerHaptic(10);
+                  if (
+                    voiceSnap.activeSnippetId === 'settings_audio_test_tts' &&
+                    (voiceSnap.status === 'playing' || voiceSnap.status === 'connecting')
+                  ) {
+                    universalAudioPlayer.stop();
+                    return;
+                  }
+                  universalAudioPlayer.unlockAudio();
+                  setIsTestingAudio(true);
+                  try {
+                    const report = await universalAudioPlayer.runComprehensiveAudioTest(currentLang);
+                    setAudioDiag(report);
+                  } finally {
+                    setIsTestingAudio(false);
+                  }
+                }}
+                disabled={isTestingAudio}
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer active:scale-95 ${
+                  voiceSnap.activeSnippetId === 'settings_audio_test_tts' &&
+                  voiceSnap.status === 'playing'
+                    ? 'bg-amber-400 text-[#1A1202] border-amber-300'
+                    : 'bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 border-emerald-400/45'
+                }`}
+              >
+                {isTestingAudio ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : voiceSnap.activeSnippetId === 'settings_audio_test_tts' &&
+                  voiceSnap.status === 'playing' ? (
+                  <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                )}
+                <span>
+                  {voiceSnap.activeSnippetId === 'settings_audio_test_tts' &&
+                  voiceSnap.status === 'playing'
+                    ? currentLang === 'mr'
+                      ? 'थांबवा'
+                      : currentLang === 'hi'
+                      ? 'रोकें'
+                      : 'Stop'
+                    : currentLang === 'mr'
+                    ? 'ऑडिओ तपासा'
+                    : currentLang === 'hi'
+                    ? 'ऑडियो जाँचें'
+                    : 'Test Audio'}
+                </span>
+              </button>
+            </div>
+
+            {audioDiag && (
+              <div className="ml-0 sm:ml-12 rounded-2xl bg-black/35 border border-white/12 p-3 text-[11px] space-y-1.5 text-emerald-100/90">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-300">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {currentLang === 'mr'
+                      ? audioDiag.mp3DetailMr
+                      : currentLang === 'hi'
+                      ? audioDiag.mp3DetailHi
+                      : audioDiag.mp3DetailEn}
+                  </span>
+                </div>
+                <div className="text-emerald-100/80">
+                  {currentLang === 'mr'
+                    ? audioDiag.summaryMr
+                    : currentLang === 'hi'
+                    ? audioDiag.summaryHi
+                    : audioDiag.summaryEn}
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-semibold">
+                  <span
+                    className={`px-2 py-0.5 rounded-lg border ${
+                      audioDiag.hasMarathiVoice
+                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                        : 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                    }`}
+                  >
+                    mr-IN: {audioDiag.hasMarathiVoice ? 'OK' : audioDiag.hasHindiVoice ? 'hi-IN Fallback' : 'Default'}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-lg border ${
+                      audioDiag.hasHindiVoice
+                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                        : 'bg-white/10 border-white/15 text-emerald-200/70'
+                    }`}
+                  >
+                    hi-IN: {audioDiag.hasHindiVoice ? 'OK' : '—'}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-lg border ${
+                      audioDiag.hasEnglishVoice
+                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                        : 'bg-white/10 border-white/15 text-emerald-200/70'
+                    }`}
+                  >
+                    en-IN/US: {audioDiag.hasEnglishVoice ? 'OK' : '—'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-lg bg-white/8 border border-white/12 text-emerald-200/80">
+                    Voices: {audioDiag.detectedVoiceCount}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

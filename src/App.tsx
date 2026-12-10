@@ -65,6 +65,7 @@ import {
 import { ForestAmbienceBackdrop } from './components/ForestAmbienceBackdrop';
 import { forestSoundscape } from './services/forestSoundscape';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { AudioStatusToast } from './components/AudioStatusToast';
 import { initializeAppWorkspace, triggerHaptic } from './services/mobileAppCapabilities';
 import { initializeNativeFolders } from './services/nativeStorage';
 import { isStandaloneApkMode } from './config/offlineMediaConfig';
@@ -144,14 +145,18 @@ export default function App() {
   const [forestSoundEnabled, setForestSoundEnabled] = useState<boolean>(false);
   const [forestVolume, setForestVolume] = useState<number>(() => forestSoundscape.getVolume());
 
-  // Unlock shared AudioContext on first pointer tap so SpeciesDetail AI Voice Guide auto-plays instantaneously
+  // Unlock global HTMLAudioElement + AudioContext on first touchstart/click/pointerdown (SM-T220 safe)
   useEffect(() => {
     const unlock = () => {
       aiVoicePlayer.unlockAudio();
     };
+    window.addEventListener('touchstart', unlock, { passive: true, capture: true });
     window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
+    window.addEventListener('click', unlock, { passive: true, capture: true });
     return () => {
+      window.removeEventListener('touchstart', unlock, true);
       window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('click', unlock, true);
     };
   }, []);
 
@@ -674,6 +679,9 @@ export default function App() {
 
       {/* Offline Connectivity Banner for Deep Forest Field Use */}
       <OfflineIndicator currentLang={settings.language} />
+
+      {/* Actionable Audio Error Toast (never fails silently on muted/older Android devices) */}
+      <AudioStatusToast />
 
       {/* Pench Teak Plus Tree Woodland Backdrop */}
       <ForestAmbienceBackdrop />

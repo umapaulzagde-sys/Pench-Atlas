@@ -20,6 +20,7 @@ import {
   TranslationOutput
 } from '../services/translatorService';
 import { clearDomTranslationCacheAndRetranslate } from '../utils/domTranslator';
+import { universalAudioPlayer } from '../services/universalAudioPlayer';
 
 interface TranslatorModalProps {
   currentLang: Language;
@@ -130,13 +131,15 @@ export const TranslatorModal: React.FC<TranslatorModalProps> = ({
   };
 
   const handleSpeak = (text: string, lang: TranslateLangCode) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = lang === 'mr' ? 'mr-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN';
-      window.speechSynthesis.speak(utter);
-    } catch {}
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    universalAudioPlayer.unlockAudio();
+    const mappedLang: Language = lang === 'mr' ? 'mr' : lang === 'hi' ? 'hi' : 'en';
+    void universalAudioPlayer.speakSnippet({
+      snippetId: `translator_${mappedLang}_${clean.slice(0, 24)}`,
+      text: clean,
+      lang: mappedLang
+    });
   };
 
   const langTitle = (code: TranslateLangCode) =>
