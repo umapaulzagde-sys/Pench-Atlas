@@ -60,10 +60,13 @@ jobs:
           restore-keys: |
             gradle-android-${{ runner.os }}-
 
-      - name: 5. Set up Android SDK (API 35 & 36)
+      - name: 5. Set up Android SDK (API 36)
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-36 build-tools;36.0.0'
+          packages: |
+            platforms;android-36
+            build-tools;36.0.0
+            platform-tools
 
       - name: 6. Install Web Dependencies
         run: |
@@ -117,12 +120,42 @@ jobs:
             exit 1
           fi
 
-          # Security check: verify no Gemini API key leaked into static client assets
-          if grep -rnE 'AIzaSy[0-9A-Za-z_-]{33}' dist/ 2>/dev/null; then
-            echo "❌ ERROR: Potential API key detected in dist/ bundle!"
-            exit 1
-          fi
-          echo "✅ dist/ web bundle verified (clean & ready for Capacitor sync)."
+          # Security check: allow only the public Firebase Web SDK apiKey from firebase-applet-config.json
+          # and block any unexpected secret Google/Gemini API key from leaking into dist/
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            let allowed = new Set();
+            if (fs.existsSync("firebase-applet-config.json")) {
+              try {
+                const cfg = JSON.parse(fs.readFileSync("firebase-applet-config.json", "utf8"));
+                if (cfg && typeof cfg.apiKey === "string" && cfg.apiKey.trim()) {
+                  allowed.add(cfg.apiKey.trim());
+                }
+              } catch {}
+            }
+            const keyRe = /AIzaSy[0-9A-Za-z_-]{33}/g;
+            const leaked = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (/\.(js|mjs|cjs|html|css|json)$/i.test(entry.name)) {
+                  const text = fs.readFileSync(full, "utf8");
+                  const matches = text.match(keyRe) || [];
+                  for (const m of matches) {
+                    if (!allowed.has(m)) leaked.push(full);
+                  }
+                }
+              }
+            }
+            walk("dist");
+            if (leaked.length > 0) {
+              console.error("❌ ERROR: Unexpected Google/Gemini API key leaked into:", [...new Set(leaked)].join(", "));
+              process.exit(1);
+            }
+            console.log("✅ dist/ web bundle verified (no leaked secret keys, ready for Capacitor sync).");
+          '
 
       - name: 9. Initialize & Sync Capacitor Android Project
         run: |
@@ -217,20 +250,31 @@ jobs:
           KS_PASS="${KS_PASS_PRIMARY:-$KS_PASS_LEGACY}"
           KS_ALIAS="${KS_ALIAS_PRIMARY:-$KS_ALIAS_LEGACY}"
           KS_KEYPASS="${KS_KEYPASS_PRIMARY:-$KS_KEYPASS_LEGACY}"
+          KS_PASS="${KS_PASS//$'\r'/}"
+          KS_ALIAS="${KS_ALIAS//$'\r'/}"
+          KS_KEYPASS="${KS_KEYPASS//$'\r'/}"
           KS_KEYPASS="${KS_KEYPASS:-$KS_PASS}"
 
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
             echo "🔐 Signing secrets detected — decoding release keystore..."
-            printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > android/app/release-keystore.jks
-
-            if ! keytool -list -keystore android/app/release-keystore.jks -storepass "$KS_PASS" -alias "$KS_ALIAS" >/dev/null 2>&1; then
-              echo "❌ ERROR: Release keystore could not be opened with the provided password/alias!"
+            if ! printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > android/app/release-keystore.jks; then
+              echo "❌ ERROR: KEYSTORE_BASE64 / ANDROID_KEYSTORE_BASE64 is not valid base64!"
               rm -f android/app/release-keystore.jks
               exit 1
             fi
 
+            if ! keytool -list -keystore android/app/release-keystore.jks -storepass "$KS_PASS" -alias "$KS_ALIAS" >/dev/null 2>&1; then
+              echo "❌ ERROR: Release keystore could not be opened with the provided password/alias!"
+              keytool -list -keystore android/app/release-keystore.jks -storepass "$KS_PASS" 2>&1 | head -n 12 || true
+              rm -f android/app/release-keystore.jks
+              exit 1
+            fi
+
+            KS_PASS_ESC="${KS_PASS//\\/\\\\}"
+            KS_ALIAS_ESC="${KS_ALIAS//\\/\\\\}"
+            KS_KEYPASS_ESC="${KS_KEYPASS//\\/\\\\}"
             printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-              "$KS_PASS" "$KS_ALIAS" "$KS_KEYPASS" > android/keystore.properties
+              "$KS_PASS_ESC" "$KS_ALIAS_ESC" "$KS_KEYPASS_ESC" > android/keystore.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "✅ Release keystore validated and wired cleanly."
           else
@@ -267,14 +311,20 @@ jobs:
 
           if [ "$IS_SIGNED" = "true" ]; then
             echo "🚀 Building Signed Release APK & Play Store AAB..."
-            (cd android && ./gradlew --no-daemon bundleRelease assembleRelease)
+            (cd android && ./gradlew --no-daemon --stacktrace bundleRelease assembleRelease)
 
             AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
             APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+            if [ ! -f "$APK_SRC" ] && [ -f "android/app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+              APK_SRC="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+            fi
 
             KS_PASS="${KS_PASS_PRIMARY:-$KS_PASS_LEGACY}"
             KS_ALIAS="${KS_ALIAS_PRIMARY:-$KS_ALIAS_LEGACY}"
             KS_KEYPASS="${KS_KEYPASS_PRIMARY:-$KS_KEYPASS_LEGACY}"
+            KS_PASS="${KS_PASS//$'\r'/}"
+            KS_ALIAS="${KS_ALIAS//$'\r'/}"
+            KS_KEYPASS="${KS_KEYPASS//$'\r'/}"
             KS_KEYPASS="${KS_KEYPASS:-$KS_PASS}"
 
             # Verify AAB signature (and guarantee signing via jarsigner if Gradle skipped it)
@@ -288,8 +338,12 @@ jobs:
             jarsigner -verify -strict "$AAB_SRC" >/dev/null 2>&1 || jarsigner -verify "$AAB_SRC"
 
             # Verify Release APK signature & 16KB page alignment
-            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
-            if [ -x "$BUILD_TOOLS_DIR/apksigner" ] && ! "$BUILD_TOOLS_DIR/apksigner" verify "$APK_SRC" >/dev/null 2>&1; then
+            SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            BUILD_TOOLS_DIR=""
+            if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+              BUILD_TOOLS_DIR=$(ls -d "$SDK_ROOT/build-tools/"* 2>/dev/null | sort -V | tail -n 1 || true)
+            fi
+            if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ] && ! "$BUILD_TOOLS_DIR/apksigner" verify "$APK_SRC" >/dev/null 2>&1; then
               "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$APK_SRC" "${APK_SRC}.aligned"
               mv "${APK_SRC}.aligned" "$APK_SRC"
               "$BUILD_TOOLS_DIR/apksigner" sign \
@@ -304,7 +358,7 @@ jobs:
             cp "$APK_SRC" "build-outputs/Flora-and-Grassland-Pench-Release-Signed.apk"
           else
             echo "🛠️ Building Debug APK & Unsigned Release AAB..."
-            (cd android && ./gradlew --no-daemon bundleRelease assembleDebug)
+            (cd android && ./gradlew --no-daemon --stacktrace bundleRelease assembleDebug)
 
             AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
             APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"

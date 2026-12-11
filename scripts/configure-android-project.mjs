@@ -518,17 +518,21 @@ function updateVariablesGradle() {
 function writeProguardRules() {
   const proguardPath = path.join(ANDROID_DIR, 'app', 'proguard-rules.pro');
   const rules = `# Flora and Grassland (Pench) — Production R8/ProGuard Rules
-# Preserves Capacitor Bridge, Community Plugins, AdMob/UMP, and WebView JS interfaces.
+# Preserves Capacitor Bridge, Community Plugins, AdMob/UMP, Kotlin Coroutines, and WebView JS interfaces.
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
 
-# Keep application classes & Capacitor plugins
+# Keep application classes & Capacitor plugins (including reflection annotations for R8 full mode)
 -keep class ${APP_ID}.** { *; }
 -keep class com.getcapacitor.** { *; }
 -keep class com.capacitorjs.** { *; }
 -keep class com.getcapacitor.community.** { *; }
 -keep class com.getcapacitor.community.admob.** { *; }
 -keep class com.getcapacitor.community.tts.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
+-keep public class * extends com.getcapacitor.Plugin { *; }
+-keep @interface com.getcapacitor.annotation.** { *; }
+-keep @interface com.getcapacitor.PluginMethod { *; }
 
 # Keep WebView JavaScript interfaces
 -keepclassmembers class * {
@@ -540,10 +544,22 @@ function writeProguardRules() {
 -keep class com.google.android.ump.** { *; }
 -keep public class * extends com.google.android.gms.ads.mediation.MediationAdapter { *; }
 
-# Suppress benign optional-reflection warnings from third-party libraries
+# Keep Kotlin metadata & coroutines service loaders
+-keep class kotlin.Metadata { *; }
+-keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
+
+# Suppress benign optional-dependency & compile-only annotation warnings in AGP 8.13 R8 full mode
 -dontwarn com.google.android.gms.**
 -dontwarn com.google.android.ump.**
+-dontwarn android.adservices.**
 -dontwarn org.apache.cordova.**
+-dontwarn kotlin.**
+-dontwarn kotlinx.coroutines.**
+-dontwarn javax.annotation.**
+-dontwarn com.google.errorprone.**
+-dontwarn org.jspecify.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+-dontwarn sun.misc.Unsafe
 `;
   fs.writeFileSync(proguardPath, rules, 'utf8');
   console.log('✅ Wrote Capacitor/AdMob-safe proguard-rules.pro');
