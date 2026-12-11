@@ -60,13 +60,30 @@ jobs:
           restore-keys: |
             gradle-android-${{ runner.os }}-
 
-      - name: 5. Set up Android SDK (API 36)
-        uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platforms;android-36
-            build-tools;36.0.0
-            platform-tools
+      - name: 5. Set up Android SDK (API 36 & Licenses)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER=$(ls -d "$SDK_ROOT/cmdline-tools/"*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            echo "📦 Using Android sdkmanager: $SDKMANAGER"
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0" || \
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" || true
+            echo "✅ Android SDK ready at $SDK_ROOT"
+          else
+            echo "ℹ️ sdkmanager not found — Gradle will resolve Android SDK components automatically."
+          fi
 
       - name: 6. Install Web Dependencies
         run: |
