@@ -11,6 +11,7 @@
 import { GrassPhoto } from '../types';
 import { dbService } from './db';
 import { isINaturalistPhotoUrl, sortPhotosByPriority } from '../data/speciesPhotoIndex';
+import { isHerbariumOrDiagramAsset } from '../utils/photoQualityFilter';
 
 const VALID_LICENSES = ['cc0', 'public domain', 'cc by', 'cc by-sa', 'cc-by', 'cc-by-sa', 'cc by-nc', 'pd'];
 
@@ -37,7 +38,10 @@ export async function purgeSvgPhotosFromCache(): Promise<void> {
     for (const p of all) {
       const urlLower = (p.url || '').toLowerCase();
       const capLower = (p.attribution?.caption || '').toLowerCase();
-      const isMapOrBad = NON_BOTANICAL_KEYWORDS.some(k => urlLower.includes(k) || capLower.includes(k));
+      const metaText = `${p.attribution?.caption || ''} ${p.attribution?.photographer || ''} ${p.attribution?.source || ''}`;
+      const isMapOrBad =
+        isHerbariumOrDiagramAsset(p.url, metaText) ||
+        NON_BOTANICAL_KEYWORDS.some(k => urlLower.includes(k) || capLower.includes(k));
       const isInsecureHttp = urlLower.startsWith('http://');
       const isWrongCrysopogonCopy = p.speciesId !== 'chrysopogon_fulvus' && urlLower.includes('crysopogan_fulvus');
 
@@ -75,6 +79,9 @@ function isCleanPhotoUrl(url: string, contextText = '', speciesId = ''): boolean
     return false;
   }
   if (speciesId && speciesId !== 'chrysopogon_fulvus' && lower.includes('crysopogan_fulvus')) {
+    return false;
+  }
+  if (isHerbariumOrDiagramAsset(url, contextText)) {
     return false;
   }
   return !NON_BOTANICAL_KEYWORDS.some(k => lower.includes(k) || ctxLower.includes(k));

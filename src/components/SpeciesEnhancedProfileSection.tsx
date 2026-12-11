@@ -11,7 +11,6 @@ import {
   getSpeciesEnhancedProfile,
   pickLangText
 } from '../utils/speciesIntelligenceHelper';
-import { SpeakSectionButton } from './SpeakSectionButton';
 
 interface SpeciesFieldSpotterStripProps {
   species: GrassSpecies;
@@ -61,32 +60,6 @@ export const SpeciesFieldSpotterStrip: React.FC<SpeciesFieldSpotterStripProps> =
       ? 'text-amber-300'
       : 'text-emerald-200/90';
 
-  const finishSentence = (raw: string): string => {
-    const trimmed = raw.trim().replace(/\s+/g, ' ');
-    if (!trimmed) return '';
-    if (/[.!?।]$/.test(trimmed)) return trimmed;
-    return currentLang === 'hi' ? `${trimmed}।` : `${trimmed}.`;
-  };
-
-  const aromaText = pickLangText(profile.crushedAroma, currentLang).replace(/[.!?।]+$/g, '').trim();
-  const fireText = pickLangText(profile.fireResponse, currentLang).trim();
-  const grazingText = pickLangText(profile.grazingResponse, currentLang).trim();
-
-  const spotterSpeech = [
-    ...profile.quickSpotterClues.map((c) => finishSentence(pickLangText(c, currentLang))),
-    aromaText
-      ? currentLang === 'mr'
-        ? `पाने चुरडल्यास ${aromaText} असा वास जाणवतो.`
-        : currentLang === 'hi'
-        ? `पत्तियाँ मसलने पर ${aromaText} जैसी गंध आती है।`
-        : `When crushed, the leaves have ${aromaText.charAt(0).toLowerCase() + aromaText.slice(1)}.`
-      : '',
-    fireText ? finishSentence(fireText) : '',
-    grazingText ? finishSentence(grazingText) : ''
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <section
       aria-label="Field Spotter and Conservation Status"
@@ -114,13 +87,6 @@ export const SpeciesFieldSpotterStrip: React.FC<SpeciesFieldSpotterStripProps> =
             {pickLangText(profile.legalOrManagementNote, currentLang)}
           </p>
         </div>
-
-        <SpeakSectionButton
-          snippetId={`${species.id}::field_spotter`}
-          text={spotterSpeech}
-          currentLang={currentLang}
-          tone="emerald"
-        />
       </div>
 
       {/* 2. 5-Second Quick Field Spotter (Top 3 Unmistakable Traits) */}
@@ -277,45 +243,6 @@ export const SpeciesManagementAndReferencesSection: React.FC<
     [species, allSpecies]
   );
 
-  const ensurePeriod = (raw: string): string => {
-    const trimmed = raw.trim().replace(/\s+/g, ' ');
-    if (!trimmed) return '';
-    if (/[.!?।]$/.test(trimmed)) return trimmed;
-    return currentLang === 'hi' ? `${trimmed}।` : `${trimmed}.`;
-  };
-
-  const microHab = pickLangText(profile.penchMicroHabitats, currentLang).replace(/[.!?।]+$/g, '').trim();
-  const soilLight = pickLangText(profile.soilAndLight, currentLang).replace(/[.!?।]+$/g, '').trim();
-  const seedWin = pickLangText(profile.seedCollectionWindow, currentLang).replace(/[.!?।]+$/g, '').trim();
-
-  const restorationSpeech = [
-    microHab
-      ? currentLang === 'mr'
-        ? `पेंच परिसरात ही प्रजाती प्रामुख्याने ${microHab} येथे आढळते.`
-        : currentLang === 'hi'
-        ? `पेंच क्षेत्र में यह प्रजाति मुख्य रूप से ${microHab} में पाई जाती है।`
-        : `Across Pench, this species favors ${microHab}.`
-      : '',
-    soilLight
-      ? currentLang === 'mr'
-        ? `वाढीसाठी हिला ${soilLight} अशी माती आणि प्रकाश अनुकूल ठरतो.`
-        : currentLang === 'hi'
-        ? `इसके बढ़ने के लिए ${soilLight} जैसी मिट्टी और धूप अनुकूल होती है।`
-        : `It grows best with ${soilLight}.`
-      : '',
-    seedWin
-      ? currentLang === 'mr'
-        ? `बीज संकलनासाठी ${seedWin} हा कालावधी योग्य असतो.`
-        : currentLang === 'hi'
-        ? `बीज संग्रह के लिए ${seedWin} का समय उपयुक्त रहता है।`
-        : `The seed collection window is ${seedWin}.`
-      : '',
-    ensurePeriod(pickLangText(profile.propagationMethod, currentLang)),
-    ensurePeriod(pickLangText(profile.germinationTip, currentLang))
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <section
       aria-label="Pench Restoration, Vernacular Names, Synonyms and Authority References"
@@ -337,12 +264,6 @@ export const SpeciesManagementAndReferencesSection: React.FC<
                 : 'Pench micro-habitat, soil profile, seed window & field establishment'}
             </p>
           </div>
-          <SpeakSectionButton
-            snippetId={`${species.id}::restoration_guide`}
-            text={restorationSpeech}
-            currentLang={currentLang}
-            tone="emerald"
-          />
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs sm:text-sm pt-1">

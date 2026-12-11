@@ -15,6 +15,7 @@ export interface SpeciesPhotoEntry {
 
 import { VIDARBHA_NEW_PRIMARY_PHOTOS, VIDARBHA_NEW_GALLERIES } from './vidarbhaNewMedia';
 import { AUDITED_PRIMARY_PHOTOS, AUDITED_GALLERIES } from './auditedPhotoOverrides';
+import { isHerbariumOrDiagramAsset } from '../utils/photoQualityFilter';
 
 export const curatedSpeciesPhotos: Record<string, SpeciesPhotoEntry> = {
   "dichanthium_foveolatum": {
@@ -2494,6 +2495,9 @@ const BAD_HOSTS_OR_TOKENS = [
 
 function isCleanEntry(entry: SpeciesPhotoEntry | undefined, speciesId: string): boolean {
   if (!entry?.photoUrl || !entry.photoUrl.startsWith('https://')) return false;
+  const metaText = `${entry.photographer || ''} ${entry.source || ''} ${entry.caption || ''} ${entry.license || ''}`;
+  if (isHerbariumOrDiagramAsset(entry.photoUrl, metaText)) return false;
+  if (entry.thumbnailUrl && isHerbariumOrDiagramAsset(entry.thumbnailUrl, metaText)) return false;
   const lower = entry.photoUrl.toLowerCase();
   if (speciesId !== 'chrysopogon_fulvus' && lower.includes('crysopogan_fulvus')) return false;
   return !BAD_HOSTS_OR_TOKENS.some((tok) => lower.includes(tok));
@@ -2829,12 +2833,12 @@ export const curatedSeedPhotos: Record<string, SpeciesPhotoEntry> = {
 };
 
 export function getCuratedSeedPhotoForSpecies(speciesId: string, scientificName: string): SpeciesPhotoEntry | null {
-  if (curatedSeedPhotos[speciesId]) {
+  if (curatedSeedPhotos[speciesId] && isCleanEntry(curatedSeedPhotos[speciesId], speciesId)) {
     return curatedSeedPhotos[speciesId];
   }
 
   const normalizedName = scientificName.toLowerCase().replace(/\s+/g, '_');
-  if (curatedSeedPhotos[normalizedName]) {
+  if (curatedSeedPhotos[normalizedName] && isCleanEntry(curatedSeedPhotos[normalizedName], speciesId)) {
     return curatedSeedPhotos[normalizedName];
   }
 
@@ -18039,14 +18043,18 @@ export const curatedSpeciesGalleries: Record<string, SpeciesPhotoEntry[]> = {
 
 export function getCuratedPhotoGalleryForSpecies(speciesId: string, scientificName: string): SpeciesPhotoEntry[] {
   if (curatedSpeciesGalleries[speciesId] && curatedSpeciesGalleries[speciesId].length > 0) {
-    return sortPhotosByPriority(curatedSpeciesGalleries[speciesId]);
+    const clean = curatedSpeciesGalleries[speciesId].filter((item) => isCleanEntry(item, speciesId));
+    if (clean.length > 0) {
+      return sortPhotosByPriority(clean);
+    }
   }
 
   const genus = scientificName.trim().split(' ')[0].toLowerCase();
   if (genus.length >= 4) {
     const genusLists = Object.entries(curatedSpeciesGalleries)
       .filter(([key, list]) => key.startsWith(`${genus}_`) && list.length > 0)
-      .map(([, list]) => sortPhotosByPriority(list));
+      .map(([, list]) => sortPhotosByPriority(list.filter((item) => isCleanEntry(item, speciesId))))
+      .filter((list) => list.length > 0);
     if (genusLists.length > 0) {
       genusLists.sort((a, b) => getBotanicalPhotoPriorityScore(b[0]) - getBotanicalPhotoPriorityScore(a[0]));
       return genusLists[0];

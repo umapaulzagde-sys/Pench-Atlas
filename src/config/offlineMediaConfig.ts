@@ -107,7 +107,9 @@ export function getAudioPackZipUrlForLanguage(lang: Language): string {
  * 2. Combined All-in-One GitHub Release (`audio-v1/grass-ai-audio-pack.zip`) fallback
  */
 export function getAudioPackCandidateUrls(lang: Language): string[] {
-  return Array.from(new Set([getAudioPackZipUrlForLanguage(lang), getAudioPackZipUrl()]));
+  return Array.from(
+    new Set([getAudioPackZipUrlForLanguage(lang), getAudioPackZipUrl(), getAudioUpdateZipUrl()])
+  );
 }
 
 export function setAudioPackZipUrl(url: string): string {

@@ -1,40 +1,43 @@
 name: Build & Publish Kore Voice Pack
 
 on:
+  # Runs automatically once daily at 01:30 UTC (07:00 IST), right after free-tier Gemini quota resets.
+  # Automatically builds Marathi (mr) first -> then Hindi (hi) -> NEVER English -> stops spending tokens
+  # automatically (0 Gemini API calls) as soon as both Marathi (402/402) and Hindi (402/402) are v2 complete!
+  schedule:
+    - cron: '30 1 * * *'
+
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: Target GitHub Release tag (per-language recommended)
+      mode:
+        description: Build mode (auto = Marathi first, then Hindi, then auto-stop; never English)
         required: true
-        default: audio-mr-v1
+        default: auto_mr_then_hi
         type: choice
         options:
+          - auto_mr_then_hi
           - audio-mr-v1
           - audio-hi-v1
-          - audio-en-v1
-          - audio-v1
-          - audio-update-v1
-      languages:
-        description: Languages to synthesize (match release_tag for per-language packs)
-        required: true
-        default: mr
-        type: choice
-        options:
-          - mr
-          - hi
-          - en
-          - mr,hi
-          - mr,hi,en
       batch_limit:
-        description: Max new clips per run (0 = all remaining; merges with existing ZIP)
+        description: Max new clips per run (0 = use available daily free quota & save progress safely)
         required: true
-        default: '100'
+        default: '0'
         type: choice
         options:
+          - '0'
           - '50'
           - '100'
           - '200'
-          - '0'
+      force_fresh_rebuild:
+        description: Delete old release ZIP and regenerate from species #1 (outdated pre-v3 packs auto-wipe automatically)
+        required: false
+        default: false
+        type: boolean
+      ai_script_polish:
+        description: Run fact-locked AI documentary prose polish (gemini-4-hydrogen) before Kore TTS synthesis
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -60,78 +63,189 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Download existing Voice Pack ZIP for incremental merge (if present)
+      - name: Check Marathi -> Hindi v2 completion status (0 Gemini tokens)
+        id: plan
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'audio-mr-v1' }}
+          MODE_INPUT: ${{ inputs.mode || 'auto_mr_then_hi' }}
+          FORCE_FRESH: ${{ inputs.force_fresh_rebuild || false }}
         run: |
           set -euo pipefail
-          case "$RELEASE_TAG" in
-            audio-mr-v1)
-              ASSET_NAME="grass-ai-audio-mr-pack.zip"
-              ;;
-            audio-hi-v1)
-              ASSET_NAME="grass-ai-audio-hi-pack.zip"
-              ;;
-            audio-en-v1)
-              ASSET_NAME="grass-ai-audio-en-pack.zip"
-              ;;
-            audio-v1)
-              ASSET_NAME="grass-ai-audio-pack.zip"
-              ;;
-            audio-update-v1)
-              ASSET_NAME="grass-ai-audio-update.zip"
-              ;;
-            *)
-              echo "Unsupported release tag: $RELEASE_TAG"
-              exit 1
-              ;;
-          esac
-          echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
-          echo "TARGET_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           mkdir -p dist-packs
-          if gh release download "$RELEASE_TAG" --pattern "$ASSET_NAME" --output "dist-packs/existing.zip" >/dev/null 2>&1; then
-            echo "Found existing $ASSET_NAME in release $RELEASE_TAG — will merge and keep all prior Kore clips."
-            ls -lh dist-packs/existing.zip
+
+          check_lang_pack() {
+            local tag="$1"
+            local asset="$2"
+            local lang="$3"
+            local out_zip="dist-packs/existing_${lang}.zip"
+            rm -f "$out_zip"
+            local merge_args=()
+            local has_release_asset="false"
+
+            if gh release download "$tag" --pattern "$asset" --output "$out_zip" >/dev/null 2>&1; then
+              has_release_asset="true"
+              if [ "$FORCE_FRESH" != "true" ]; then
+                merge_args=(--merge-existing "existing_${lang}.zip")
+              fi
+            fi
+
+            local status_line
+            status_line=$(npx tsx scripts/build-audio-pack-zip.ts \
+              --out "$asset" \
+              --langs "$lang" \
+              --check-status \
+              "${merge_args[@]}" | grep '^PACK_STATUS_JSON=' | tail -n 1)
+            local status_json="${status_line#PACK_STATUS_JSON=}"
+            echo "Status for $lang ($tag): $status_json" >&2
+
+            local complete stale valid total
+            complete=$(node -e "const s=JSON.parse(process.argv[1]); console.log(Boolean(s.complete));" "$status_json")
+            stale=$(node -e "const s=JSON.parse(process.argv[1]); console.log(Boolean(s.stalePackDiscarded));" "$status_json")
+            valid=$(node -e "const s=JSON.parse(process.argv[1]); console.log(s.validCount || 0);" "$status_json")
+            total=$(node -e "const s=JSON.parse(process.argv[1]); console.log(s.totalTarget || 0);" "$status_json")
+            echo "${complete}|${stale}|${has_release_asset}|${valid}|${total}"
+          }
+
+          TARGET_TAG=""
+          TARGET_LANG=""
+          ASSET_NAME=""
+          EXISTING_FILE=""
+          NEED_DELETE_OLD="false"
+
+          if [ "$MODE_INPUT" = "audio-mr-v1" ]; then
+            mr_info=$(check_lang_pack "audio-mr-v1" "grass-ai-audio-mr-pack.zip" "mr")
+            IFS='|' read -r mr_complete mr_stale mr_has mr_valid mr_total <<< "$mr_info"
+            if [ "$FORCE_FRESH" = "true" ] || [ "$mr_complete" != "true" ]; then
+              TARGET_TAG="audio-mr-v1"
+              TARGET_LANG="mr"
+              ASSET_NAME="grass-ai-audio-mr-pack.zip"
+              if [ "$mr_has" = "true" ] && [ "$mr_stale" != "true" ] && [ "$FORCE_FRESH" != "true" ]; then
+                EXISTING_FILE="existing_mr.zip"
+              elif [ "$mr_has" = "true" ]; then
+                NEED_DELETE_OLD="true"
+              fi
+            fi
+          elif [ "$MODE_INPUT" = "audio-hi-v1" ]; then
+            hi_info=$(check_lang_pack "audio-hi-v1" "grass-ai-audio-hi-pack.zip" "hi")
+            IFS='|' read -r hi_complete hi_stale hi_has hi_valid hi_total <<< "$hi_info"
+            if [ "$FORCE_FRESH" = "true" ] || [ "$hi_complete" != "true" ]; then
+              TARGET_TAG="audio-hi-v1"
+              TARGET_LANG="hi"
+              ASSET_NAME="grass-ai-audio-hi-pack.zip"
+              if [ "$hi_has" = "true" ] && [ "$hi_stale" != "true" ] && [ "$FORCE_FRESH" != "true" ]; then
+                EXISTING_FILE="existing_hi.zip"
+              elif [ "$hi_has" = "true" ]; then
+                NEED_DELETE_OLD="true"
+              fi
+            fi
           else
-            echo "No existing $ASSET_NAME found yet — starting fresh Voice Pack."
+            # Automatic sequence: Marathi FIRST -> then Hindi -> NEVER English -> Auto-Stop!
+            mr_info=$(check_lang_pack "audio-mr-v1" "grass-ai-audio-mr-pack.zip" "mr")
+            IFS='|' read -r mr_complete mr_stale mr_has mr_valid mr_total <<< "$mr_info"
+
+            if [ "$FORCE_FRESH" = "true" ] || [ "$mr_complete" != "true" ]; then
+              echo "Queueing Marathi (mr) first: ${mr_valid}/${mr_total} v2 clips ready."
+              TARGET_TAG="audio-mr-v1"
+              TARGET_LANG="mr"
+              ASSET_NAME="grass-ai-audio-mr-pack.zip"
+              if [ "$mr_has" = "true" ] && [ "$mr_stale" != "true" ] && [ "$FORCE_FRESH" != "true" ]; then
+                EXISTING_FILE="existing_mr.zip"
+              elif [ "$mr_has" = "true" ]; then
+                NEED_DELETE_OLD="true"
+              fi
+            else
+              echo "Marathi (mr) is 100% complete (${mr_valid}/${mr_total} v2 clips). Checking Hindi (hi)..."
+              hi_info=$(check_lang_pack "audio-hi-v1" "grass-ai-audio-hi-pack.zip" "hi")
+              IFS='|' read -r hi_complete hi_stale hi_has hi_valid hi_total <<< "$hi_info"
+
+              if [ "$hi_complete" != "true" ]; then
+                echo "Queueing Hindi (hi) next: ${hi_valid}/${hi_total} v2 clips ready."
+                TARGET_TAG="audio-hi-v1"
+                TARGET_LANG="hi"
+                ASSET_NAME="grass-ai-audio-hi-pack.zip"
+                if [ "$hi_has" = "true" ] && [ "$hi_stale" != "true" ]; then
+                  EXISTING_FILE="existing_hi.zip"
+                elif [ "$hi_has" = "true" ]; then
+                  NEED_DELETE_OLD="true"
+                fi
+              else
+                echo "BOTH Marathi (402/402) and Hindi (402/402) v2 Kore Voice Packs are 100% complete! Stopping automatically with 0 Gemini tokens spent."
+              fi
+            fi
           fi
 
-      - name: Build Kore Voice Pack ZIP
+          if [ -z "$TARGET_TAG" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "TARGET_TAG=$TARGET_TAG" >> "$GITHUB_ENV"
+            echo "TARGET_LANG=$TARGET_LANG" >> "$GITHUB_ENV"
+            echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
+            echo "EXISTING_FILE=$EXISTING_FILE" >> "$GITHUB_ENV"
+            echo "NEED_DELETE_OLD=$NEED_DELETE_OLD" >> "$GITHUB_ENV"
+          fi
+
+      - name: Delete outdated pre-v2 release asset before fresh generation
+        if: steps.plan.outputs.should_run == 'true' && env.NEED_DELETE_OLD == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "Removing stale pre-v2 asset $ASSET_NAME from release $TARGET_TAG so users never download outdated audio..."
+          gh release delete-asset "$TARGET_TAG" "$ASSET_NAME" --yes || true
+
+      - name: Build Kore Voice Pack ZIP (Marathi -> Hindi, Locked Kore Voice)
+        if: steps.plan.outputs.should_run == 'true'
+        id: build
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          LANGS_INPUT: ${{ inputs.languages || 'mr' }}
-          LIMIT_INPUT: ${{ inputs.batch_limit || '100' }}
+          LIMIT_INPUT: ${{ inputs.batch_limit || '0' }}
+          FORCE_FRESH: ${{ inputs.force_fresh_rebuild || false }}
+          AI_SCRIPT_POLISH: ${{ inputs.ai_script_polish }}
         run: |
           set -euo pipefail
           if [ -z "${GEMINI_API_KEY:-}" ]; then
-            echo "::error::Missing GEMINI_API_KEY secret. Add GEMINI_API_KEY in GitHub Repo Settings → Secrets and variables → Actions."
+            echo "::error::Missing GEMINI_API_KEY secret. Add GEMINI_API_KEY in GitHub Repo Settings -> Secrets and variables -> Actions."
             exit 1
           fi
-          MERGE_ARGS=()
-          if [ -s "dist-packs/existing.zip" ]; then
-            MERGE_ARGS=(--merge-existing "existing.zip")
+
+          EXTRA_ARGS=()
+          if [ "$FORCE_FRESH" = "true" ] || [ -z "${EXISTING_FILE:-}" ]; then
+            EXTRA_ARGS=(--fresh)
+          elif [ -s "dist-packs/$EXISTING_FILE" ]; then
+            EXTRA_ARGS=(--merge-existing "$EXISTING_FILE")
           fi
+          if [ "${AI_SCRIPT_POLISH:-true}" = "false" ]; then
+            EXTRA_ARGS+=(--no-polish)
+          fi
+
           npx tsx scripts/build-audio-pack-zip.ts \
             --out "$ASSET_NAME" \
-            --langs "$LANGS_INPUT" \
+            --langs "$TARGET_LANG" \
             --limit "$LIMIT_INPUT" \
-            "${MERGE_ARGS[@]}"
-          test -s "dist-packs/$ASSET_NAME"
-          ls -lh "dist-packs/$ASSET_NAME"
+            "${EXTRA_ARGS[@]}" | tee dist-packs/build.log
+
+          if grep -q '^PACK_NO_CHANGES=true' dist-packs/build.log; then
+            echo "has_zip=false" >> "$GITHUB_OUTPUT"
+          else
+            test -s "dist-packs/$ASSET_NAME"
+            ls -lh "dist-packs/$ASSET_NAME"
+            echo "has_zip=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish Voice Pack ZIP to GitHub Release
+        if: steps.plan.outputs.should_run == 'true' && steps.build.outputs.has_zip == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           ZIP_PATH="dist-packs/$ASSET_NAME"
           if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
-            echo "Updating existing release $TARGET_TAG with $ASSET_NAME..."
+            echo "Updating release $TARGET_TAG with fresh v3 $ASSET_NAME..."
             gh release upload "$TARGET_TAG" "$ZIP_PATH" --clobber
           else
-            echo "Creating release $TARGET_TAG with $ASSET_NAME..."
+            echo "Creating release $TARGET_TAG with fresh v3 $ASSET_NAME..."
             gh release create "$TARGET_TAG" "$ZIP_PATH" \
-              --title "Flora and Grassland (Pench) — $TARGET_TAG" \
-              --notes "Automatically built Kore AI offline Voice Pack ($ASSET_NAME)."
+              --title "Flora and Grassland (Pench) — $TARGET_TAG (v3 Naturalist Kore)" \
+              --notes "Automatically built v3 Naturalist Kore AI offline Voice Pack ($ASSET_NAME)."
           fi

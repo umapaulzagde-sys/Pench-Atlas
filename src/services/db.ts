@@ -5,6 +5,7 @@
 
 import { ObservationRecord, GrassPhoto, GrassSpecies, MonitorLog, AppSettings, ObservationDraft } from '../types';
 import { sortPhotosByPriority } from '../data/speciesPhotoIndex';
+import { isHerbariumOrDiagramAsset } from '../utils/photoQualityFilter';
 
 const DB_NAME = 'GrassFieldNotebookDB';
 const DB_VERSION = 5;
@@ -128,6 +129,7 @@ class GrassDB {
       'wellcome_v00',
       'indian_golden_oriole'
     ];
+    if (isHerbariumOrDiagramAsset(trimmed)) return true;
     if (badTokens.some((tok) => lower.includes(tok))) return true;
     // Also disallow Dichanthium annulatum photo when copied onto unrelated non-Dichanthium extended grasses
     if (

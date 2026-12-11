@@ -17,6 +17,7 @@ import {
   sanitizePureDevanagariVoice,
 } from './src/utils/plainLanguageSimplifier';
 import { formatTextForNarration } from './src/utils/narrationFormatter';
+import { isHerbariumOrDiagramAsset } from './src/utils/photoQualityFilter';
 
 dns.setDefaultResultOrder('ipv4first');
 dotenv.config();
@@ -1033,13 +1034,13 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
     return { buf: rawBytes, ext: 'wav' };
   }
   // Already a compact MP3? Keep directly (zero quality loss from re-encoding)
-  if (isCompactMp3Buffer(rawBytes) && rawBytes.byteLength < 450_000) {
+  if (isCompactMp3Buffer(rawBytes) && rawBytes.byteLength < 650_000) {
     return { buf: rawBytes, ext: 'mp3' };
   }
 
   try {
     const isContainer = isRiffWavBuffer(rawBytes) || isOggOrM4aBuffer(rawBytes) || isCompactMp3Buffer(rawBytes);
-    const masteringFilter = 'highpass=f=85,loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.02';
+    // Preserve exact original 24kHz Kore timbre & warmth with zero EQ/pitch/dynamics alteration
     const args = isContainer
       ? [
           '-hide_banner',
@@ -1048,18 +1049,14 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
           '-i',
           'pipe:0',
           '-vn',
-          '-af',
-          masteringFilter,
           '-c:a',
           'libmp3lame',
           '-ar',
-          '22050',
+          '24000',
           '-ac',
           '1',
           '-b:a',
-          '24k',
-          '-q:a',
-          '2',
+          '48k',
           '-f',
           'mp3',
           'pipe:1'
@@ -1077,18 +1074,14 @@ function compressAudioBufferToCompactMp3(rawBytes: Buffer): { buf: Buffer; ext: 
           '-i',
           'pipe:0',
           '-vn',
-          '-af',
-          masteringFilter,
           '-c:a',
           'libmp3lame',
           '-ar',
-          '22050',
+          '24000',
           '-ac',
           '1',
           '-b:a',
-          '24k',
-          '-q:a',
-          '2',
+          '48k',
           '-f',
           'mp3',
           'pipe:1'
@@ -1213,6 +1206,34 @@ function listBankClipsForLang(lang: AudioBankLang): Array<{ speciesId: string; f
     } catch {}
   }
   return Array.from(byId.values()).sort((a, b) => a.speciesId.localeCompare(b.speciesId));
+}
+
+function readAudioBankClipForSpecies(
+  speciesId: string,
+  langRaw: string
+): { buf: Buffer; mimeType: string } | null {
+  try {
+    const lang = (langRaw === 'hi' || langRaw === 'en' ? langRaw : 'mr') as AudioBankLang;
+    const safeId = sanitizeBankSpeciesId(speciesId);
+    if (!safeId) return null;
+    const langDir = getAudioBankLangDir(lang);
+    const candidates: Array<{ ext: string; mimeType: string }> = [
+      { ext: 'mp3', mimeType: 'audio/mpeg' },
+      { ext: 'wav', mimeType: 'audio/wav' },
+      { ext: 'm4a', mimeType: 'audio/mp4' }
+    ];
+    for (const { ext, mimeType } of candidates) {
+      const targetPath = path.resolve(langDir, `${safeId}.${ext}`);
+      if (!targetPath.startsWith(langDir + path.sep)) continue;
+      if (fs.existsSync(targetPath)) {
+        const buf = fs.readFileSync(targetPath);
+        if (buf.byteLength > 200) {
+          return { buf, mimeType };
+        }
+      }
+    }
+  } catch {}
+  return null;
 }
 
 function getAudioBankStatusSummary() {
@@ -1426,6 +1447,32 @@ async function buildMergedAudioBankZipToFile(
     sizeBytes: stat.size
   };
 }
+
+// 0. Public zero-quota playback for pre-generated Kore Audio Bank clips (read-only, never calls Gemini)
+app.get('/api/audio-bank/clip/:lang/:speciesId', (req, res) => {
+  try {
+    const lang = String(req.params.lang || 'mr').toLowerCase() as AudioBankLang;
+    const speciesId = sanitizeBankSpeciesId(String(req.params.speciesId || ''));
+    if (!VALID_BANK_LANGS.has(lang) || !speciesId) {
+      return res.status(400).end();
+    }
+    const bankHit = readAudioBankClipForSpecies(speciesId, lang);
+    if (bankHit) {
+      res.setHeader('Content-Type', bankHit.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.status(200).send(bankHit.buf);
+    }
+    const diskPcm = readAnyDiskCachedPcmForSpecies(speciesId, lang, 'Kore');
+    if (diskPcm && diskPcm.byteLength > 200) {
+      res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.status(200).send(pcm24kToWavBuffer(diskPcm));
+    }
+    return res.status(404).end();
+  } catch {
+    return res.status(404).end();
+  }
+});
 
 // 1. Live Publisher Audio Bank status (counts, sizes & species IDs per language)
 app.get('/api/admin/audio-bank/status', (req, res) => {
@@ -3050,7 +3097,7 @@ app.post('/api/gemini/audit-species-images', async (req, res) => {
                 ? 'Invasive / Wild Weed'
                 : 'Grass / Poaceae';
 
-            const visionPrompt = `You are a Senior Herbarium Botanist & Plant Image Verifier.
+            const visionPrompt = `You are a Senior Field Botanist & Live Plant Photograph Verifier.
 Examine this image carefully. It is currently attached to:
 - Scientific Name: "${scientificName}"
 - Local/Marathi Name: "${marathiName}"
@@ -3060,8 +3107,11 @@ Examine this image carefully. It is currently attached to:
 - Expected Photo Subject / Slot: "${slotLabel}"
 
 Decide strictly:
-1. Is this a genuine photograph depicting "${scientificName}" (${plantCategoryLabel}) matching "${slotLabel}" (or an authentic herbarium sheet of this species)?
-2. Mark "isWrong": true ONLY if clearly WRONG: wrong taxonomic group (e.g. grass shown for a broadleaved tree, cactus for a legume, or wild animal/person/building/map/blank banner), or completely wrong plant part when a specific part (${slotLabel}) was requested, or unrecognizable blurry junk.
+1. Is this a REAL LIVE FIELD PHOTOGRAPH depicting "${scientificName}" (${plantCategoryLabel}) matching "${slotLabel}"?
+2. Mark "isWrong": true if it is ANY of the following:
+   - A pressed/mounted herbarium sheet, museum specimen card, accession label, or dried specimen scan.
+   - A botanical illustration, line drawing, sketch, diagram, vintage plate, watercolor, engraving, or chart/map.
+   - Wrong taxonomic group (e.g. grass shown for a broadleaved tree, cactus for a legume, or wild animal/person/building/blank banner), wrong plant part when a specific part (${slotLabel}) was requested, or unrecognizable blurry junk.
 3. Return strictly JSON:
 {
   "isWrong": boolean,
@@ -3985,6 +4035,7 @@ const BOTANICAL_SYNONYMS: Record<string, string[]> = {
 
 function isCleanBotanicalImageUrl(url: string, titleOrDesc = '', speciesId = ''): boolean {
   if (!url || !url.startsWith('https://')) return false;
+  if (isHerbariumOrDiagramAsset(url, titleOrDesc)) return false;
   const combined = (url + ' ' + titleOrDesc).toLowerCase();
   if (speciesId !== 'chrysopogon_fulvus' && combined.includes('crysopogan_fulvus')) {
     return false;
@@ -4034,7 +4085,7 @@ async function verifyBotanicalCandidateWithVision(
 Expected visual subject: ${expectedSubject}.
 Answer strictly JSON:
 {
-  "isMatch": boolean (true ONLY if this genuinely appears to be "${scientificName}" or a closely authentic specimen/herbarium sheet showing the requested subject; false if wrong plant type, unrelated species, animal/person/map/chart, or wrong plant part),
+  "isMatch": boolean (true ONLY if this is a REAL LIVE PHOTOGRAPH genuinely depicting "${scientificName}" showing the requested subject; ALWAYS false for pressed/mounted herbarium sheets, museum specimens, botanical illustrations, line drawings, sketches, diagrams, vintage plates, maps/charts, animals/people, wrong plant type, or wrong plant part),
   "confidence": number (0-100),
   "reason": string
 }`;
@@ -4353,18 +4404,20 @@ async function fetchMultiSourceBotanicalImages(
         if (!usageKey || matchData?.matchType === 'NONE') continue;
 
         const occRes = await fetch(
-          `https://api.gbif.org/v1/occurrence/search?taxonKey=${usageKey}&mediaType=StillImage&limit=8`,
+          `https://api.gbif.org/v1/occurrence/search?taxonKey=${usageKey}&basisOfRecord=HUMAN_OBSERVATION&mediaType=StillImage&limit=8`,
           { headers, signal: AbortSignal.timeout(6000) }
         );
         if (!occRes.ok) continue;
         const occData: any = await occRes.json();
         for (const occ of occData?.results || []) {
           if (gbifResults.length >= 3) break;
+          if (String(occ.basisOfRecord || '').toUpperCase() !== 'HUMAN_OBSERVATION') continue;
+          const occMeta = `${occ.institutionCode || ''} ${occ.datasetName || ''} ${occ.collectionCode || ''}`;
           const mediaItem = (occ.media || []).find((m: any) =>
             m.type === 'StillImage' &&
             m.identifier &&
             m.identifier.startsWith('https://') &&
-            isCleanBotanicalImageUrl(m.identifier, '', speciesId)
+            isCleanBotanicalImageUrl(m.identifier, `${occMeta} ${m.title || ''} ${m.description || ''} ${m.creator || ''}`, speciesId)
           );
           if (!mediaItem) continue;
           pushUniqueTo(gbifResults, {
@@ -4582,8 +4635,9 @@ function classifyEncyclopediaPhotoCategory(text: string, isPenchLocal: boolean):
   return 'whole_plant';
 }
 
-function isUrlSafeBotanicalImage(url: string): boolean {
+function isUrlSafeBotanicalImage(url: string, contextText = ''): boolean {
   if (!url || !/^https?:\/\//i.test(url)) return false;
+  if (isHerbariumOrDiagramAsset(url, contextText)) return false;
   const lower = url.toLowerCase();
   if (/(herbarium|specimen|sheet|museum|scan|logo|icon|map|chart|diagram|svg|pdf|tif|tiff)/i.test(lower)) {
     return false;
@@ -4647,8 +4701,8 @@ app.get('/api/encyclopedia/online-gallery', async (req, res) => {
     // Query 3: Wikimedia Commons targeted part search (flowers, bark, fruit, leaves, macro)
     const wmPartUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(`"${cleanSci}" flower OR bark OR fruit OR seed OR leaf OR close`)}&gsrlimit=14&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=960&format=json`;
 
-    // Query 4: GBIF India Occurrences with coordinates & media
-    const gbifUrl = `https://api.gbif.org/v1/occurrence/search?scientificName=${encodeURIComponent(cleanSci)}&country=IN&hasCoordinate=true&limit=25`;
+    // Query 4: GBIF India Human-Observation Occurrences with coordinates & live field media (never PRESERVED_SPECIMEN herbarium sheets)
+    const gbifUrl = `https://api.gbif.org/v1/occurrence/search?scientificName=${encodeURIComponent(cleanSci)}&country=IN&basisOfRecord=HUMAN_OBSERVATION&hasCoordinate=true&limit=25`;
 
     const [inatLocalData, inatIndiaData, wmData, gbifData] = await Promise.all([
       fetchJsonWithTimeout(inatLocalUrl),
@@ -5269,12 +5323,43 @@ function extractRawPcmFromWav(buf: Buffer): Buffer {
   return buf.length % 2 === 1 ? buf.subarray(0, buf.length - 1) : buf;
 }
 
+function truncateNarrationSafely(text: string, maxChars = 2550): string {
+  const clean = String(text || '').trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, maxChars);
+  const lastEnd = Math.max(
+    slice.lastIndexOf('।'),
+    slice.lastIndexOf('.'),
+    slice.lastIndexOf('!'),
+    slice.lastIndexOf('?')
+  );
+  if (lastEnd > Math.floor(maxChars * 0.6)) {
+    return slice.slice(0, lastEnd + 1).trim();
+  }
+  const lastSpace = slice.lastIndexOf(' ');
+  return (lastSpace > Math.floor(maxChars * 0.7) ? slice.slice(0, lastSpace) : slice).trim();
+}
+
+function extractInlineAudioBase64(responseOrChunk: any): string | undefined {
+  const candidates = Array.isArray(responseOrChunk?.candidates) ? responseOrChunk.candidates : [];
+  for (const cand of candidates) {
+    const parts = Array.isArray(cand?.content?.parts) ? cand.content.parts : [];
+    for (const part of parts) {
+      const data = part?.inlineData?.data;
+      if (typeof data === 'string' && data.length > 0) {
+        return data;
+      }
+    }
+  }
+  return undefined;
+}
+
 const ORIGINAL_MADHUCA_STYLE_PROMPT = (lang: string): string =>
   lang === 'mr'
-    ? 'Clear, authoritative Indian botanical field guide speaking 100% pure, natural Marathi with crisp rural-friendly clarity and zero filler pauses'
+    ? 'Warm, calm senior Indian wildlife naturalist guiding a visitor along a Pench forest trail in 100% pure, natural Marathi—unhurried storyteller cadence, crisp rural-friendly clarity, expressive warmth, and gentle natural half-second breaths between paragraphs'
     : lang === 'hi'
-    ? 'Clear, authoritative Indian botanical field guide speaking 100% pure, natural Hindi with crisp rural-friendly clarity and zero filler pauses'
-    : 'Clear, authoritative botanical field guide speaking concise, educational English directly at a steady pace';
+    ? 'Warm, calm senior Indian wildlife naturalist guiding a visitor along a Pench forest trail in 100% pure, natural Hindi—unhurried storyteller cadence, crisp rural-friendly clarity, expressive warmth, and gentle natural half-second breaths between paragraphs'
+    : 'Warm, calm senior wildlife naturalist guiding a visitor along a Pench forest trail in clear, engaging documentary English—unhurried storyteller pacing with gentle natural half-second breaths between paragraphs';
 
 app.post('/api/encyclopedia/speak', async (req, res) => {
   try {
@@ -5285,10 +5370,13 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
       ttsLang === 'mr' || ttsLang === 'hi'
         ? sanitizePureDevanagariVoice(rawClean, ttsLang)
         : simplifyEnglishBotanicalJargon(rawClean);
-    const cleanText = formatTextForNarration(sanitized, ttsLang, {
-      applyOfflinePhonetics: false,
-      stripGreeting: true
-    }).slice(0, 2600);
+    const cleanText = truncateNarrationSafely(
+      formatTextForNarration(sanitized, ttsLang, {
+        applyOfflinePhonetics: false,
+        stripGreeting: true
+      }),
+      2550
+    );
     if (!cleanText) {
       return res.status(400).json({ error: 'text is required' });
     }
@@ -5303,16 +5391,27 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
       return res.json({ audioBase64: cached.audioBase64, mimeType: cached.mimeType, cached: true });
     }
 
-    // ZERO-QUOTA PROTECTION: Live Gemini TTS is restricted exclusively to Admin Publisher sessions
-    if (!verifyAdminBearerToken(req)) {
-      return res.status(200).json({
-        fallback: 'device',
-        retryAfterSec: 3600,
-        reason: 'admin_only',
-        detail: 'Live cloud TTS is disabled for regular users to protect owner quota.'
-      });
+    // Serve pre-generated zero-quota Audio Bank or Disk PCM clip if available for this species
+    if (cacheId && chosenVoice === 'Kore') {
+      const bankHit = readAudioBankClipForSpecies(String(cacheId), ttsLang);
+      if (bankHit) {
+        return res.json({
+          audioBase64: bankHit.buf.toString('base64'),
+          mimeType: bankHit.mimeType,
+          cached: true
+        });
+      }
+      const diskHit = readAnyDiskCachedPcmForSpecies(String(cacheId), ttsLang, chosenVoice);
+      if (diskHit) {
+        return res.json({
+          audioBase64: pcm24kToWavBuffer(diskHit).toString('base64'),
+          mimeType: 'audio/wav',
+          cached: true
+        });
+      }
     }
 
+    // Allow live Kore AI voice generation in Web Preview (auto-cached to disk so each species is only generated once)
     const ai = getGeminiTtsClient();
     const availableModels = getAvailableTtsModels();
     if (!ai || availableModels.length === 0) {
@@ -5331,47 +5430,53 @@ app.post('/api/encyclopedia/speak', async (req, res) => {
     let lastNonQuotaErr: any = null;
 
     for (const modelName of availableModels) {
-      try {
-        const ttsResponse = await ai.models.generateContent({
-          model: modelName,
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const partPayload =
+            attempt === 0
+              ? ({
                   text: cleanText,
                   speechMetadata: {
                     style: stylePrompt
                   }
-                } as any
-              ]
-            }
-          ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: chosenVoice }
+                } as any)
+              : ({ text: cleanText } as any);
+
+          const ttsResponse = await ai.models.generateContent({
+            model: modelName,
+            contents: [
+              {
+                role: 'user',
+                parts: [partPayload]
+              }
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: chosenVoice }
+                }
               }
             }
-          }
-        });
+          });
 
-        base64Audio = ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (base64Audio) break;
-      } catch (err: any) {
-        if (isQuotaExhaustedError(err)) {
-          const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(err);
-          ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
-          ttsModelCooldownReason.set(modelName, kind);
-          console.warn(
-            `TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s and trying fallback.`
-          );
-          continue;
+          base64Audio = extractInlineAudioBase64(ttsResponse);
+          if (base64Audio) break;
+        } catch (err: any) {
+          if (isQuotaExhaustedError(err)) {
+            const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(err);
+            ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+            ttsModelCooldownReason.set(modelName, kind);
+            console.warn(
+              `TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s and trying fallback.`
+            );
+            break;
+          }
+          lastNonQuotaErr = err;
+          if (attempt === 0) continue;
         }
-        lastNonQuotaErr = err;
-        break;
       }
+      if (base64Audio) break;
     }
 
     if (!base64Audio) {
@@ -5422,10 +5527,13 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
       ttsLang === 'mr' || ttsLang === 'hi'
         ? sanitizePureDevanagariVoice(rawClean, ttsLang)
         : simplifyEnglishBotanicalJargon(rawClean);
-    const cleanText = formatTextForNarration(sanitized, ttsLang, {
-      applyOfflinePhonetics: false,
-      stripGreeting: true
-    }).slice(0, 2600);
+    const cleanText = truncateNarrationSafely(
+      formatTextForNarration(sanitized, ttsLang, {
+        applyOfflinePhonetics: false,
+        stripGreeting: true
+      }),
+      2550
+    );
     if (!cleanText) {
       return res.status(400).json({ error: 'text is required' });
     }
@@ -5457,22 +5565,15 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
       return res.status(200).send(diskPcm);
     }
 
-    // ZERO-QUOTA PROTECTION: Live Gemini TTS generation is restricted exclusively to Admin Publisher sessions!
-    if (!verifyAdminBearerToken(req)) {
-      const fallbackDiskPcm = readAnyDiskCachedPcmForSpecies(String(cacheId || ''), String(lang), chosenVoice);
-      if (fallbackDiskPcm) {
-        res.setHeader('Content-Type', 'application/octet-stream');
-        res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
-        res.setHeader('X-Audio-Cached', 'disk-fallback');
+    // Serve pre-generated zero-quota Audio Bank clip first if already saved for this species
+    if (cacheId && chosenVoice === 'Kore') {
+      const bankHit = readAudioBankClipForSpecies(String(cacheId), ttsLang);
+      if (bankHit && bankHit.buf.byteLength > 200) {
+        res.setHeader('Content-Type', bankHit.mimeType);
+        res.setHeader('X-Audio-Cached', 'audio-bank');
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).send(fallbackDiskPcm);
+        return res.status(200).send(bankHit.buf);
       }
-      res.setHeader('X-Voice-Fallback', 'device');
-      res.setHeader('X-Voice-Reason', 'admin_only');
-      res.setHeader('X-Voice-Detail', 'Public Gemini TTS disabled to protect owner quota.');
-      res.setHeader('X-Retry-After-Sec', '3600');
-      res.setHeader('Cache-Control', 'no-store');
-      return res.status(204).end();
     }
 
     const ai = getGeminiTtsClient();
@@ -5510,18 +5611,20 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
 
     for (const modelName of availableModels) {
       if (clientClosed) break;
-      const ttsPayload = {
+      const buildTtsPayload = (includeStyle: boolean) => ({
         model: modelName,
         contents: [
           {
             role: 'user',
             parts: [
-              {
-                text: cleanText,
-                speechMetadata: {
-                  style: stylePrompt
-                }
-              } as any
+              includeStyle
+                ? ({
+                    text: cleanText,
+                    speechMetadata: {
+                      style: stylePrompt
+                    }
+                  } as any)
+                : ({ text: cleanText } as any)
             ]
           }
         ],
@@ -5533,7 +5636,9 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
             }
           }
         }
-      };
+      });
+
+      const ttsPayload = buildTtsPayload(true);
 
       // Step 1: Stream raw PCM only on flash-lite-tts; gemini-3.8-flash-tts uses unary generateContent directly
       // (its streaming endpoint hits separate 429 quota while unary WAV generation succeeds reliably).
@@ -5541,11 +5646,23 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
       if (modelName === 'gemini-3.8-flash-lite-tts') {
         try {
           const responseStream = await ai.models.generateContentStream(ttsPayload as any);
+          let leftoverByte: Buffer | null = null;
 
           for await (const chunk of responseStream) {
             if (clientClosed) break;
-            const b64 = chunk.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            const b64 = extractInlineAudioBase64(chunk);
             if (b64) {
+              let buf = Buffer.from(b64, 'base64');
+              if (leftoverByte) {
+                buf = Buffer.concat([leftoverByte, buf]);
+                leftoverByte = null;
+              }
+              if (buf.byteLength % 2 === 1) {
+                leftoverByte = buf.subarray(buf.byteLength - 1);
+                buf = buf.subarray(0, buf.byteLength - 1);
+              }
+              if (buf.byteLength === 0) continue;
+
               if (!res.headersSent) {
                 res.setHeader('Content-Type', 'application/octet-stream');
                 res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
@@ -5554,7 +5671,6 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
                 res.setHeader('Cache-Control', 'no-store');
                 res.flushHeaders?.();
               }
-              const buf = Buffer.from(b64, 'base64');
               pcmChunks.push(buf);
               res.write(buf);
               streamedSuccessfully = true;
@@ -5582,37 +5698,41 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
 
       // Step 2: Unary generateContent (standard WAV 24kHz -> strip 44-byte RIFF header to exact raw 24kHz PCM)
       if (!streamHitQuota && !streamedSuccessfully && !clientClosed && !res.headersSent) {
-        try {
-          const unaryResp = await ai.models.generateContent(ttsPayload as any);
-          const b64Wav = unaryResp.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-          if (b64Wav && !clientClosed) {
-            const rawPcm = extractRawPcmFromWav(Buffer.from(b64Wav, 'base64'));
-            if (rawPcm.byteLength > 200) {
-              res.setHeader('Content-Type', 'application/octet-stream');
-              res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
-              res.setHeader('X-Audio-Cached', 'false');
-              res.setHeader('X-Audio-Model', `${modelName}-unary`);
-              res.setHeader('Cache-Control', 'no-store');
-              res.flushHeaders?.();
-              pcmChunks.push(rawPcm);
-              res.write(rawPcm);
-              streamedSuccessfully = true;
+        for (const includeStyle of [true, false]) {
+          if (clientClosed || streamedSuccessfully || res.headersSent) break;
+          try {
+            const unaryResp = await ai.models.generateContent(buildTtsPayload(includeStyle) as any);
+            const b64Wav = extractInlineAudioBase64(unaryResp);
+            if (b64Wav && !clientClosed) {
+              const rawPcm = extractRawPcmFromWav(Buffer.from(b64Wav, 'base64'));
+              if (rawPcm.byteLength > 200) {
+                res.setHeader('Content-Type', 'application/octet-stream');
+                res.setHeader('X-Audio-Format', 'pcm-l16-24000-mono');
+                res.setHeader('X-Audio-Cached', 'false');
+                res.setHeader('X-Audio-Model', `${modelName}-unary`);
+                res.setHeader('Cache-Control', 'no-store');
+                res.flushHeaders?.();
+                pcmChunks.push(rawPcm);
+                res.write(rawPcm);
+                streamedSuccessfully = true;
+                break;
+              }
+            }
+          } catch (unaryErr: any) {
+            if (isQuotaExhaustedError(unaryErr)) {
+              const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(unaryErr);
+              ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+              ttsModelCooldownReason.set(modelName, kind);
+              console.warn(
+                `Unary TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s.`
+              );
               break;
             }
+            lastNonQuotaErr = unaryErr;
+            console.warn(`Unary TTS model ${modelName} failed:`, unaryErr?.message || unaryErr);
           }
-        } catch (unaryErr: any) {
-          if (isQuotaExhaustedError(unaryErr)) {
-            const { ms: cooldownMs, kind } = parseQuotaCooldownInfo(unaryErr);
-            ttsModelCooldownUntil.set(modelName, Date.now() + cooldownMs);
-            ttsModelCooldownReason.set(modelName, kind);
-            console.warn(
-              `Unary TTS model ${modelName} ${kind} reached; cooling down for ${Math.round(cooldownMs / 1000)}s.`
-            );
-            continue;
-          }
-          lastNonQuotaErr = unaryErr;
-          console.warn(`Unary TTS model ${modelName} failed:`, unaryErr?.message || unaryErr);
         }
+        if (streamedSuccessfully) break;
       }
     }
 
@@ -5627,7 +5747,7 @@ app.post('/api/encyclopedia/speak-stream', async (req, res) => {
         pcm: fullPcm
       });
       writeDiskCachedPcm(hashKey, fullPcm);
-      if (chosenVoice === 'Kore' && cacheId) {
+      if (chosenVoice === 'Kore' && cacheId && !String(cacheId).startsWith('snip')) {
         saveClipToAudioBank(String(cacheId), String(lang), fullPcm, true);
       }
     }

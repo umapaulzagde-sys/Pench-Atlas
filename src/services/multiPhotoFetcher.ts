@@ -14,6 +14,8 @@
  *  5. Tertiary Fallback: Wikipedia page images for the scientific name
  */
 
+import { isHerbariumOrDiagramAsset } from '../utils/photoQualityFilter';
+
 export type BotanicalAngleTag =
   | 'full_habit'
   | 'inflorescence'
@@ -260,6 +262,10 @@ export function isValidBotanicalPhotoUrl(
   const combinedText = `${lowerUrl} ${(meta?.title || '').toLowerCase()} ${(meta?.caption || '').toLowerCase()}`;
 
   if (meta?.mime && !/^image\/(jpeg|jpg|png|webp)$/i.test(meta.mime)) {
+    return false;
+  }
+
+  if (isHerbariumOrDiagramAsset(rawUrl, `${meta?.title || ''} ${meta?.caption || ''}`)) {
     return false;
   }
 
@@ -715,15 +721,29 @@ async function fetchWikipediaCandidates(
  * Selects a diverse, angle-balanced, deduplicated list of candidates prioritizing
  * distinct observations and varied botanical angles (habit -> inflorescence -> leaf -> close-up -> field detail).
  */
+function getRectangularLandscapeBonus(width?: number, height?: number): number {
+  if (!width || !height || width <= 0 || height <= 0) return 0;
+  const ratio = width / height;
+  // Ideal rectangular landscape framing (4:3, 3:2, 16:10, 16:9)
+  if (ratio >= 1.2 && ratio <= 1.85) return 12;
+  if (ratio > 1.08 && ratio < 1.2) return 5;
+  if (ratio > 1.85 && ratio <= 2.3) return 4;
+  // Penalize tall narrow portrait images when rectangular landscape alternatives exist
+  if (ratio < 0.85) return -8;
+  return 0;
+}
+
 function rankAndDiversifyCandidates(
   allCandidates: MultiPhotoCandidate[],
   desiredCount: number
 ): MultiPhotoCandidate[] {
   const dedupedByKey = new Map<string, MultiPhotoCandidate>();
   for (const cand of allCandidates) {
+    const adjustedPriority = cand.priority + getRectangularLandscapeBonus(cand.width, cand.height);
+    const scoredCand: MultiPhotoCandidate = { ...cand, priority: adjustedPriority };
     const existing = dedupedByKey.get(cand.canonicalKey);
-    if (!existing || cand.priority > existing.priority) {
-      dedupedByKey.set(cand.canonicalKey, cand);
+    if (!existing || scoredCand.priority > existing.priority) {
+      dedupedByKey.set(cand.canonicalKey, scoredCand);
     }
   }
 

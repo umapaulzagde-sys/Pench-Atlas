@@ -20,6 +20,30 @@ export function isWavBuffer(bytes: Uint8Array): boolean {
 }
 
 /**
+ * Reads the RIFF WAVE `fmt ` AudioFormat tag (1 = PCM, 3 = IEEE float, 17 = IMA-ADPCM).
+ * Returns null if not a valid WAV buffer.
+ */
+export function getWavAudioFormat(bytes: Uint8Array): number | null {
+  if (!isWavBuffer(bytes)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 12;
+  while (offset + 8 <= bytes.byteLength) {
+    const chunkId = String.fromCharCode(
+      bytes[offset],
+      bytes[offset + 1],
+      bytes[offset + 2],
+      bytes[offset + 3]
+    );
+    const chunkSize = view.getUint32(offset + 4, true);
+    if (chunkId === 'fmt ' && offset + 10 <= bytes.byteLength) {
+      return view.getUint16(offset + 8, true);
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
+
+/**
  * Wraps raw signed 16-bit little-endian mono PCM bytes into a standard 44-byte RIFF/WAVE file
  * playable across all Android WebViews, HTML5 <audio>, and Web Audio API contexts.
  */

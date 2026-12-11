@@ -327,12 +327,12 @@ const SpeciesTileCard = React.memo<SpeciesTileCardProps>(
             onSelect(sp);
           }
         }}
-        className="species-tile-glass rounded-[22px] p-3 sm:p-3.5 cursor-pointer flex items-start gap-3 sm:gap-3.5 select-none group text-white"
+        className="species-tile-glass rounded-[22px] p-3 sm:p-3.5 cursor-pointer flex flex-col sm:flex-row sm:items-stretch gap-3 sm:gap-3.5 select-none group text-white"
       >
-        {/* Left Rounded Square Thumbnail */}
+        {/* Rectangular Full-Bleed Mobile Photo Banner (16:10) & Full-Height Desktop Thumbnail */}
         <div
           data-photo-overlay="true"
-          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shrink-0 bg-[#0A2618]/80 border border-white/15 shadow-sm"
+          className="relative w-full aspect-[16/10] sm:w-36 sm:aspect-auto sm:min-h-[116px] sm:self-stretch rounded-2xl overflow-hidden shrink-0 bg-[#0A2618]/80 border border-white/15 shadow-sm"
         >
           <CachedImg
             src={cardPhotoUrl}
@@ -343,7 +343,7 @@ const SpeciesTileCard = React.memo<SpeciesTileCardProps>(
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover object-center"
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/75 to-transparent" />
           <span className="pointer-events-none absolute bottom-1 left-1.5 right-1.5 text-[10px] font-bold text-white/95 truncate flex items-center gap-1">

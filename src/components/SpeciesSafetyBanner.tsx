@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { ShieldAlert, AlertTriangle, Info, ChevronDown, Eye } from 'lucide-react';
 import { GrassSpecies, Language } from '../types';
 import { getSpeciesSafetyProfile, getSafetyText } from '../utils/speciesSafetyProfile';
-import { SpeakSectionButton } from './SpeakSectionButton';
 
 interface SpeciesSafetyBannerProps {
   species: GrassSpecies;
@@ -53,7 +52,6 @@ export const SpeciesSafetyBanner: React.FC<SpeciesSafetyBannerProps> = ({
         };
 
   const Icon = palette.Icon;
-  const safetySpeech = [text.title, text.summary, text.lookAlike, ...text.tips].filter(Boolean).join('. ');
 
   return (
     <div
@@ -86,12 +84,6 @@ export const SpeciesSafetyBanner: React.FC<SpeciesSafetyBannerProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <SpeakSectionButton
-            snippetId={`${species.id}::safety_banner`}
-            text={safetySpeech}
-            currentLang={currentLang}
-            tone={profile.severity === 'high' ? 'rose' : profile.severity === 'medium' ? 'amber' : 'teal'}
-          />
           {(text.tips.length > 0 || text.lookAlike) && (
             <button
               type="button"

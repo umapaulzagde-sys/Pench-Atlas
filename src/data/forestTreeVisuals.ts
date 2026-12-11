@@ -607,11 +607,11 @@ export const VIDARBHA_TREE_VISUALS: Record<string, RawTreeMediaSet> = {
       "source": "iNaturalist"
     },
     "trunk": {
-      "url": "https://upload.wikimedia.org/wikipedia/commons/1/17/Schleichera_oleosa_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-261.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/1/17/Schleichera_oleosa_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-261.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "photographer": "Franz Eugen Köhler, Köhler's Medizinal-Pflanzen",
-      "license": "Public domain",
-      "source": "Wikimedia Commons"
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/474028827/large.jpg",
+      "thumbnailUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/474028827/medium.jpg",
+      "photographer": "SONU KUMAR",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
     },
     "leaves": {
       "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/531068115/large.jpg",
@@ -1780,11 +1780,11 @@ export const VIDARBHA_TREE_VISUALS: Record<string, RawTreeMediaSet> = {
       "source": "iNaturalist"
     },
     "trunk": {
-      "url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Acacia_catechu_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-003.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Acacia_catechu_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-003.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-      "photographer": "Franz Eugen Köhler, Köhler's Medizinal-Pflanzen",
-      "license": "Public domain",
-      "source": "Wikimedia Commons"
+      "url": "https://static.inaturalist.org/photos/672632506/large.jpg",
+      "thumbnailUrl": "https://static.inaturalist.org/photos/672632506/medium.jpg",
+      "photographer": "Pushkar Gaikwad",
+      "license": "CC BY-NC",
+      "source": "iNaturalist"
     },
     "leaves": {
       "url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Khair_%28Acacia_catechu%29_leaves_%26_flowers_at_Hyderabad%2C_AP_W_IMG_7262.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",

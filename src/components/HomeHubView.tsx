@@ -1357,16 +1357,16 @@ export const HomeHubView: React.FC<HomeHubViewProps> = ({
           }}
           className="field-card field-card-hover rounded-[22px] p-3.5 sm:p-4 cursor-pointer group"
         >
-          <div className="flex items-start gap-3.5">
-            {/* 96x96px Rounded Photo */}
-            <div className="w-24 h-24 rounded-2xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] shrink-0 relative">
+          <div className="flex flex-col sm:flex-row sm:items-stretch gap-3.5">
+            {/* Rectangular 16:10 Mobile Photo Banner & Full-Height Desktop Thumbnail */}
+            <div className="w-full aspect-[16/10] sm:w-36 sm:aspect-auto sm:min-h-[118px] sm:self-stretch rounded-2xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] shrink-0 relative">
               <CachedImg
                 src={featuredWonderProof.partPhotoUrl || resolveBestSpeciesPhoto(featuredWonderSpecies, photosBySpecies)}
                 speciesId={featuredWonderSpecies.id}
                 fallbackSrcs={[resolveBestSpeciesPhoto(featuredWonderSpecies, photosBySpecies)]}
                 alt={featuredWonderSpecies.marathiName}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover object-center"
               />
             </div>
 

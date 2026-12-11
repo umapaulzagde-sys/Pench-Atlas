@@ -132,7 +132,11 @@ export async function fetchCommunitySpeciesAudio(
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500))
     ]);
 
-    if (!snap || !snap.exists()) {
+    if (!snap) {
+      // Timeout — do not poison miss cache so user can retry immediately
+      return null;
+    }
+    if (!snap.exists()) {
       cloudMissCache.set(docId, Date.now());
       return null;
     }

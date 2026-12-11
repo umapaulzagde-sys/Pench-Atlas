@@ -20,6 +20,11 @@ import {
 } from './wildlifeDependencyHelper';
 import { getSpeciesTasteProfile } from './grassTasteHelper';
 import {
+  getSpeciesEnhancedProfile,
+  pickLangText,
+  SpeciesEnhancedProfile
+} from './speciesIntelligenceHelper';
+import {
   deduplicateNarrationBuffer,
   formatTextForNarration
 } from './narrationFormatter';
@@ -784,21 +789,380 @@ function joinParagraphsWithinLimit(paragraphs: string[], maxChars = 2500): strin
   return assembled.join('\n\n');
 }
 
+function hashSpeciesId(id: string): number {
+  let h = 0;
+  const str = String(id || '');
+  for (let i = 0; i < str.length; i++) {
+    h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
 /**
- * Builds cohesive, natural, human-sounding multi-paragraph field guide narration
+ * Converts a botanical height range string (e.g. "30-90 cm", "15-25 m") into a
+ * memorable everyday human-scale field anchor (ankle, knee, waist, human height, house, canopy).
+ */
+function getHumanScaleHeightPhrase(heightRange: string | undefined, lang: Language): string {
+  if (!heightRange) return '';
+  const norm = String(heightRange).replace(/[–—]/g, '-').toLowerCase();
+  let midMeters: number | null = null;
+
+  const cmMatch = norm.match(/(\d+(?:\.\d+)?)\s*(?:-\s*(\d+(?:\.\d+)?))?\s*(?:cm|सेमी|सेंटीमीटर)/i);
+  if (cmMatch) {
+    const a = parseFloat(cmMatch[1]);
+    const b = cmMatch[2] ? parseFloat(cmMatch[2]) : a;
+    if (Number.isFinite(a)) midMeters = ((a + (Number.isFinite(b) ? b : a)) / 2) / 100;
+  } else {
+    const mMatch = norm.match(/(\d+(?:\.\d+)?)\s*(?:-\s*(\d+(?:\.\d+)?))?\s*(?:m\b|meter|मीटर|मी\b)/i);
+    if (mMatch) {
+      const a = parseFloat(mMatch[1]);
+      const b = mMatch[2] ? parseFloat(mMatch[2]) : a;
+      if (Number.isFinite(a)) midMeters = (a + (Number.isFinite(b) ? b : a)) / 2;
+    }
+  }
+
+  if (!midMeters || midMeters <= 0) return '';
+
+  if (midMeters <= 0.35) {
+    return lang === 'mr'
+      ? 'साधारण घोट्यापर्यंत उंच'
+      : lang === 'hi'
+      ? 'लगभग टखने की ऊँचाई तक'
+      : 'about ankle-high';
+  }
+  if (midMeters <= 0.85) {
+    return lang === 'mr'
+      ? 'साधारण गुडघ्यापर्यंत उंच'
+      : lang === 'hi'
+      ? 'लगभग घुटने की ऊँचाई तक'
+      : 'about knee-high';
+  }
+  if (midMeters <= 1.35) {
+    return lang === 'mr'
+      ? 'साधारण कमरेपर्यंत उंच'
+      : lang === 'hi'
+      ? 'लगभग कमर की ऊँचाई तक'
+      : 'about waist-high';
+  }
+  if (midMeters <= 2.6) {
+    return lang === 'mr'
+      ? 'साधारण माणसाच्या उंचीइतके'
+      : lang === 'hi'
+      ? 'लगभग इंसान के कद के बराबर'
+      : 'about shoulder-to-human height';
+  }
+  if (midMeters <= 7.5) {
+    return lang === 'mr'
+      ? 'एकमजली घराइतक्या उंचीचे'
+      : lang === 'hi'
+      ? 'एकमंज़िला मकान जितनी ऊँचाई का'
+      : 'roughly the height of a single-storey house';
+  }
+  return lang === 'mr'
+    ? 'जंगलाच्या वरच्या छत्रापर्यंत पोहोचणारे'
+    : lang === 'hi'
+    ? 'जंगल की ऊपरी छतरी तक पहुँचने वाला'
+    : 'rising into the upper forest canopy';
+}
+
+function isDistinctiveAroma(profile: SpeciesEnhancedProfile): boolean {
+  const en = String(profile.crushedAroma?.en || '').toLowerCase();
+  if (!en) return false;
+  if (/(?:no strong|odorless|odourless|none\b|faint green|bland|neutral|minimal scent|slight grassy|mild fresh-grass|mild green)/i.test(en)) {
+    return false;
+  }
+  return /(?:lemon|citrus|ginger|mint|pungent|aromatic|fragrant|sweet|garlic|camphor|resinous|spicy|turpentine|earthy|musty|peppery|clove|fennel|anise|sage|sharp|strong|herbal|nutty|menthol|bitter|perfumed)/i.test(
+    en
+  );
+}
+
+function isDistinctiveSap(profile: SpeciesEnhancedProfile): boolean {
+  const en = String(profile.sapOrLatex?.en || '').toLowerCase();
+  if (!en) return false;
+  if (/(?:clear watery|no latex|no milky|absent|none\b|watery sap|transparent)/i.test(en)) {
+    return false;
+  }
+  return /(?:milky|white latex|yellow|red|crimson|orange|gum|resin|sticky|sticky sap|brownish|blood-red|amber|kino|caustic|irritant)/i.test(
+    en
+  );
+}
+
+/**
+ * Weaves hands-on sensory field clues (crushed leaf aroma, diagnostic sap/latex)
+ * and a crisp 1-point look-alike warning from the offline botanical intelligence profile.
+ */
+function buildSensoryAndLookAlikeSentences(
+  enhanced: SpeciesEnhancedProfile,
+  lang: Language,
+  existingText: string
+): string[] {
+  const out: string[] = [];
+
+  if (isDistinctiveAroma(enhanced)) {
+    const aromaRaw = cleanSpoken(pickLangText(enhanced.crushedAroma, lang), lang, 120);
+    const aromaClause = asClause(aromaRaw, lang);
+    if (aromaClause && !isSubstantiallyCovered(aromaClause, existingText)) {
+      out.push(
+        lang === 'mr'
+          ? `प्रत्यक्ष खात्री करण्यासाठी याचे पान बोटांत हलके चुरडून पाहिल्यास ${aromaClause} जाणवतो.`
+          : lang === 'hi'
+          ? `पक्की पहचान के लिए इसकी पत्ती उँगलियों में हल्के से मसलकर देखें, तो ${aromaClause} साफ़ महसूस होती है।`
+          : `For an instant field check, crush a leaf between your fingers and notice ${aromaClause}.`
+      );
+    }
+  }
+
+  if (isDistinctiveSap(enhanced)) {
+    const sapRaw = cleanSpoken(pickLangText(enhanced.sapOrLatex, lang), lang, 120);
+    const sapClause = asClause(sapRaw, lang);
+    if (sapClause && !isSubstantiallyCovered(sapClause, `${existingText} ${out.join(' ')}`)) {
+      out.push(
+        lang === 'mr'
+          ? `कोवळी काडी किंवा पान तोडल्यास त्यातून ${sapClause} दिसून येतो.`
+          : lang === 'hi'
+          ? `कोमल टहनी या पत्ता तोड़ने पर इसमें ${sapClause} दिखाई देता है।`
+          : `Snapping a tender stem or leaf reveals ${sapClause}.`
+      );
+    }
+  }
+
+  if (enhanced.lookAlikeDiff) {
+    const targetName = cleanShortEntityName(
+      pickLangText(enhanced.lookAlikeDiff.targetCommonName, lang),
+      lang
+    );
+    const diffText = cleanSpoken(
+      pickLangText(enhanced.lookAlikeDiff.onePointDiff, lang),
+      lang,
+      180
+    );
+    if (diffText && !isSubstantiallyCovered(diffText, `${existingText} ${out.join(' ')}`)) {
+      if (targetName) {
+        out.push(
+          lang === 'mr'
+            ? `जंगलात ${targetName} या समान दिसणाऱ्या प्रजातीशी गोंधळ होऊ नये म्हणून लक्षात ठेवा, ${asClause(diffText, 'mr')}.`
+            : lang === 'hi'
+            ? `जंगल में ${targetName} जैसी दिखने वाली प्रजाति से उलझन न हो, इसलिए ध्यान रखें कि ${asClause(diffText, 'hi')}।`
+            : `To avoid confusing it with ${targetName} on the trail, remember that ${asClause(diffText, 'en')}.`
+        );
+      } else {
+        out.push(diffText);
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Generates varied, trait-driven BBC-documentary-style opening hooks tailored to each species
+ * so listening to multiple species in sequence feels like an expert naturalist on a Pench trail.
+ */
+function buildVariedNaturalistOpener(params: {
+  species: GrassSpecies;
+  name: string;
+  sciClause: string;
+  plantType: NonNullable<GrassSpecies['plantType']>;
+  isLegume: boolean;
+  enhanced: SpeciesEnhancedProfile;
+  isHighSafety: boolean;
+  lang: Language;
+  subKindMr?: string;
+  subKindHi?: string;
+  subKindEn?: string;
+}): string {
+  const {
+    species,
+    name,
+    sciClause,
+    plantType,
+    isLegume,
+    enhanced,
+    isHighSafety,
+    lang,
+    subKindMr,
+    subKindHi,
+    subKindEn
+  } = params;
+  const variant = hashSpeciesId(species.id) % 3;
+  const hasAroma = isDistinctiveAroma(enhanced);
+  const sciLower = String(species.scientificName || '').toLowerCase();
+  const isShowyBloomTree =
+    plantType === 'tree' &&
+    /(?:butea|bombax|cassia|erythrina|madhuca|bauhinia|lagerstroemia|cochlospermum|buhinia|sterculia|careya|schleichera)/.test(
+      sciLower
+    );
+
+  // Priority Hook 1: High-severity toxic / safety species open with an immediate field alert
+  if (isHighSafety && plantType !== 'medicinal') {
+    return lang === 'mr'
+      ? `जंगलातील पायवाटेवर या वनस्पतीबाबत विशेष सावधगिरी बाळगणे गरजेचे आहे; ही आहे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `जंगल की पगडंडी पर इस वनस्पति के पास सावधानी रखना ज़रूरी है; यह है ${name}${sciClause}।`
+      : `Along the forest trail, this is a species to approach with care: ${name}${sciClause}.`;
+  }
+
+  // Priority Hook 2: Aromatic species open with the sensory trail experience
+  if (hasAroma && (plantType === 'grass' || plantType === 'medicinal' || plantType === 'weed')) {
+    return lang === 'mr'
+      ? `पेंचच्या वाटेवर एखादे पान बोटांत चुरडताच सुगंधाने ओळखता येणारी वैशिष्ट्यपूर्ण प्रजाती म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `पेंच की पगडंडी पर पत्ता उँगलियों में मसलते ही अपनी खास खुशबू से पहचानी जाने वाली प्रजाति है ${name}${sciClause}।`
+      : `On a Pench forest walk, one gentle crush of a leaf reveals the signature scent of ${name}${sciClause}.`;
+  }
+
+  if (plantType === 'medicinal') {
+    if (variant === 0) {
+      return lang === 'mr'
+        ? `शतकानुशतके आयुर्वेद आणि वनवासी परंपरेत मोलाचे स्थान जपणारी ही वनौषधी म्हणजे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `सदियों से आयुर्वेद और वनवासी परंपरा में विशेष स्थान रखने वाली यह वनौषधि है ${name}${sciClause}।`
+        : `Valued for generations in Ayurveda and Central Indian forest lore, ${name}${sciClause} is a remarkable medicinal plant of Pench.`;
+    }
+    if (variant === 1) {
+      return lang === 'mr'
+        ? `पेंचच्या दाट वनराईत निसर्गाच्या औषधी खजिन्याचा भाग असलेली ही खास वनस्पती आहे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `पेंच के घने जंगलों के प्राकृतिक औषधीय खज़ाने का अहम हिस्सा है ${name}${sciClause}।`
+        : `Tucked inside the living pharmacy of the Pench woodlands grows ${name}${sciClause}.`;
+    }
+    return lang === 'mr'
+      ? `अचूक ओळख आणि पारंपरिक उपचारांसाठी वनअभ्यासकांमध्ये परिचित असलेली ही वनौषधी म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `अपनी खास पहचान और पारंपरिक औषधीय गुणों के लिए जानी जाने वाली यह वनस्पति है ${name}${sciClause}।`
+      : `Well known to field naturalists and traditional healers alike, ${name}${sciClause} is an important medicinal herb of the Pench landscape.`;
+  }
+
+  if (plantType === 'tree') {
+    if (isShowyBloomTree) {
+      return lang === 'mr'
+        ? `हंगाम बदलताच पेंचच्या जंगलाला आपल्या बहराने आणि रूपाने आगळी ओळख देणारा हा वनवृक्ष म्हणजे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `मौसम बदलते ही पेंच के जंगल को अपने रंग और बहार से जीवंत बना देने वाला यह वन वृक्ष है ${name}${sciClause}।`
+        : `When the seasons turn across Pench, few forest trees announce themselves as vividly as ${name}${sciClause}.`;
+    }
+    if (variant === 0) {
+      return lang === 'mr'
+        ? `पेंच व्याघ्र प्रकल्पाच्या वनछत्राला भक्कम आधार देणारा एक प्रमुख स्थानिक वृक्ष म्हणजे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `पेंच टाइगर रिजर्व की वन छतरी को मज़बूत आधार देने वाला एक प्रमुख स्थानीय वृक्ष है ${name}${sciClause}।`
+        : `Standing as a pillar of the Pench deciduous canopy, ${name}${sciClause} is a cornerstone native tree.`;
+    }
+    if (variant === 1) {
+      return lang === 'mr'
+        ? `साल, पाने आणि वन्यजीवांशी असलेल्या घट्ट नात्यामुळे पेंचच्या जंगलात सहज नजरेत भरणारा हा वृक्ष आहे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `अपनी छाल, पत्तों और वन्यजीवों से गहरे रिश्ते के कारण पेंच के जंगल में दूर से पहचाना जाने वाला यह वृक्ष है ${name}${sciClause}।`
+        : `Recognizable along the woodland trails by its silhouette and vital wildlife links, ${name}${sciClause} is a signature tree of Pench.`;
+    }
+    return lang === 'mr'
+      ? `मध्य भारतातील पानझडी जंगलाची खरी ओळख जपणारा एक महत्त्वाचा देशी वनवृक्ष म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `मध्य भारत के पर्णपाती जंगल की असली पहचान सँजोए हुए यह एक प्रमुख देसी वन वृक्ष है ${name}${sciClause}।`
+      : `A classic native tree of Central India's dry deciduous forests, ${name}${sciClause} plays an enduring role in Pench.`;
+  }
+
+  if (plantType === 'weed') {
+    if (variant === 0) {
+      return lang === 'mr'
+        ? `पेंचच्या मूळ गवताळ कुरणांसाठी आणि देशी वनस्पतींसाठी मोठे आव्हान ठरणारे हे आक्रमक तण म्हणजे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `पेंच के मूल घास मैदानों और देसी वनस्पतियों के लिए बड़ी चुनौती बनने वाला यह आक्रामक खरपतवार है ${name}${sciClause}।`
+        : `A serious management challenge across Pench's native meadows and forest edges is ${name}${sciClause}.`;
+    }
+    return lang === 'mr'
+      ? `जंगलाच्या कडांना आणि मोकळ्या कुरणांत वेगाने पसरणारे, त्यामुळे वेळेवर ओळखणे गरजेचे असलेले हे तण आहे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `जंगल के किनारों और खुले मैदानों में तेज़ी से फैलने वाला, और समय रहते पहचानने योग्य यह खरपतवार है ${name}${sciClause}।`
+      : `Spreading rapidly along forest clearings and grazing meadows, ${name}${sciClause} is an invasive weed every field guard should spot early.`;
+  }
+
+  if (plantType === 'climber_parasite') {
+    return lang === 'mr'
+      ? `झाडांच्या फांद्या आणि खोडांच्या आधाराने जंगलात आपले वेगळे विश्व निर्माण करणारी ही ${subKindMr || 'रानवेल'} म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `पेड़ों की डालियों और तनों के सहारे जंगल में अपनी अलग दुनिया बसाने वाली यह ${subKindHi || 'जंगली लता'} है ${name}${sciClause}।`
+      : `High among the branches and trunks of the Pench woodland lives ${name}${sciClause}, a distinctive ${subKindEn || 'forest climber'}.`;
+  }
+
+  if (plantType === 'fungi_algae_lichen') {
+    return lang === 'mr'
+      ? `पावसाच्या ओलाव्यात आणि शुद्ध वनपरिसरात निसर्गाची सूक्ष्म किमया दाखवणारी ही ${subKindMr || 'वनप्रजाती'} म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `नमी और शुद्ध जंगल के वातावरण में प्रकृति की सूक्ष्म कारीगरी दिखाने वाली यह ${subKindHi || 'वन प्रजाति'} है ${name}${sciClause}।`
+      : `Revealing the quiet miniature ecology of Pench's damp bark, rocks, and soil is ${name}${sciClause}, a ${subKindEn || 'forest organism'}.`;
+  }
+
+  if (isLegume) {
+    if (variant === 0) {
+      return lang === 'mr'
+        ? `कुरणातील माती नैसर्गिकरीत्या सुपीक ठेवणारी आणि हरणांना प्रथिनयुक्त चारा देणारी ही रानटी शिंबी वनस्पती म्हणजे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `घास मैदानों की मिट्टी को प्राकृतिक रूप से उपजाऊ बनाने और हिरणों को प्रोटीनयुक्त चारा देने वाली यह जंगली दलहनी वनस्पति है ${name}${sciClause}।`
+        : `Enriching the meadow soil while offering protein-rich browse to forest deer, ${name}${sciClause} is a valuable wild legume of Pench.`;
+    }
+    return lang === 'mr'
+      ? `पेंचच्या गवताळ परिसंस्थेत प्रथिनांचा नैसर्गिक स्रोत म्हणून ओळखली जाणारी ही द्विदल वनस्पती आहे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `पेंच के घास पारिस्थितिकी तंत्र में प्रोटीन के प्राकृतिक स्रोत के रूप में पहचानी जाने वाली यह दलहनी वनस्पति है ${name}${sciClause}।`
+      : `A quiet powerhouse of protein and soil fertility in the Pench grasslands, ${name}${sciClause} is an essential native legume.`;
+  }
+
+  // Native grasses
+  if (species.palatability === 'High') {
+    if (variant === 0) {
+      return lang === 'mr'
+        ? `पेंचच्या हिरव्यागार कुरणांत चितळ, सांबर आणि गव्यांचे आवडते खाद्य म्हणून ओळखले जाणारे हे उत्कृष्ट चारा गवत म्हणजे ${name}${sciClause}.`
+        : lang === 'hi'
+        ? `पेंच के हरे-भरे मैदानों में चीतल, सांभर और गौर के पसंदीदा चारे के रूप में जानी जाने वाली यह उत्तम घास है ${name}${sciClause}।`
+        : `Across the sunlit meadows of Pench, ${name}${sciClause} is prized as a premier native forage grass for Chital, Sambar, and Gaur.`;
+    }
+    return lang === 'mr'
+      ? `सुदृढ व्याघ्र अधिवास आणि समृद्ध तृणभक्षी वन्यजीवांचा पाया रचणारे हे महत्त्वाचे देशी गवत म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `स्वस्थ बाघ आवास और समृद्ध शाकाहारी वन्यजीवों की नींव रखने वाली यह प्रमुख देसी घास है ${name}${sciClause}।`
+      : `Forming the living foundation of Pench's prey-rich tiger meadows, ${name}${sciClause} is one of the reserve's finest forage grasses.`;
+  }
+
+  if (variant === 0) {
+    return lang === 'mr'
+      ? `पावसाळ्यापासून हिवाळ्यापर्यंत पेंचच्या माळरानाला हिरवा आणि सोनेरी साज चढवणारे हे स्थानिक गवत म्हणजे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `बरसात से सर्दियों तक पेंच के घास मैदानों को हरा और सुनहरा रूप देने वाली यह स्थानीय घास है ${name}${sciClause}।`
+      : `Sweeping across the seasonal clearings of Pench from monsoon green to winter gold, ${name}${sciClause} is a characteristic native grass.`;
+  }
+  if (variant === 1) {
+    return lang === 'mr'
+      ? `जमिनीची धूप थांबवणारे आणि कुरणातील लहान प्राणी-पक्ष्यांना आश्रय देणारे हे महत्त्वाचे रानगवत आहे ${name}${sciClause}.`
+      : lang === 'hi'
+      ? `मिट्टी का कटाव रोकने और मैदान के छोटे जीवों व पक्षियों को आश्रय देने वाली यह महत्वपूर्ण जंगली घास है ${name}${sciClause}।`
+      : `Binding the meadow soil and sheltering ground-nesting birds and insects, ${name}${sciClause} is an important native grass of Pench.`;
+  }
+  return lang === 'mr'
+    ? `पेंचच्या नैसर्गिक गवताळ परिसंस्थेतील एक वैशिष्ट्यपूर्ण स्थानिक गवत प्रजाती म्हणजे ${name}${sciClause}.`
+    : lang === 'hi'
+    ? `पेंच के प्राकृतिक घास मैदानों की एक विशिष्ट स्थानीय घास प्रजाति है ${name}${sciClause}।`
+    : `An authentic native component of the Pench grassland mosaic, ${name}${sciClause} is well adapted to Central Indian seasons.`;
+}
+
+/**
+ * Builds cohesive, natural, human-sounding 4-beat wildlife-documentary field guide narration
  * AND matching structured summary points in Marathi, Pure Hindi, and English.
  *
- * Output flows as 3–4 connected narrative paragraphs:
- * 1. Introduction, Habitat, Size & Field Identification
+ * Output flows as 4 connected narrative beats with natural storyteller pauses between paragraphs:
+ * 1. Varied Naturalist Hook, Human-Scale Size, Habitat & Sensory/Look-Alike Field ID
  * 2. Core Ecological, Medicinal, Forage or Management Importance
  * 3. Dependent Wildlife, Seeds & Seasonal Calendar
- * 4. Safety & Handling Note (when applicable)
+ * 4. Practical Field Takeaway / Safety & Handling Note
  */
 export function buildDetailedSpeciesVoiceScript(
   species: GrassSpecies,
   lang: Language
 ): SpeciesVoiceBriefing {
   const sureShot = getSureShotIdProfile(species);
+  const enhancedProfile = getSpeciesEnhancedProfile(species);
+  const safetyProfile = getSpeciesSafetyProfile(species);
+  const isHighSafety = safetyProfile?.severity === 'high' || species.palatability === 'Toxic';
   const plantType = species.plantType || 'grass';
   const isLegume =
     plantType === 'legume' ||
@@ -910,22 +1274,42 @@ export function buildDetailedSpeciesVoiceScript(
     });
   };
 
-  // Build natural, gender-accurate size & habitat sentence (used seamlessly in Paragraph 1)
+  // Build natural, gender-accurate size (with human-scale field anchor) & habitat sentence
+  const humanScalePhrase = getHumanScaleHeightPhrase(species.heightRange, lang);
   const buildHabitatSentence = (): string => {
     const locHabitat = formatLocativePhrase(habitatText, lang);
-    if (heightStr && locHabitat) {
+    const sizeWithAnchorMr =
+      heightStr && humanScalePhrase
+        ? `${humanScalePhrase}, म्हणजेच साधारण ${heightStr}`
+        : heightStr
+        ? `साधारण ${heightStr} उंचीपर्यंत`
+        : humanScalePhrase;
+    const sizeWithAnchorHi =
+      heightStr && humanScalePhrase
+        ? `${humanScalePhrase}, यानी लगभग ${heightStr}`
+        : heightStr
+        ? `लगभग ${heightStr} की ऊँचाई तक`
+        : humanScalePhrase;
+    const sizeWithAnchorEn =
+      heightStr && humanScalePhrase
+        ? `${humanScalePhrase}, around ${heightStr}`
+        : heightStr
+        ? `about ${heightStr} tall`
+        : humanScalePhrase;
+
+    if (sizeWithAnchorMr && locHabitat) {
       return lang === 'mr'
-        ? `${grammar.mrSubject} साधारण ${heightStr} उंचीपर्यंत ${grammar.mrGrowsVerb} आणि प्रामुख्याने ${locHabitat} सहज ${grammar.mrFoundVerb}.`
+        ? `${grammar.mrSubject} ${sizeWithAnchorMr} ${grammar.mrGrowsVerb} आणि प्रामुख्याने ${locHabitat} सहज ${grammar.mrFoundVerb}.`
         : lang === 'hi'
-        ? `${grammar.hiSubject} लगभग ${heightStr} की ऊँचाई तक ${grammar.hiGrowsVerb} और मुख्य रूप से ${locHabitat} ${grammar.hiFoundVerb}।`
-        : `It grows about ${heightStr} tall and thrives ${locHabitat}.`;
+        ? `${grammar.hiSubject} ${sizeWithAnchorHi} ${grammar.hiGrowsVerb} और मुख्य रूप से ${locHabitat} ${grammar.hiFoundVerb}।`
+        : `In the field, it stands ${sizeWithAnchorEn} and thrives ${locHabitat}.`;
     }
-    if (heightStr) {
+    if (sizeWithAnchorMr) {
       return lang === 'mr'
-        ? `याची साधारण उंची ${heightStr} इतकी असते.`
+        ? `${grammar.mrSubject} ${sizeWithAnchorMr} ${grammar.mrGrowsVerb}.`
         : lang === 'hi'
-        ? `इसकी सामान्य ऊँचाई लगभग ${heightStr} होती है।`
-        : `It typically reaches a height of ${heightStr}.`;
+        ? `${grammar.hiSubject} ${sizeWithAnchorHi} ${grammar.hiGrowsVerb}।`
+        : `In the field, it typically grows ${sizeWithAnchorEn}.`;
     }
     if (locHabitat) {
       return lang === 'mr'
@@ -976,13 +1360,18 @@ export function buildDetailedSpeciesVoiceScript(
         ? 'परिचय व पहचान · औषधीय उपयोग व विधि · वन्यजीव व मौसम · सावधानी'
         : 'Introduction & Field ID · Medicinal Uses & Preparation · Wildlife & Season · Safety';
 
-    // Paragraph 1: Intro + Habitat + Clear Field ID
+    // Paragraph 1: Varied Naturalist Hook + Habitat + Sensory & Field ID
     paragraph1Sentences.push(
-      lang === 'mr'
-        ? `${name}${sciClause} ही पेंच जंगलातील एक अत्यंत उपयुक्त वनौषधी आहे.`
-        : lang === 'hi'
-        ? `${name}${sciClause} पेंच जंगल की एक अत्यंत उपयोगी वनौषधि है।`
-        : `${name}${sciClause} is a valuable medicinal forest plant of the Pench landscape.`
+      buildVariedNaturalistOpener({
+        species,
+        name,
+        sciClause,
+        plantType: 'medicinal',
+        isLegume,
+        enhanced: enhancedProfile,
+        isHighSafety,
+        lang
+      })
     );
     if (familySentence) paragraph1Sentences.push(familySentence);
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
@@ -1012,6 +1401,9 @@ export function buildDetailedSpeciesVoiceScript(
       );
     }
     paragraph1Sentences.push(...idSentences);
+    paragraph1Sentences.push(
+      ...buildSensoryAndLookAlikeSentences(enhancedProfile, lang, paragraph1Sentences.join(' '))
+    );
 
     addPoint('intro_id', 'परिचय व अचूक ओळख', 'परिचय व पक्की पहचान', 'Introduction & Field Identification', paragraph1Sentences);
 
@@ -1082,13 +1474,18 @@ export function buildDetailedSpeciesVoiceScript(
         ? 'परिचय व पहचान · छाल-पत्ते-फूल · वन्यजीव व उपयोग · बीज व मौसम'
         : 'Introduction & Field ID · Bark & Foliage · Wildlife & Uses · Seeds & Season';
 
-    // Paragraph 1: Intro + Habitat + Smooth Tree Identification
+    // Paragraph 1: Varied Naturalist Hook + Habitat + Smooth Tree Identification + Sensory/Look-alike Cues
     paragraph1Sentences.push(
-      lang === 'mr'
-        ? `${name}${sciClause} हा पेंच जंगलातील एक प्रमुख स्थानिक वनवृक्ष आहे.`
-        : lang === 'hi'
-        ? `${name}${sciClause} पेंच जंगल का एक प्रमुख स्थानीय वन वृक्ष है।`
-        : `${name}${sciClause} is an important native forest tree of Pench.`
+      buildVariedNaturalistOpener({
+        species,
+        name,
+        sciClause,
+        plantType: 'tree',
+        isLegume,
+        enhanced: enhancedProfile,
+        isHighSafety,
+        lang
+      })
     );
     if (familySentence) paragraph1Sentences.push(familySentence);
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
@@ -1170,6 +1567,9 @@ export function buildDetailedSpeciesVoiceScript(
         )
       );
     }
+    paragraph1Sentences.push(
+      ...buildSensoryAndLookAlikeSentences(enhancedProfile, lang, paragraph1Sentences.join(' '))
+    );
 
     addPoint('intro_id', 'परिचय व झाडाची अचूक ओळख', 'परिचय व वृक्ष की पहचान', 'Introduction & Tree Identification', paragraph1Sentences);
 
@@ -1268,11 +1668,19 @@ export function buildDetailedSpeciesVoiceScript(
         : 'Introduction & Field ID · Host Trees & Role · Wildlife & Season';
 
     paragraph1Sentences.push(
-      lang === 'mr'
-        ? `${name}${sciClause} ही पेंच जंगलातील एक वैशिष्ट्यपूर्ण ${subKindMr} आहे.`
-        : lang === 'hi'
-        ? `${name}${sciClause} पेंच जंगल की एक खास ${subKindHi} है।`
-        : `${name}${sciClause} is a distinctive ${subKindEn} of the Pench forest.`
+      buildVariedNaturalistOpener({
+        species,
+        name,
+        sciClause,
+        plantType: 'climber_parasite',
+        isLegume,
+        enhanced: enhancedProfile,
+        isHighSafety,
+        lang,
+        subKindMr,
+        subKindHi,
+        subKindEn
+      })
     );
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
     if (habitatSentence) paragraph1Sentences.push(habitatSentence);
@@ -1280,6 +1688,9 @@ export function buildDetailedSpeciesVoiceScript(
     if (fieldTestCue && !isSubstantiallyCovered(fieldTestCue, paragraph1Sentences.join(' '))) {
       paragraph1Sentences.push(fieldTestCue);
     }
+    paragraph1Sentences.push(
+      ...buildSensoryAndLookAlikeSentences(enhancedProfile, lang, paragraph1Sentences.join(' '))
+    );
     addPoint('intro_id', 'परिचय व अचूक ओळख', 'परिचय व पक्की पहचान', 'Introduction & Field ID', paragraph1Sentences);
 
     const hosts = asClause(
@@ -1328,11 +1739,19 @@ export function buildDetailedSpeciesVoiceScript(
         : 'Introduction & ID · Substrate & Role · Season & Safety';
 
     paragraph1Sentences.push(
-      lang === 'mr'
-        ? `${name}${sciClause} ही पेंच जंगलातील एक ${subKindMr} आहे.`
-        : lang === 'hi'
-        ? `${name}${sciClause} पेंच जंगल की एक ${subKindHi} है।`
-        : `${name}${sciClause} is a ${subKindEn} found in Pench.`
+      buildVariedNaturalistOpener({
+        species,
+        name,
+        sciClause,
+        plantType: 'fungi_algae_lichen',
+        isLegume,
+        enhanced: enhancedProfile,
+        isHighSafety,
+        lang,
+        subKindMr,
+        subKindHi,
+        subKindEn
+      })
     );
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
     if (sureShotCue) paragraph1Sentences.push(sureShotCue);
@@ -1372,11 +1791,16 @@ export function buildDetailedSpeciesVoiceScript(
         : 'Introduction & ID · Threat & Control · Season';
 
     paragraph1Sentences.push(
-      lang === 'mr'
-        ? `${name}${sciClause} हे जंगलातील आणि कुरणांतील एक आक्रमक तण आहे.`
-        : lang === 'hi'
-        ? `${name}${sciClause} जंगल और घास के मैदानों का एक आक्रामक खरपतवार है।`
-        : `${name}${sciClause} is an invasive weed that spreads across forest edges and meadows.`
+      buildVariedNaturalistOpener({
+        species,
+        name,
+        sciClause,
+        plantType: 'weed',
+        isLegume,
+        enhanced: enhancedProfile,
+        isHighSafety,
+        lang
+      })
     );
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
     if (habitatSentence) paragraph1Sentences.push(habitatSentence);
@@ -1384,6 +1808,9 @@ export function buildDetailedSpeciesVoiceScript(
     if (fieldTestCue && !isSubstantiallyCovered(fieldTestCue, paragraph1Sentences.join(' '))) {
       paragraph1Sentences.push(fieldTestCue);
     }
+    paragraph1Sentences.push(
+      ...buildSensoryAndLookAlikeSentences(enhancedProfile, lang, paragraph1Sentences.join(' '))
+    );
     addPoint('intro_id', 'परिचय व ओळख', 'परिचय व पहचान', 'Introduction & Identification', paragraph1Sentences);
 
     const impact = cleanSpoken(
@@ -1414,17 +1841,16 @@ export function buildDetailedSpeciesVoiceScript(
       : 'Introduction & ID · Forage & Grazing Stages · Wildlife & Seed Season';
 
     paragraph1Sentences.push(
-      isLegume
-        ? lang === 'mr'
-          ? `${name}${sciClause} ही पेंच कुरणांतील प्रथिनयुक्त रानटी द्विदल शिंबी वनस्पती आहे.`
-          : lang === 'hi'
-          ? `${name}${sciClause} पेंच के मैदानों की एक प्रोटीनयुक्त जंगली दलहनी वनस्पति है।`
-          : `${name}${sciClause} is a protein-rich wild legume native to the Pench grasslands.`
-        : lang === 'mr'
-        ? `${name}${sciClause} हे पेंच कुरणांतील एक महत्त्वाचे नैसर्गिक चारा गवत आहे.`
-        : lang === 'hi'
-        ? `${name}${sciClause} पेंच के घास मैदानों की एक महत्वपूर्ण प्राकृतिक चारा घास है।`
-        : `${name}${sciClause} is an important native meadow grass of Pench.`
+      buildVariedNaturalistOpener({
+        species,
+        name,
+        sciClause,
+        plantType: isLegume ? 'legume' : 'grass',
+        isLegume,
+        enhanced: enhancedProfile,
+        isHighSafety,
+        lang
+      })
     );
     if (familySentence) paragraph1Sentences.push(familySentence);
     if (localNamesSentence) paragraph1Sentences.push(localNamesSentence);
@@ -1451,6 +1877,9 @@ export function buildDetailedSpeciesVoiceScript(
         )
       );
     }
+    paragraph1Sentences.push(
+      ...buildSensoryAndLookAlikeSentences(enhancedProfile, lang, paragraph1Sentences.join(' '))
+    );
     addPoint('intro_id', 'परिचय व अचूक ओळख', 'परिचय व पक्की पहचान', 'Introduction & Field Identification', paragraph1Sentences);
 
     // Paragraph 2: Forage Quality, Grazing Stages, Taste / Nitrogen & Ecology
@@ -1672,13 +2101,12 @@ export function buildDetailedSpeciesVoiceScript(
     paragraph3Sentences
   );
 
-  // Paragraph 4: Safety / Toxicity / Look-Alike Warning + Cached Forest Wonder
+  // Paragraph 4: Safety / Toxicity / Look-Alike Warning + Practical Field Takeaway
   const directSafety = cleanSpoken(
     pickSourceForLang(lang, species.safetyWarningMr, species.safetyWarning),
     lang,
     170
   );
-  const safetyProfile = getSpeciesSafetyProfile(species);
   if (directSafety) paragraph4Sentences.push(directSafety);
   if (
     safetyProfile &&
@@ -1705,12 +2133,44 @@ export function buildDetailedSpeciesVoiceScript(
     }
   } catch {}
 
+  // Ensure Beat 4 always closes with a crisp, purposeful naturalist takeaway when no safety note exists
+  if (paragraph4Sentences.length === 0) {
+    if (plantType === 'grass' || isLegume) {
+      const fireResp = cleanSpoken(pickLangText(enhancedProfile.fireResponse, lang), lang, 150);
+      const seedWin = seedMonthsText
+        ? lang === 'mr'
+          ? `कुरण पुनर्वसनासाठी ${seedMonthsText} हा काळ याचे दर्जेदार बियाणे संकलित करण्यासाठी सर्वोत्तम ठरतो.`
+          : lang === 'hi'
+          ? `चरागाह पुनर्वास के लिए ${seedMonthsText} का समय इसके उत्तम बीज इकट्ठा करने के लिए सबसे उपयुक्त है।`
+          : `For grassland restoration, ${seedMonthsText} is the ideal window to collect viable seed.`
+        : '';
+      if (seedWin) paragraph4Sentences.push(seedWin);
+      else if (fireResp && !isSubstantiallyCovered(fireResp, points.map((p) => p.text).join(' '))) {
+        paragraph4Sentences.push(fireResp);
+      }
+    } else if (plantType === 'tree') {
+      const microZone = asClause(
+        cleanSpoken(pickLangText(enhancedProfile.penchMicroHabitats, lang), lang, 120),
+        lang
+      );
+      if (microZone) {
+        paragraph4Sentences.push(
+          lang === 'mr'
+            ? `पेंचच्या सफारीत हा वृक्ष जवळून पाहायचा असल्यास ${microZone} या भागात आवर्जून लक्ष द्या.`
+            : lang === 'hi'
+            ? `पेंच की सैर के दौरान इस वृक्ष को करीब से देखने के लिए ${microZone} में ज़रूर ध्यान दें।`
+            : `On a Pench forest walk, keep an eye out for this tree around ${microZone}.`
+        );
+      }
+    }
+  }
+
   if (paragraph4Sentences.length > 0) {
     addPoint(
       'safety_note',
-      'महत्त्वाची काळजी व खास माहिती',
-      'महत्वपूर्ण सावधानी व खास बात',
-      'Important Caution & Field Note',
+      'महत्त्वाची काळजी व क्षेत्रीय टीप',
+      'महत्वपूर्ण सावधानी व क्षेत्रीय टिप',
+      'Field Takeaway & Caution',
       paragraph4Sentences
     );
   }

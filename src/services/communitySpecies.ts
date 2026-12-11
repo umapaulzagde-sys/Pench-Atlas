@@ -13,6 +13,7 @@ import {
   deleteDoc,
   query
 } from 'firebase/firestore';
+import { isHerbariumOrDiagramAsset } from '../utils/photoQualityFilter';
 import { db, auth, isFirestoreOfflineMode, OperationType, handleFirestoreError } from './firebase';
 import { subscribeWithRecovery } from './firestoreSync';
 import { GrassSpecies, PhotoAttribution } from '../types';
@@ -544,13 +545,15 @@ async function fetchWikimediaCommonsBotanicalPhoto(
     for (const page of pages) {
       const title = String(page?.title || '').toLowerCase();
       if (/\.(svg|pdf|tif|tiff|ogg|webm|gif)$/i.test(title)) continue;
-      if (/(map|distribution|range|herbarium_label|barcode|logo|icon|flag)/i.test(title)) continue;
+      if (/(map|distribution|range|logo|icon|flag)/i.test(title)) continue;
       const info = Array.isArray(page?.imageinfo) ? page.imageinfo[0] : null;
       const thumb = typeof info?.thumburl === 'string' ? info.thumburl : '';
       const full = typeof info?.url === 'string' ? info.url : '';
       const bestUrl = thumb.startsWith('https://') ? thumb : full.startsWith('https://') ? full : '';
       if (!bestUrl) continue;
       const artistRaw = String(info?.extmetadata?.Artist?.value || 'Wikimedia Commons').replace(/<[^>]+>/g, '').trim();
+      const descRaw = String(info?.extmetadata?.ImageDescription?.value || '').replace(/<[^>]+>/g, '').trim();
+      if (isHerbariumOrDiagramAsset(bestUrl, `${title} ${artistRaw} ${descRaw}`)) continue;
       const licenseRaw = String(info?.extmetadata?.LicenseShortName?.value || 'CC BY-SA 4.0').replace(/<[^>]+>/g, '').trim();
       return {
         url: bestUrl,

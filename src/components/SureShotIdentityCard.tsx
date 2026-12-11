@@ -18,7 +18,6 @@ import {
 } from '../utils/sureShotIdHelper';
 import { CachedImg } from './CachedImg';
 import { ReadableBulletList } from './ReadableBulletList';
-import { SpeakSectionButton } from './SpeakSectionButton';
 
 interface SureShotIdentityCardProps {
   species: GrassSpecies;
@@ -89,7 +88,6 @@ export const SureShotIdentityCard: React.FC<SureShotIdentityCardProps> = ({
       : 'Field Verification Check';
 
   const hasPhoto = Boolean(profile.partPhotoUrl) && !imgFailed;
-  const fullDiagnosticText = [text.sureShot, text.fieldTest].filter(Boolean).join(' ');
 
   return (
     <section className="rounded-2xl bg-gradient-to-br from-emerald-500/[0.15] via-[#0B2B1C]/90 to-[#071D12]/95 border border-emerald-400/35 p-4 sm:p-5 space-y-3.5 shadow-[0_12px_28px_-10px_rgba(0,0,0,0.55)]">
@@ -111,12 +109,6 @@ export const SureShotIdentityCard: React.FC<SureShotIdentityCardProps> = ({
             <PartIcon partType={profile.partType} className="w-4 h-4 shrink-0" />
             <span>{text.partLabel}</span>
           </div>
-          <SpeakSectionButton
-            snippetId={`${species.id}::sureshot_card`}
-            text={fullDiagnosticText}
-            currentLang={currentLang}
-            tone="emerald"
-          />
         </div>
       </div>
 
