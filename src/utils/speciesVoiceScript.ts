@@ -499,16 +499,39 @@ function cleanShortEntityName(raw: string | undefined, lang: Language): string {
   return spoken ? spoken.replace(/[.!?।]+$/g, '').trim() : '';
 }
 
-function formatMonthList(monthNums: number[], lang: Language): string {
-  if (!monthNums.length) return '';
-  const names = MONTH_NAMES[lang];
+function getOrderedMonthSpan(monthNums: number[]): { ordered: number[]; start: number; end: number } {
   const unique = Array.from(new Set(monthNums)).filter((m) => m >= 1 && m <= 12);
-  if (unique.length === 0) return '';
-  if (unique.length <= 3) {
-    return joinNaturalList(unique.map((m) => names[m - 1]), lang);
+  if (unique.length === 0) return { ordered: [], start: 0, end: 0 };
+  const sorted = [...unique].sort((a, b) => a - b);
+  let start = sorted[0];
+  let end = sorted[sorted.length - 1];
+  let ordered = sorted;
+
+  if (sorted.includes(12) && sorted.includes(1) && sorted.length < 12) {
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] - sorted[i - 1] > 1) {
+        start = sorted[i];
+        end = sorted[i - 1];
+        ordered = [...sorted.slice(i), ...sorted.slice(0, i)];
+        break;
+      }
+    }
   }
-  const first = names[unique[0] - 1];
-  const last = names[unique[unique.length - 1] - 1];
+  return { ordered, start, end };
+}
+
+function formatMonthList(monthNums: number[], lang: Language): string {
+  const { ordered, start, end } = getOrderedMonthSpan(monthNums);
+  if (!ordered.length) return '';
+  if (ordered.length >= 11) {
+    return lang === 'mr' ? 'वर्षभर' : lang === 'hi' ? 'साल भर' : 'year-round';
+  }
+  const names = MONTH_NAMES[lang];
+  if (ordered.length <= 3) {
+    return joinNaturalList(ordered.map((m) => names[m - 1]), lang);
+  }
+  const first = names[start - 1];
+  const last = names[end - 1];
   return lang === 'mr'
     ? `${first} ते ${last}`
     : lang === 'hi'
@@ -696,15 +719,20 @@ function formatMonthListWithType(
   monthNums: number[],
   lang: Language
 ): { text: string; isRange: boolean } {
-  if (!monthNums.length) return { text: '', isRange: false };
-  const names = MONTH_NAMES[lang];
-  const unique = Array.from(new Set(monthNums)).filter((m) => m >= 1 && m <= 12);
-  if (unique.length === 0) return { text: '', isRange: false };
-  if (unique.length <= 3) {
-    return { text: joinNaturalList(unique.map((m) => names[m - 1]), lang), isRange: false };
+  const { ordered, start, end } = getOrderedMonthSpan(monthNums);
+  if (!ordered.length) return { text: '', isRange: false };
+  if (ordered.length >= 11) {
+    return {
+      text: lang === 'mr' ? 'वर्षभर' : lang === 'hi' ? 'साल भर' : 'throughout the year',
+      isRange: false
+    };
   }
-  const first = names[unique[0] - 1];
-  const last = names[unique[unique.length - 1] - 1];
+  const names = MONTH_NAMES[lang];
+  if (ordered.length <= 3) {
+    return { text: joinNaturalList(ordered.map((m) => names[m - 1]), lang), isRange: false };
+  }
+  const first = names[start - 1];
+  const last = names[end - 1];
   const text =
     lang === 'mr'
       ? `${first} ते ${last}`

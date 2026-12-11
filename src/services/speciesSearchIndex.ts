@@ -60,8 +60,8 @@ export interface AppFeatureSearchHit {
   score: number;
 }
 
-const INDEX_STORAGE_KEY = 'pench_minisearch_species_index_v2';
-const INDEX_SIG_STORAGE_KEY = 'pench_minisearch_species_sig_v2';
+const INDEX_STORAGE_KEY = 'pench_minisearch_species_index_v3';
+const INDEX_SIG_STORAGE_KEY = 'pench_minisearch_species_sig_v3';
 
 const INDEX_FIELDS: Array<keyof Omit<SpeciesSearchDocument, 'id'>> = [
   'marathiName',
@@ -496,7 +496,7 @@ function computeCatalogSignature(speciesList: GrassSpecies[]): string {
     const sp = speciesList[i];
     hash = ((hash << 5) - hash + (sp.id?.length || 0) + (sp.marathiName?.length || 0)) | 0;
   }
-  return `v2:${len}:${first}:${mid}:${last}:${hash}`;
+  return `v3:${len}:${first}:${mid}:${last}:${hash}`;
 }
 
 interface NormalizedSpeciesEntry {
@@ -510,13 +510,14 @@ interface NormalizedSpeciesEntry {
 }
 
 const SEARCH_IDB_NAME = 'pench_search_index_idb';
-const SEARCH_IDB_STORE = 'mini_index_v2';
+const SEARCH_IDB_STORE = 'mini_index_v3';
+const SEARCH_IDB_VERSION = 2;
 
 function readSearchIndexFromIdb(signature: string): Promise<string | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
-      const req = indexedDB.open(SEARCH_IDB_NAME, 1);
+      const req = indexedDB.open(SEARCH_IDB_NAME, SEARCH_IDB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(SEARCH_IDB_STORE)) {
@@ -556,7 +557,7 @@ function readSearchIndexFromIdb(signature: string): Promise<string | null> {
 function writeSearchIndexToIdb(signature: string, indexJson: string): void {
   if (typeof indexedDB === 'undefined') return;
   try {
-    const req = indexedDB.open(SEARCH_IDB_NAME, 1);
+    const req = indexedDB.open(SEARCH_IDB_NAME, SEARCH_IDB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SEARCH_IDB_STORE)) {

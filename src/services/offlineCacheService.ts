@@ -28,9 +28,9 @@ import { isStandaloneApkMode } from '../config/offlineMediaConfig';
 
 export const OFFLINE_READY_FLAG_KEY = 'offline_package_ready_v1';
 export const OFFLINE_DISMISSED_FLAG_KEY = 'offline_prompt_dismissed_v1';
-export const OFFLINE_VERSION_KEY = 'offline_package_version_v1';
-export const OFFLINE_DATA_UPDATED_AT_KEY = 'offline_data_updated_at_v1';
-export const OFFLINE_SPECIES_VERSIONS_KEY = 'offline_species_versions_v1';
+export const OFFLINE_VERSION_KEY = 'offline_package_version_v2';
+export const OFFLINE_DATA_UPDATED_AT_KEY = 'offline_data_updated_at_v2';
+export const OFFLINE_SPECIES_VERSIONS_KEY = 'offline_species_versions_v2';
 const LOCAL_ALIAS_INDEX_KEY = 'offline_cache_alias_map_v1';
 
 const APP_SHELL_CACHE_NAME = 'app-shell-runtime-v1';
@@ -806,7 +806,7 @@ class OfflineBrowserCacheService {
       // Persist compact localStorage fallback snapshot
       try {
         localStorage.setItem(
-          'grass_field_offline_species_v3',
+          'grass_field_offline_species_v4',
           JSON.stringify(
             allSpecies.map((s) => ({
               id: s.id,
@@ -1059,7 +1059,7 @@ class OfflineBrowserCacheService {
         localStorage.setItem('grass_field_offline_downloaded_v3', 'true');
         localStorage.setItem('grass_field_offline_timestamp', String(now));
         localStorage.setItem(OFFLINE_DATA_UPDATED_AT_KEY, String(now));
-        localStorage.setItem(OFFLINE_VERSION_KEY, 'browser-cache-v2');
+        localStorage.setItem(OFFLINE_VERSION_KEY, 'browser-cache-v3-botanical-audit');
         localStorage.setItem('offline_image_blob_count', String(blobStats.count));
         localStorage.setItem('offline_image_blob_mb', mbFinal);
       } catch {}

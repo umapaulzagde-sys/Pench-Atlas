@@ -66,6 +66,9 @@ const getGeminiTtsClient = () => {
   });
 };
 
+const BOTANICAL_PHENOLOGY_GROUNDING_RULE =
+  'BOTANICAL & PHENOLOGICAL GROUNDING RULE: Cross-verify taxonomy, Marathi/Gondi/Hindi local names, morphology, wildlife forage value, and seasonal phenology against Botanical Survey of India (BSI), POWO (Kew), eFloraofIndia, and Central Indian (Pench / Nagpur) forest floras. Strictly enforce chronological biological order: leaf flush -> flowering -> fruiting/seeding -> dispersal. Never output seed/fruit months earlier than flowering months. Ensure smooth, grammatically natural sentences without repeated words for TTS audio narration.';
+
 const generateWithFallback = async (
   ai: GoogleGenAI,
   params: { contents: any; config?: any; lowLatency?: boolean }
@@ -2476,6 +2479,7 @@ Strict rules:
 4. Translate whole sentences naturally (never word-by-word) and convert units (mm -> मिमी, cm -> सेमी, kg -> किलो for Marathi/Hindi).
 5. Use very simple everyday village words that a farmer or forest guard immediately understands — NEVER transliterate English botanical jargon (like ट्रायफोलिओलेट, बायपिन्नेट, ग्लॅब्रस, पॅनिकल, स्पाइकलेट); always explain them in plain simple words.
 ${targetLang === 'hi' ? '6. CRITICAL FOR HINDI: Output MUST be 100% pure standard Hindi (है, हैं, और, या, में, से, के लिए, पत्तियाँ, फूल, फल, घास, चरागाह, मिट्टी). NEVER mix any Marathi words (no आहे, आहेत, असते, पाने, फुले, आणि, किंवा, मध्ये, साठी, गवत, कुरण).' : ''}
+${BOTANICAL_PHENOLOGY_GROUNDING_RULE}
 
 Input JSON array:
 ${jsonInputs}`,
@@ -2808,6 +2812,7 @@ Your Duty & Full Rectification Authority:
 3. STRICT SEED HARVEST CHECK: Look at 'seedCharacteristics' & 'floweringSeason'. If any species mentions irrelevant fluff instead of actual seed harvest/fruiting months, flag field="seedHarvest" and rectify with exact Marathi + English collection months (e.g. 'ऑक्टोबर ते डिसेंबर (Oct-Dec - बियाणे संकलन काळ)').
 4. Check if any detail is factually wrong, misspelled, mismatched (wrong family, wrong treeCategory, inaccurate distributionInMH, wrong grass taste note), or missing — ONLY flag genuine errors or high-value corrections! Do NOT invent fake changes if a species is already 100% accurate.
 5. Make every correction clear, concise, and scientifically accurate against BSI Flora of India/Maharashtra, POWO Kew, and ICAR-IGFRI.
+${BOTANICAL_PHENOLOGY_GROUNDING_RULE}
 
 Strictly return JSON matching this schema:
 {
@@ -3550,6 +3555,7 @@ CRITICAL VERIFICATION PROTOCOL:
 4. If the existing app data is ALREADY botanically accurate and the user's claim is scientifically wrong, set "isClaimValid": false, "status": "already_accurate", leave "corrections": [], and explain clearly & respectfully in Marathi ("aiVerdictMr") and English ("aiVerdictEn") with authoritative facts.
 5. If the task is vague or the species is missing from context and cannot be determined, set "status": "needs_info" and ask clearly.
 6. For image tasks: If "liveImageCandidates" has verified botanical replacements and either Vision detected an error OR the current image is broken/missing/user-reported with valid botanical mismatch, emit a correction with "field": "photo_removed", "selectedReplacementIndex": number (0-based index from liveImageCandidates), "oldValue": current image URL, "newValue": chosen replacement description.
+7. ${BOTANICAL_PHENOLOGY_GROUNDING_RULE}
 
 ALLOWED "field" VALUES in corrections:
 "localNames" | "habitat" | "distributionInMH" | "seedAppearance" | "seedHarvest" | "seedCharacteristics" | "palatability" | "scientificName" | "marathiName" | "englishName" | "family" | "plantType" | "treeCategory" | "floweringSeason" | "keyDiagnosticFeatures" | "ligule" | "auricle" | "collar" | "nutritiveValue" | "ecologicalRole" | "taste_notes" | "photo_removed" | "seed_photo" | "tree_trunk_photo" | "tree_leaves_photo" | "tree_flowers_photo" | "tree_fruit_photo" | "tree_monsoon_photo" | "tree_winter_photo" | "tree_summer_photo"
@@ -3926,11 +3932,17 @@ const BOTANICAL_SYNONYMS: Record<string, string[]> = {
   'Dolichos sinensis': ['Vigna unguiculata'],
   'Sesbania bispinosa': ['Sesbania aculeata'],
   'Desmodium triflorum': ['Grona triflora'],
+  'Grona triflora': ['Desmodium triflorum'],
   'Desmodium gangeticum': ['Pleurolobus gangeticus'],
+  'Pleurolobus gangeticus': ['Desmodium gangeticum'],
   'Panicum maximum': ['Megathyrsus maximus'],
+  'Megathyrsus maximus': ['Panicum maximum'],
   'Brachiaria ramosa': ['Urochloa ramosa'],
+  'Urochloa ramosa': ['Brachiaria ramosa'],
   'Brachiaria reptans': ['Urochloa reptans'],
+  'Urochloa reptans': ['Brachiaria reptans'],
   'Brachiaria eruciformis': ['Moorochloa eruciformis', 'Urochloa eruciformis'],
+  'Moorochloa eruciformis': ['Brachiaria eruciformis', 'Urochloa eruciformis'],
   'Brachiaria mutica': ['Urochloa mutica'],
   'Urochloa distachya': ['Brachiaria distachya'],
   'Setaria glauca': ['Setaria pumila'],
@@ -3938,12 +3950,37 @@ const BOTANICAL_SYNONYMS: Record<string, string[]> = {
   'Pennisetum pedicellatum': ['Cenchrus pedicellatus'],
   'Pennisetum polystachion': ['Cenchrus polystachios'],
   'Pennisetum purpureum': ['Cenchrus purpureus'],
+  'Cenchrus purpureus': ['Pennisetum purpureum'],
   'Dichanthium foveolatum': ['Eremopogon foveolatus'],
   'Paspalidium geminatum': ['Setaria geminata'],
+  'Setaria geminata': ['Paspalidium geminatum'],
   'Paspalidium flavidum': ['Setaria flavida'],
+  'Setaria flavida': ['Paspalidium flavidum'],
   'Chrysopogon zizanioides': ['Vetiveria zizanioides'],
   'Chionachne gigantea': ['Coix gigantea'],
-  'Eragrostis tenella': ['Eragrostis amabilis']
+  'Eragrostis tenella': ['Eragrostis amabilis'],
+  'Eragrostis amabilis': ['Eragrostis tenella'],
+  'Tripidium bengalense': ['Saccharum bengalense'],
+  'Saccharum bengalense': ['Tripidium bengalense'],
+  'Phragmites vallatoria': ['Phragmites karka'],
+  'Phragmites karka': ['Phragmites vallatoria'],
+  'Dinebra chinensis': ['Leptochloa chinensis'],
+  'Leptochloa chinensis': ['Dinebra chinensis'],
+  'Buchanania cochinchinensis': ['Buchanania lanzan'],
+  'Buchanania lanzan': ['Buchanania cochinchinensis'],
+  'Adina cordifolia': ['Haldina cordifolia'],
+  'Haldina cordifolia': ['Adina cordifolia'],
+  'Ougeinia oojeinensis': ['Desmodium oojeinense'],
+  'Desmodium oojeinense': ['Ougeinia oojeinensis'],
+  'Madhuca longifolia var. latifolia': ['Madhuca longifolia', 'Madhuca indica'],
+  'Terminalia elliptica': ['Terminalia tomentosa', 'Terminalia alata'],
+  'Phyllanthus amarus': ['Phyllanthus niruri'],
+  'Rotheca serrata': ['Clerodendrum serratum'],
+  'Kalanchoe pinnata': ['Bryophyllum pinnatum'],
+  'Mesosphaerum suaveolens': ['Hyptis suaveolens'],
+  'Ipomoea reniformis': ['Merremia emarginata'],
+  'Phelipanche aegyptiaca': ['Orobanche aegyptiaca'],
+  'Neltuma juliflora': ['Prosopis juliflora']
 };
 
 function isCleanBotanicalImageUrl(url: string, titleOrDesc = '', speciesId = ''): boolean {
@@ -4857,6 +4894,8 @@ app.post('/api/encyclopedia/wonders', async (req, res) => {
 Species: ${englishName || cleanSci} / ${marathiName || cleanSci} (Scientific name: ${cleanSci}, Group: ${plantType}).
 
 ${langInstruction}
+
+${BOTANICAL_PHENOLOGY_GROUNDING_RULE}
 
 Provide verified, scientifically accurate observations written in smooth, complete, natural sentences (NO folklore myths, NO hype, NO Markdown symbols, NO raw bullet characters, NO telegraphic fragments):
 1. headlineFact: 1 vivid, complete sentence summarizing this species' primary botanical or ecological role in Pench (max 24 words).
@@ -5857,6 +5896,7 @@ CRITICAL REQUIREMENTS:
    - If plantType === "legume": fill podCharacteristics, nitrogenFixation, leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic.
    - If plantType === "grass": fill ligule, auricle, collar, leafTasteWhenChewed, seedTasteWhenChewed, chewingFieldDiagnostic.
 5. Write smooth, flowing, grammatically complete documentary-style sentences (like a naturalist guiding a visitor through Pench Tiger Reserve) for all descriptive fields—with proper Marathi grammatical gender and verb agreement in Marathi fields and clear, engaging prose in English fields. Never use Markdown symbols, emojis, or telegraphic bullet fragments, and never leave core fields empty or generic.
+6. ${BOTANICAL_PHENOLOGY_GROUNDING_RULE}
 
 Return strictly valid JSON with these exact keys:
 {
@@ -6221,7 +6261,8 @@ Key areas of expertise:
 5. Wildlife relish (Chital, Sambar, Gaur, Nilgai).
 6. Authentic seed morphology and botanical characteristics.
 Always answer in clear, professional Marathi with botanical terms in parentheses (or bilingual Marathi & English if asked in English).
-Be courteous, scientifically rigorous, and educational.`;
+Be courteous, scientifically rigorous, and educational.
+${BOTANICAL_PHENOLOGY_GROUNDING_RULE}`;
 
     try {
       const response = await generateWithFallback(ai, {

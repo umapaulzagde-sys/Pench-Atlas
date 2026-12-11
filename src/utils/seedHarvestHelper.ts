@@ -47,130 +47,146 @@ const TOKEN_TO_MONTH: Record<string, number> = {
   dec: 12, december: 12, डिसेंबर: 12, डिसें: 12, दिसंबर: 12
 };
 
-// Canonical field-verified seed / fruit harvest windows for key Pench & Vidarbha species
+// Canonical Pench Tiger Reserve / Nagpur–Seoni field-verified seed & fruit maturation windows
+// Strictly calibrated per BSI Flora of Maharashtra, Flora of Nagpur District (Ugemuge), & Champion-Seth 3B/5A
 const CANONICAL_HARVEST_WINDOWS: Record<string, number[]> = {
-  // Prime Pench Grasses
-  dichanthium_annulatum: [11, 12, 1],
+  // Prime Pench Monsoon Grasses (Vegetative Jul–Aug -> Flowering Aug–Oct -> Seed ripening Oct–Dec)
+  dichanthium_annulatum: [10, 11, 12],
   dichanthium_caricosum: [11, 12, 1],
   sehima_nervosum: [10, 11, 12],
   heteropogon_contortus: [10, 11, 12],
-  chrysopogon_fulvus: [11, 12],
+  chrysopogon_fulvus: [10, 11, 12],
   cenchrus_ciliaris: [10, 11, 12],
   cenchrus_setigerus: [10, 11, 12],
   themeda_quadrivalvis: [10, 11, 12],
   themeda_triandra: [10, 11, 12],
-  cynodon_dactylon: [10, 11, 12, 1, 2],
-  ischaemum_indicum: [11, 12, 1],
-  ischaemum_pilosa: [11, 12, 1],
-  apluda_mutica: [11, 12, 1],
+  cynodon_dactylon: [10, 11, 12, 1],
+  ischaemum_indicum: [10, 11, 12],
+  ischaemum_pilosum: [11, 12, 1],
+  apluda_mutica: [10, 11, 12, 1],
   cymbopogon_martinii: [11, 12, 1],
-  vetiveria_zizanioides: [11, 12, 1],
-  chrysopogon_zizanioides: [11, 12, 1],
+  vetiveria_zizanioides: [10, 11, 12],
+  chrysopogon_zizanioides: [10, 11, 12],
   saccharum_spontaneum: [10, 11, 12],
   desmostachya_bipinnata: [10, 11, 12],
   thysanolaena_latifolia: [2, 3, 4],
-  dendrocalamus_strictus: [3, 4, 5],
+  dendrocalamus_strictus: [3, 4, 5], // Sporadic/gregarious flowering Oct–Mar -> Seed setting & fall Mar–May
   bambusa_bambos: [3, 4, 5],
+  hygroryza_aristata: [11, 12, 1, 2],
+  tetrapogon_tenellus: [10, 11, 12],
+  bothriochloa_bladhii: [11, 12, 1],
+  setaria_intermedia: [10, 11, 12],
 
   // Prime Forest Legumes (Fabaceae)
-  tephrosia_purpurea: [10, 11, 12, 1, 2],
+  tephrosia_purpurea: [10, 11, 12, 1],
   stylosanthes_hamata: [11, 12, 1],
   stylosanthes_scabra: [12, 1, 2],
-  clitoria_ternatea: [11, 12, 1, 2],
+  clitoria_ternatea: [10, 11, 12, 1],
   macroptilium_atropurpureum: [11, 12, 1],
   alysicarpus_vaginalis: [10, 11, 12],
   desmodium_triflorum: [10, 11, 12],
   mucuna_pruriens: [12, 1, 2],
   crotalaria_medicaginea: [10, 11, 12],
   crotalaria_retusa: [11, 12, 1],
-  crotalaria_juncea: [11, 12, 1],
-  rhynchosia_minima: [11, 12, 1],
-  sesbania_bispinosa: [11, 12],
+  crotalaria_juncea_wild: [11, 12, 1],
+  rhynchosia_minima: [11, 12, 1, 2],
+  sesbania_bispinosa: [11, 12, 1],
   vigna_trilobata: [10, 11, 12],
-  abrus_precatorius: [12, 1, 2],
-  abrus_precatorius_med: [12, 1, 2],
+  vigna_mungo_wild: [10, 11, 12],
+  abrus_precatorius: [11, 12, 1, 2],
+  abrus_precatorius_med: [11, 12, 1, 2],
 
-  // Signature Satpura & Pench Forest Trees (Vanvruksha)
-  tectona_grandis: [11, 12, 1, 2], // Teak papery balloon fruits ripen Nov–Feb
-  butea_monosperma: [4, 5, 6], // Palash flat papery pods ripen Apr–Jun
-  madhuca_longifolia: [5, 6, 7], // Mahua green fleshy berries (Doli seeds) May–Jul
-  diospyros_melanoxylon: [4, 5, 6], // Tendu golden sweet fruits Apr–Jun
-  buchanania_cochinchinensis: [4, 5, 6], // Charoli berries Apr–Jun
+  // Signature Satpura & Pench Forest Trees (Biological Sequence: Flowering -> Fruit/Seed Maturation)
+  tectona_grandis: [11, 12, 1], // Fl: Jul–Sep -> Fr: Nov–Jan
+  butea_monosperma: [4, 5, 6], // Fl: Feb–Apr -> Pods: Apr–Jun
+  madhuca_longifolia: [5, 6, 7], // Fl: Feb–Apr -> Fr (Doli): May–Jul
+  diospyros_melanoxylon: [4, 5, 6], // Fl: Mar–May -> Fr: Apr–Jun
+  buchanania_cochinchinensis: [4, 5, 6], // Fl: Jan–Mar -> Fr: Apr–Jun
   buchanania_lanzan: [4, 5, 6],
-  syzygium_cumini: [5, 6, 7], // Jamun purple berries May–Jul
-  aegle_marmelos: [3, 4, 5, 6], // Bel woody aromatic fruits ripen Mar–Jun
-  cassia_fistula: [1, 2, 3, 4, 5], // Amaltas long black cylindrical pods hang & ripen Jan–May
-  bombax_ceiba: [4, 5], // Semal cotton-filled pods burst Apr–May
-  terminalia_arjuna: [2, 3, 4, 5], // Arjun 5-winged woody fruits ripen Feb–May
-  terminalia_elliptica: [2, 3, 4, 5], // Ain 5-winged fruits Feb–May
-  terminalia_tomentosa: [2, 3, 4, 5],
-  terminalia_bellirica: [11, 12, 1, 2], // Behada velvety drupes Nov–Feb
-  terminalia_chebula: [11, 12, 1, 2], // Hirda ribbed fruits Nov–Feb
-  phyllanthus_emblica: [10, 11, 12, 1], // Amla glossy green fruits Oct–Jan
-  ziziphus_mauritiana: [11, 12, 1, 2], // Ber fruits Nov–Feb
-  ziziphus_xylopyrus: [11, 12, 1, 2], // Ghont hard woody berries Nov–Feb
-  schleichera_oleosa: [5, 6, 7], // Kusum sour-sweet berries May–Jul
-  careya_arborea: [5, 6, 7], // Kumbhi large green fruits May–Jul
-  mitragyna_parvifolia: [11, 12, 1, 2], // Kalam globular seed heads Nov–Feb
-  haldina_cordifolia: [11, 12, 1, 2], // Haldu globose fruiting heads Nov–Feb
-  anogeissus_latifolia: [11, 12, 1, 2], // Dhawda tiny winged seeds Nov–Feb
-  lagerstroemia_parviflora: [11, 12, 1, 2], // Lendia woody capsules Nov–Feb
-  chloroxylon_swietenia: [5, 6, 7], // Bhirra woody capsules May–Jul
-  boswellia_serrata: [4, 5, 6], // Salai 3-angled capsules Apr–Jun
-  sterculia_urens: [3, 4, 5], // Kullu stinging-hair star follicles Mar–May
-  gmelina_arborea: [5, 6], // Shivan yellow drupes May–Jun
-  dalbergia_latifolia: [12, 1, 2, 3], // Shisham flat strap pods Dec–Mar
-  dalbergia_sissoo: [11, 12, 1, 2],
-  pterocarpus_marsupium: [12, 1, 2, 3], // Bija circular winged pods Dec–Mar
-  albizia_lebbeck: [11, 12, 1, 2, 3], // Shirish rattling straw pods Nov–Mar
-  acacia_catechu: [11, 12, 1, 2], // Khair flat dark-brown pods Nov–Feb
-  senegalia_catechu: [11, 12, 1, 2],
-  acacia_nilotica: [3, 4, 5, 6], // Babul beaded pods Mar–Jun
-  vachellia_nilotica: [3, 4, 5, 6],
-  azadirachta_indica: [5, 6, 7], // Neem yellow berries May–Jul
-  pongamia_pinnata: [2, 3, 4, 5], // Karanj woody oil pods Feb–May
-  tamarindus_indica: [2, 3, 4], // Chinch ripe pods Feb–Apr
-  mangifera_indica: [4, 5, 6], // Mango fruits Apr–Jun
-  ficus_benghalensis: [3, 4, 5, 10, 11], // Wad figs spring & post-monsoon
-  ficus_religiosa: [4, 5, 6, 10, 11], // Pimpal figs
-  ficus_racemosa: [3, 4, 5, 6, 9, 10], // Umbar trunk fig clusters
-  lannaea_coromandelica: [4, 5, 6], // Moyan small red drupes Apr–Jun
-  lannea_coromandelica: [4, 5, 6],
-  garuga_pinnata: [5, 6, 7], // Kakad green globose berries May–Jul
-  wrightia_tinctoria: [11, 12, 1, 2, 3], // Kala Kuda paired twin pods Nov–Mar
-  holarrhena_pubescens: [11, 12, 1, 2], // Pandhra Kuda paired twin pods Nov–Feb
-  semecarpus_anacardium: [11, 12, 1, 2], // Bibba marking nuts Nov–Feb
-  bridelia_retusa: [11, 12, 1], // Asan purple-black berries Nov–Jan
-  cleistanthus_collinus: [11, 12, 1, 2], // Garadi 3-lobed capsules Nov–Feb
-  cassine_glauca: [11, 12, 1, 2],
-  soymida_febrifuga: [4, 5, 6], // Rohan large 5-valved capsules Apr–Jun
-  ochna_obtusata: [4, 5, 6],
-  bauhinia_racemosa: [11, 12, 1, 2], // Apta woody dark pods Nov–Feb
-  bauhinia_variegata: [4, 5, 6], // Kanchan pods Apr–Jun
+  syzygium_cumini: [5, 6, 7], // Fl: Mar–May -> Fr: May–Jul
+  aegle_marmelos: [3, 4, 5], // Fl: Apr–Jun -> Hard woody fruits ripen next Mar–May (cross-cycle)
+  cassia_fistula: [12, 1, 2, 3], // Fl: Apr–Jun -> Pods develop Jun–Nov, ripen & persist Dec–Mar (cross-cycle)
+  bombax_ceiba: [3, 4, 5], // Fl: Jan–Mar -> Capsules & silk-cotton dispersal Mar–May
+  terminalia_arjuna: [12, 1, 2, 3], // Fl: Apr–Jun -> 5-winged fruits develop Jul–Nov, ripen Dec–Mar
+  terminalia_elliptica: [11, 12, 1, 2, 3], // Fl: May–Jul -> 5-winged fruits develop Aug–Oct, ripen Nov–Mar
+  terminalia_tomentosa: [11, 12, 1, 2, 3],
+  terminalia_bellirica: [11, 12, 1, 2], // Fl: Mar–May -> Drupes develop Jun–Oct, ripen Nov–Feb
+  terminalia_chebula: [11, 12, 1, 2], // Fl: Apr–Jun -> Ribbed drupes ripen Nov–Feb
+  phyllanthus_emblica: [10, 11, 12, 1], // Fl: Mar–May -> Fr: Oct–Jan
+  ziziphus_mauritiana: [12, 1, 2], // Fl: Sep–Nov -> Fr: Dec–Feb
+  ziziphus_xylopyrus: [10, 11, 12, 1, 2], // Fl: Apr–Jun -> Woody drupes Oct–Feb
+  schleichera_oleosa: [6, 7], // Red flush Feb–Mar -> Fl: Mar–Apr -> Fr: Jun–Jul
+  careya_arborea: [5, 6, 7], // Fl: Mar–May -> Fr: May–Jul
+  mitragyna_parvifolia: [11, 12, 1, 2], // Fl: May–Jul -> Globose heads Nov–Feb
+  haldina_cordifolia: [11, 12, 1, 2], // Adina cordifolia: Fl: Jun–Aug -> Globose heads Nov–Feb
+  adina_cordifolia: [11, 12, 1, 2],
+  anogeissus_latifolia: [11, 12, 1, 2], // Fl: Jun–Sep -> Tiny winged fruits Nov–Feb
+  lagerstroemia_parviflora: [10, 11, 12, 1, 2], // Fl: Apr–Jun -> Woody capsules persist Oct–Feb
+  chloroxylon_swietenia: [5, 6, 7], // Fl: Mar–May -> Capsules May–Jul
+  boswellia_serrata: [4, 5, 6], // Fl: Jan–Apr -> 3-angled capsules Apr–Jun
+  sterculia_urens: [3, 4, 5], // Fl: Dec–Mar -> Red star follicles Mar–May
+  gmelina_arborea: [5, 6], // Fl: Feb–Apr -> Yellow drupes May–Jun
+  dalbergia_latifolia: [11, 12, 1, 2], // Fl: Mar–May -> Pods develop Jun–Oct, ripen Nov–Feb
+  dalbergia_sissoo: [11, 12, 1, 2], // Fl: Mar–May -> Pods Oct–Feb
+  pterocarpus_marsupium: [12, 1, 2, 3], // Fl: Jul–Oct -> Winged circular samaras Dec–Mar
+  albizia_lebbeck: [11, 12, 1, 2, 3], // Fl: Mar–Jun -> Pods develop Jul–Oct, persist Nov–Mar
+  acacia_catechu: [11, 12, 1, 2],
+  senegalia_catechu: [11, 12, 1, 2], // Fl: May–Aug -> Flat dark pods Nov–Feb
+  acacia_nilotica: [3, 4, 5],
+  vachellia_nilotica: [3, 4, 5], // Fl: Jul–Nov -> Beaded pods develop Nov–Feb, ripen Mar–May
+  azadirachta_indica: [5, 6, 7], // Fl: Mar–May -> Nimboli drupes May–Jul
+  pongamia_pinnata: [12, 1, 2, 3, 4], // Fl: Mar–May -> Woody pods mature Nov–Apr
+  tamarindus_indica: [1, 2, 3, 4], // Fl: Apr–Jul -> Pods develop Aug–Dec, ripen Jan–Apr (cross-cycle)
+  mangifera_indica: [4, 5, 6], // Fl: Jan–Mar -> Fr: Apr–Jun
+  ficus_benghalensis: [4, 5, 6, 11, 12, 1], // Biannual syconia ripening
+  ficus_religiosa: [4, 5, 6, 10, 11, 12],
+  ficus_racemosa: [3, 4, 5, 6, 9, 10],
+  lannea_coromandelica: [4, 5, 6], // Fl: Feb–Apr -> Reddish drupes Apr–Jun
+  garuga_pinnata: [6, 7, 8, 9], // Fl: Feb–Apr -> Green globose drupes Jun–Sep
+  wrightia_tinctoria: [11, 12, 1, 2], // Fl: Mar–Jun -> Paired follicles ripen Nov–Feb
+  holarrhena_pubescens: [11, 12, 1, 2], // Fl: Apr–Jul -> Paired follicles ripen Nov–Feb
+  semecarpus_anacardium: [12, 1, 2], // Fl: May–Sep -> Marking nuts ripen Dec–Feb
+  bridelia_retusa: [11, 12, 1], // Fl: Jul–Oct -> Purple-black berries Nov–Jan
+  cleistanthus_collinus: [11, 12, 1], // Fl: Mar–May -> 3-lobed capsules develop Jun–Oct, ripen Nov–Jan
+  soymida_febrifuga: [5, 6, 7], // Fl: Feb–Apr -> Large 5-valved capsules May–Jul
+  bauhinia_racemosa: [11, 12, 1, 2], // Fl: Mar–Jun -> Twisted dark pods develop Jul–Oct, ripen Nov–Feb
+  hardwickia_binata: [2, 3, 4], // Fl: Jul–Sep -> Winged samara-like pods develop Oct–Jan, ripen Feb–Apr
+  schrebera_swietenioides: [11, 12, 1, 2, 3], // Fl: Mar–May -> Pear-shaped woody capsules Nov–Mar
+  catunaregam_spinosa: [10, 11, 12, 1], // Fl: Apr–Jun -> Yellow berries Oct–Jan
+  strychnos_nux_vomica: [11, 12, 1, 2], // Fl: Mar–May -> Orange berries Nov–Feb
+  limonia_acidissima: [10, 11, 12, 1, 2], // Fl: Feb–Apr -> Hard aromatic fruits Oct–Feb
+  gardenia_latifolia: [11, 12, 1, 2], // Fl: Mar–May -> Globose fruits Nov–Feb
+  diospyros_montana: [11, 12, 1, 2], // Fl: Mar–May -> Globose fruits Nov–Feb
+  holoptelea_integrifolia: [4, 5], // Fl: Feb–Mar -> Winged samaras Apr–May
+  toona_ciliata: [5, 6, 7], // Fl: Feb–Apr -> Capsules May–Jul
+  sterculia_villosa: [4, 5, 6], // Fl: Mar–Apr -> Red star follicles Apr–Jun
 
   // Signature Medicinal Plants
-  tinospora_cordifolia: [11, 12, 1, 2], // Gulvel red berries Nov–Feb
-  withania_somnifera: [11, 12, 1, 2], // Ashwagandha orange berries in papery lantern
-  ocimum_tenuiflorum: [10, 11, 12, 1], // Tulsi tiny dark seeds
-  andrographis_paniculata: [11, 12, 1, 2], // Kalmegh bursting capsules
-  asparagus_racemosus: [11, 12, 1], // Shatavari red berries
-  gloriosa_superba: [10, 11, 12], // Kal-lavi red-orange seeds
-  calotropis_gigantea: [3, 4, 5, 6], // Rui silky cotton seeds
+  tinospora_cordifolia: [4, 5, 6], // Fl: Feb–May (leafless) -> Red drupes ripen Apr–Jun
+  withania_somnifera: [11, 12, 1, 2],
+  ocimum_tenuiflorum: [10, 11, 12, 1],
+  andrographis_paniculata: [11, 12, 1, 2],
+  asparagus_racemosus: [11, 12, 1],
+  gloriosa_superba: [10, 11, 12],
+  calotropis_gigantea: [3, 4, 5, 6],
   calotropis_procera: [3, 4, 5, 6],
-  datura_metel: [10, 11, 12, 1, 2], // Dhotara spiny capsules
-  ricinus_communis: [11, 12, 1, 2, 3], // Erand spiny 3-lobed capsules
-  helicteres_isora: [11, 12, 1, 2], // Murudsheng twisted screw-like pods
-  gymnema_sylvestre: [11, 12, 1, 2], // Gudmar slender follicles
-  hemidesmus_indicus: [11, 12, 1], // Anantmul paired follicles
-  plumbago_zeylanica: [11, 12, 1, 2], // Chitrak sticky capsules
-  justicia_adhatoda: [3, 4, 5], // Adulsa club-shaped capsules
-  vitex_negundo: [10, 11, 12, 1], // Nirgudi black drupes
-  tribulus_terrestris: [9, 10, 11, 12], // Gokharu 5-spined woody burs
-  boerhavia_diffusa: [10, 11, 12, 1], // Punarnava sticky ribbed seeds
+  datura_metel: [10, 11, 12, 1, 2],
+  ricinus_communis: [11, 12, 1, 2, 3],
+  helicteres_isora: [11, 12, 1, 2],
+  gymnema_sylvestre: [11, 12, 1, 2],
+  hemidesmus_indicus: [11, 12, 1],
+  plumbago_zeylanica: [11, 12, 1, 2],
+  justicia_adhatoda: [3, 4, 5],
+  vitex_negundo: [10, 11, 12, 1],
+  tribulus_terrestris: [9, 10, 11, 12],
+  boerhavia_diffusa: [10, 11, 12, 1],
   centella_asiatica: [10, 11, 12],
   bacopa_monnieri: [10, 11, 12, 1],
-  chlorophytum_borivilianum: [9, 10, 11], // Safed Musli 3-lobed capsules
-  curculigo_orchioides: [9, 10, 11]
+  chlorophytum_borivilianum: [9, 10, 11],
+  curculigo_orchioides: [9, 10, 11],
+  tridax_procumbens: [9, 10, 11, 12, 1, 2],
+  carissa_carandas: [4, 5, 6],
+  curcuma_aromatica: [9, 10, 11]
 };
 
 function expandRange(start: number, end: number): number[] {
@@ -214,82 +230,104 @@ export function extractMonthNumbersFromText(text: string): number[] {
     if (num) months.add(num);
   }
 
-  return Array.from(months).sort((a, b) => a - b);
+  return Array.from(months);
 }
 
 /**
+ * Delimiter matching the boundary between flowering months and fruiting/seeding/dispersal notes.
+ * Covers all botanical fruit types (pods, capsules, berries, drupes, nuts, samaras, follicles, figs).
+ */
+const FRUITING_BOUNDARY_RE =
+  /(?:\|\s*(?:fruit|pod|seed|capsule|berry|berries|drupe|nut|samara|follicle|dispersal|ripen|फळे|फळधारणा|शेंगा|बीज)|\b(?:fruit(?:ing|s)?|pods?|capsules?|berr(?:y|ies)|drupes?|nuts?|samaras?|follicles?|seeds?|seed\s+setting|dispersal|फळे|फळधारणा|शेंगा|बीज)\b)/i;
+
+/**
  * Extract explicit flowering month numbers (1..12) from a species record.
+ * Strictly strips fruiting/pod/capsule/berry/leaf-fall clauses so flowering windows are never contaminated.
  */
 export function getFloweringMonthNumbers(species: GrassSpecies): number[] {
   const flowText = species.floweringSeason || '';
   const lower = flowText.toLowerCase();
 
-  // Check if floweringSeason explicitly separates "Flowering: ... | Fruiting: ..."
-  const flowOnlyChunk = flowText.split(/(?:fruit(?:ing)?|pod|seed|फळे|फळधारणा|बीज)/i)[0] || flowText;
+  // If explicitly structured with "Flowering: ...", extract strictly from the Flowering segment
+  const explicitFloweringMatch = flowText.match(/(?:flowering|syconia|bloom(?:ing)?|पुष्पन|फुलोरा)\s*:\s*([^|;]+)/i);
+  if (explicitFloweringMatch) {
+    const parsedExplicit = extractMonthNumbersFromText(explicitFloweringMatch[1]);
+    if (parsedExplicit.length > 0) return parsedExplicit;
+  }
+
+  // Strip leaf-fall / vegetative-flush prefix clauses if separated by "|"
+  let primarySegment = flowText;
+  if (flowText.includes('|')) {
+    const segments = flowText.split('|').map((s) => s.trim());
+    const flowSeg = segments.find((s) => /flower|bloom|syconia|फुलोरा|पुष्पन/i.test(s)) || segments[0];
+    primarySegment = flowSeg;
+  }
+
+  // Split cleanly before any fruiting/pod/capsule/berry/nut/drupe/samara/follicle/seed clause
+  const flowOnlyChunk = primarySegment.split(FRUITING_BOUNDARY_RE)[0] || primarySegment;
   const fromChunk = extractMonthNumbersFromText(flowOnlyChunk);
   if (fromChunk.length > 0) return fromChunk;
 
-  const fromAll = extractMonthNumbersFromText(flowText);
+  const fromAll = extractMonthNumbersFromText(primarySegment);
   if (fromAll.length > 0) return fromAll;
 
   if (lower.includes('throughout') || lower.includes('year-round') || lower.includes('year round') || lower.includes('बारमाही') || lower.includes('वर्षभर')) {
     return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   }
-  if (lower.includes('monsoon') || lower.includes('पावसाळा')) return [7, 8, 9, 10];
+  if (lower.includes('monsoon') || lower.includes('पावसाळा')) return [8, 9, 10];
   if (lower.includes('winter') || lower.includes('हिवाळा')) return [11, 12, 1, 2];
   if (lower.includes('summer') || lower.includes('उन्हाळा')) return [3, 4, 5];
 
   if (species.isDynamicallyLoaded) return [];
-  return species.plantType === 'tree' ? [3, 4, 5] : [8, 9, 10, 11];
+  return species.plantType === 'tree' ? [3, 4, 5] : [8, 9, 10];
 }
 
 /**
- * SINGLE SOURCE OF TRUTH: Exact seed / fruit harvest month numbers (1..12) for ANY of the 364 species.
- * Guaranteed non-empty and botanically synchronized with flowering window!
+ * SINGLE SOURCE OF TRUTH: Exact seed / fruit maturation month numbers (1..12) for ALL species.
+ * Strictly synchronized with Pench/Nagpur phenology and Biological Sequence Law (flowering -> fruiting).
  */
 export function getSeedHarvestMonthNumbers(species: GrassSpecies): number[] {
-  // 1. Canonical curated lookup (highest botanical precision)
+  // 1. Canonical curated lookup (highest Pench/BSI precision)
   if (species.id && CANONICAL_HARVEST_WINDOWS[species.id]) {
     return [...CANONICAL_HARVEST_WINDOWS[species.id]];
   }
 
-  // 2. Explicit fruiting/seed timing inside floweringSeason (e.g. "Flowering: Mar-Apr; Fruiting: May-Jul")
+  // 2. Explicit fruiting/seed/capsule/berry/pod/samara/follicle segment inside floweringSeason
   const flowText = species.floweringSeason || '';
-  const fruitSplit = flowText.match(/(?:fruit(?:ing)?|pods?|seeds?|फळे|फळधारणा|बीज)[^.;|]*/i);
-  if (fruitSplit) {
-    const parsedFruit = extractMonthNumbersFromText(fruitSplit[0]);
+  const boundaryMatch = FRUITING_BOUNDARY_RE.exec(flowText);
+  if (boundaryMatch) {
+    const tail = flowText.slice(boundaryMatch.index);
+    // Strip trailing "(Leaf fall ...)" so leaf fall months are not misread as fruit months
+    const cleanTail = tail.split(/leaf\s*fall|पानगळ/i)[0] || tail;
+    const parsedFruit = extractMonthNumbersFromText(cleanTail);
     if (parsedFruit.length > 0) return parsedFruit;
   }
 
-  // 3. Explicit month mentions in seedCharacteristics
-  const fromSeedChar = extractMonthNumbersFromText(species.seedCharacteristics || '');
+  // 3. Explicit month mentions in seedCharacteristics (excluding dormancy/waiting notes)
+  const seedCharText = (species.seedCharacteristics || '').replace(/wait\s+\d+\s+months?/gi, '');
+  const fromSeedChar = extractMonthNumbersFromText(seedCharText);
   if (fromSeedChar.length > 0) return fromSeedChar;
 
   // 4. For trees, check treeIdentification.flowersAndFruitEn / Mr for fruiting months
   if (species.plantType === 'tree' && species.treeIdentification) {
     const ffText = `${species.treeIdentification.flowersAndFruitEn || ''} ${species.treeIdentification.flowersAndFruitMr || ''}`;
-    const ffFruitPart = ffText.match(/(?:fruit(?:ing|s)?|pods?|ripen|फळे|फळधारणा|शेंगा)[^.;]*/i);
+    const ffFruitPart = ffText.match(/(?:fruit(?:ing|s)?|pods?|capsules?|berr(?:y|ies)|drupes?|samaras?|ripen|फळे|फळधारणा|शेंगा)[^.;]*/i);
     if (ffFruitPart) {
       const parsedFF = extractMonthNumbersFromText(ffFruitPart[0]);
       if (parsedFF.length > 0) return parsedFF;
     }
   }
 
-  // 5. Botanically accurate derivation directly from the species' flowering months:
-  //    - Year-round blooming species set seeds post-monsoon through late winter (Oct–Feb)
-  //    - Grasses / legumes / weeds / medicinals ripen seeds from the second half of flowering through +1 month after
-  //    - Trees ripen fruits/pods starting ~1–2 months after flowering onset and lasting ~3 months
+  // 5. Botanically accurate derivation directly from flowering months (enforcing biological lag):
   const flowMonths = getFloweringMonthNumbers(species);
   if (flowMonths.length >= 10) {
     return [10, 11, 12, 1, 2];
   }
 
   if (flowMonths.length > 0) {
-    // Identify contiguous start & end (handling wrap-around like Nov-Feb)
     let start = flowMonths[0];
     let end = flowMonths[flowMonths.length - 1];
     if (flowMonths.includes(12) && flowMonths.includes(1) && flowMonths.length < 12) {
-      // Find the gap to locate real start/end across Dec->Jan
       for (let i = 1; i < flowMonths.length; i++) {
         if (flowMonths[i] - flowMonths[i - 1] > 1) {
           start = flowMonths[i];
@@ -301,14 +339,13 @@ export function getSeedHarvestMonthNumbers(species: GrassSpecies): number[] {
 
     const wrap = (m: number) => ((m - 1 + 12) % 12) + 1;
     if (species.plantType === 'tree') {
-      // Trees: fruit/seed ripening begins ~2 months after bloom start and runs for 3 months
       const seedStart = wrap(start + 2);
       const seedEnd = wrap(seedStart + 2);
       return expandRange(seedStart, seedEnd);
     }
 
     // Grasses, legumes, medicinal herbs, weeds:
-    // Seed maturity starts ~2 months after flowering onset (or 1 month if short bloom) and extends 1 month past flowering end
+    // Seed maturation begins 1–2 months after flowering onset and extends 1 month past flowering end
     const offset = flowMonths.length >= 4 ? 2 : 1;
     const seedStart = wrap(start + offset);
     const seedEnd = wrap(end + 1);
@@ -316,7 +353,7 @@ export function getSeedHarvestMonthNumbers(species: GrassSpecies): number[] {
   }
 
   if (species.isDynamicallyLoaded) return [];
-  return [10, 11, 12, 1];
+  return [10, 11, 12];
 }
 
 /**

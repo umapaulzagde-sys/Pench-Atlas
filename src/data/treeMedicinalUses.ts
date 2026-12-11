@@ -51,7 +51,7 @@ export const TREE_MEDICINAL_PROFILES: Record<string, TreeMedicinalProfile> = {
   },
   terminalia_elliptica: {
     partsUsed: 'Thick crocodile-bark, leaves',
-    partsUsedMr: 'खोडाची जाड साल (असन/ऐन साल), पाने',
+    partsUsedMr: 'खोडाची जाड साल (ऐन/साज साल), पाने',
     medicinalUses: 'Rich in tannins and cardiac-friendly polyphenols; bark decoction is traditionally used in Vidarbha for diarrhea, dysentery, bleeding gums, wound washing, and supportive heart care alongside Arjuna.',
     medicinalUsesMr: 'टॅनिन व औषधी सत्वांनी समृद्ध ऐनाची साल जुलाब, रक्ती आव, जखमा धुण्यासाठी व हिरड्यांच्या सूजेवर पारंपरिकरीत्या वापरतात; अर्जुनाप्रमाणे हृदयपोषक गुणधर्मही आढळतात.',
     preparationMethod: 'Boil 5 g crushed inner bark in 1 cup water until reduced to half; use strained decoction for wound wash or gargling, or take orally under Ayurvedic guidance.',

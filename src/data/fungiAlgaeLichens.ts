@@ -318,7 +318,7 @@ export const fungiAlgaeLichenSpecies: GrassSpecies[] = [
     ecologicalRole: 'Breaks down dead deciduous wood and fire-scorched logs in Pench dry deciduous forests; hollow old lumps shelter tiny forest beetles.',
     habitat: 'Dead standing trunks and fallen decaying logs of deciduous forest trees.',
     distributionInMH: 'Pench Tiger Reserve, Satpura, Vidarbha & across Maharashtra woodlands',
-    floweringSeason: 'Year-round (Fresh fruiting July – October)',
+    floweringSeason: 'Active Fresh Fruiting (Ascocarps): July – October | Woody Stromata Persist: Year-round',
     keyDiagnosticFeatures: 'Looks exactly like a smooth reddish-brown to jet-black lump of charcoal glued to dead wood. If broken open, the inside shows striking silvery-black concentric rings like tree growth rings!',
     ligule: 'Not applicable (Ascomycete flask fungus with concentric internal rings)',
     auricle: 'Absent',

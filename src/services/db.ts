@@ -7,10 +7,11 @@ import { ObservationRecord, GrassPhoto, GrassSpecies, MonitorLog, AppSettings, O
 import { sortPhotosByPriority } from '../data/speciesPhotoIndex';
 
 const DB_NAME = 'GrassFieldNotebookDB';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const BLOCKED_IMAGES_STORAGE_KEY = 'explicit_reported_bad_images_v1';
 const LEGACY_BLOCKED_KEY = 'blocked_bad_image_urls_v1';
 const UNBLOCK_MIGRATION_KEY = 'unblocked_transient_images_v2';
+const BOTANICAL_AUDIT_CACHE_VERSION = 'pench_botanical_audit_v3';
 
 export interface OfflineImageBlobRecord {
   url: string;
@@ -30,6 +31,26 @@ class GrassDB {
         if (!localStorage.getItem(UNBLOCK_MIGRATION_KEY)) {
           localStorage.removeItem(LEGACY_BLOCKED_KEY);
           localStorage.setItem(UNBLOCK_MIGRATION_KEY, 'true');
+        }
+        if (!localStorage.getItem(BOTANICAL_AUDIT_CACHE_VERSION)) {
+          const staleKeys: string[] = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (
+              k &&
+              (k.startsWith('pench_enc_wonders_v2_') ||
+                k === 'pench_minisearch_species_index_v2' ||
+                k === 'pench_minisearch_species_sig_v2' ||
+                k === 'grass_field_offline_species_v3' ||
+                k === 'offline_species_versions_v1')
+            ) {
+              staleKeys.push(k);
+            }
+          }
+          for (const k of staleKeys) {
+            localStorage.removeItem(k);
+          }
+          localStorage.setItem(BOTANICAL_AUDIT_CACHE_VERSION, 'true');
         }
       } catch {}
     }
@@ -180,6 +201,26 @@ class GrassDB {
         if (!db.objectStoreNames.contains('offline_image_blobs')) {
           const blobStore = db.createObjectStore('offline_image_blobs', { keyPath: 'url' });
           blobStore.createIndex('savedAt', 'savedAt', { unique: false });
+        }
+
+        // v5 migration: purge stale cached snapshots of bundled core species so rectified taxonomy/phenology always wins
+        if (event.oldVersion > 0 && event.oldVersion < 5 && db.objectStoreNames.contains('dynamic_species')) {
+          try {
+            const tx = request.transaction;
+            if (tx) {
+              const store = tx.objectStore('dynamic_species');
+              const cursorReq = store.openCursor();
+              cursorReq.onsuccess = () => {
+                const cursor = cursorReq.result;
+                if (!cursor) return;
+                const val = cursor.value as GrassSpecies | undefined;
+                if (val && !val.isDynamicallyLoaded) {
+                  cursor.delete();
+                }
+                cursor.continue();
+              };
+            }
+          } catch {}
         }
       };
 

@@ -89,7 +89,7 @@ export interface OnlineWondersPayload {
 }
 
 const GALLERY_PREFIX = 'pench_enc_gallery_v2_';
-const WONDERS_PREFIX = 'pench_enc_wonders_v2_';
+const WONDERS_PREFIX = 'pench_enc_wonders_v3_';
 const PINNED_SPECIES_KEY = 'pench_enc_pinned_offline_v2';
 const ALL_SPECIES_OFFLINE_KEY = 'pench_enc_all_offline_v2';
 const SAVED_PHOTO_COUNT_PREFIX = 'pench_enc_photo_blobs_v2_';
