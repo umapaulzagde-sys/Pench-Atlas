@@ -429,8 +429,6 @@ class OfflineBrowserCacheService {
     try {
       if ('caches' in window) {
         const cache = await caches.open(APP_SHELL_CACHE_NAME);
-        const googleFontsCache = await caches.open('google-fonts-cache').catch(() => null);
-        const gstaticFontsCache = await caches.open('gstatic-fonts-cache').catch(() => null);
         const origin = window.location.origin;
 
         const urls = new Set<string>([
@@ -446,9 +444,6 @@ class OfflineBrowserCacheService {
           `${origin}/assets/aistudio/Gallery_1795653336761_4f76919b.png`
         ]);
 
-        const googleFontCssUrls = new Set<string>();
-        const gstaticFontFileUrls = new Set<string>();
-
         document
           .querySelectorAll(
             'script[src], link[rel="stylesheet"], link[rel="modulepreload"], link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]'
@@ -458,8 +453,6 @@ class OfflineBrowserCacheService {
             if (!raw) return;
             if (raw.startsWith(origin) && !raw.includes('/api/')) {
               urls.add(raw);
-            } else if (raw.startsWith('https://fonts.googleapis.com/')) {
-              googleFontCssUrls.add(raw);
             }
           });
 
@@ -475,10 +468,6 @@ class OfflineBrowserCacheService {
               !name.includes('workbox-')
             ) {
               urls.add(name);
-            } else if (name.startsWith('https://fonts.googleapis.com/')) {
-              googleFontCssUrls.add(name);
-            } else if (name.startsWith('https://fonts.gstatic.com/')) {
-              gstaticFontFileUrls.add(name);
             }
           }
         } catch {}
@@ -506,36 +495,6 @@ class OfflineBrowserCacheService {
                 if (r.status === 200) {
                   await cache.put(u, r.clone());
                   cachedAssets++;
-                }
-              } catch {}
-            })
-          );
-        }
-
-        if (googleFontsCache) {
-          await Promise.all(
-            Array.from(googleFontCssUrls).map(async (u) => {
-              try {
-                const existing = await googleFontsCache.match(u, { ignoreVary: true });
-                if (existing) return;
-                const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
-                if (r.ok || r.type === 'opaque') {
-                  await googleFontsCache.put(u, r.clone());
-                }
-              } catch {}
-            })
-          );
-        }
-
-        if (gstaticFontsCache) {
-          await Promise.all(
-            Array.from(gstaticFontFileUrls).map(async (u) => {
-              try {
-                const existing = await gstaticFontsCache.match(u, { ignoreVary: true });
-                if (existing) return;
-                const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
-                if (r.ok || r.type === 'opaque') {
-                  await gstaticFontsCache.put(u, r.clone());
                 }
               } catch {}
             })

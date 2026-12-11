@@ -135,6 +135,17 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
+        View decorView = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decorView != null) {
+            ViewCompat.requestApplyInsets(decorView);
+            decorView.postDelayed(this::dispatchCachedInsetsToWebView, 160L);
+        }
+    }
+
     private void configureEdgeToEdgeWindow() {
         try {
             Window window = getWindow();
@@ -261,6 +272,7 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(decorView);
             decorView.postDelayed(this::dispatchCachedInsetsToWebView, 350L);
             decorView.postDelayed(this::dispatchCachedInsetsToWebView, 1100L);
+            decorView.postDelayed(this::dispatchCachedInsetsToWebView, 2200L);
         } catch (Throwable ignored) {
             // CSS env(safe-area-inset-*) fallback remains active
         }
@@ -546,6 +558,10 @@ function updateAppBuildGradle() {
   const { versionCode, versionName } = resolveVersioning();
   let content = fs.readFileSync(buildGradlePath, 'utf8');
 
+  // Guarantee valid reverse-domain namespace & applicationId (never template com.getcapacitor.*)
+  content = content.replace(/namespace\s*=?\s*["'][^"']*["']/, `namespace = "${APP_ID}"`);
+  content = content.replace(/applicationId\s+["'][^"']*["']/, `applicationId "${APP_ID}"`);
+
   // Sync versionCode & versionName
   content = content.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
   content = content.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
@@ -566,6 +582,12 @@ function updateAppBuildGradle() {
     );
   }
 
+  // AGP 8.13+ requires proguard-android-optimize.txt when minifyEnabled true (proguard-android.txt is removed)
+  content = content.replace(
+    /getDefaultProguardFile\(['"]proguard-android\.txt['"]\)/g,
+    `getDefaultProguardFile('proguard-android-optimize.txt')`
+  );
+
   // Enable R8 code shrinking + resource shrinking in release with safe ProGuard keep rules
   content = content.replace(
     /release\s*\{([\s\S]*?)minifyEnabled\s+false/,
@@ -575,15 +597,15 @@ function updateAppBuildGradle() {
   // Prevent duplicate shrinkResources lines on re-run
   content = content.replace(/(shrinkResources\s+true\s*\n\s*){2,}/g, 'shrinkResources true\n            ');
 
-  // Wire signingConfigs.release cleanly if keystore.properties exists
+  // Wire signingConfigs.release cleanly if keystore.properties exists (import-safe Groovy syntax)
   const keystorePropsPath = path.join(ANDROID_DIR, 'keystore.properties');
   if (fs.existsSync(keystorePropsPath) && !content.includes('signingConfigs {')) {
     const signingBlock = `    signingConfigs {
         release {
             def keystorePropertiesFile = rootProject.file("keystore.properties")
             if (keystorePropertiesFile.exists()) {
-                def props = new Properties()
-                props.load(new FileInputStream(keystorePropertiesFile))
+                def props = new java.util.Properties()
+                keystorePropertiesFile.withInputStream { props.load(it) }
                 storeFile file(props['storeFile'])
                 storePassword props['storePassword']
                 keyAlias props['keyAlias']
@@ -593,16 +615,15 @@ function updateAppBuildGradle() {
     }
     buildTypes {`;
 
-    content = content.replace(/buildTypes\s*\{/, signingBlock);
     content = content.replace(
-      /release\s*\{/,
-      `release {\n            signingConfig signingConfigs.release`
+      /buildTypes\s*\{\s*release\s*\{/,
+      `${signingBlock}\n        release {\n            signingConfig signingConfigs.release`
     );
   }
 
   fs.writeFileSync(buildGradlePath, content, 'utf8');
   console.log(
-    `✅ Hardened app/build.gradle (versionCode=${versionCode}, versionName=${versionName}, 16KB aligned, R8 enabled)`
+    `✅ Hardened app/build.gradle (id=${APP_ID}, versionCode=${versionCode}, versionName=${versionName}, 16KB aligned, R8 enabled)`
   );
 }
 

@@ -35,7 +35,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+
+      - name: 2b. Cache npm Downloads (Lockfile-Safe)
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-cache-${{ runner.os }}-${{ hashFiles('package.json') }}
+          restore-keys: |
+            npm-cache-${{ runner.os }}-
 
       - name: 3. Set up Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -49,14 +56,14 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-android-${{ runner.os }}-${{ hashFiles('package-lock.json', 'capacitor.config.ts', 'scripts/configure-android-project.mjs') }}
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('package.json', 'capacitor.config.ts', 'scripts/configure-android-project.mjs') }}
           restore-keys: |
             gradle-android-${{ runner.os }}-
 
       - name: 5. Set up Android SDK (API 35 & 36)
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+          packages: 'platforms;android-36 build-tools;36.0.0'
 
       - name: 6. Install Web Dependencies
         run: |

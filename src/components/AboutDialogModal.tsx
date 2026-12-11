@@ -1118,7 +1118,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
                 umapaulzagde@gmail.com
               </a>
               <a
-                href="/privacy-policy.html"
+                href="./privacy-policy.html"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline hover:text-white"

@@ -177,7 +177,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setShowLangDialog(true)}
-          className="glass-crystal-dark rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] hover:bg-white/[0.1] transition-all cursor-pointer active:scale-[0.98]"
+          className="glass-crystal-dark rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] hover:bg-white/[0.1] transition-transform cursor-pointer active:scale-[0.98]"
         >
           <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center">
             <Globe className="w-5 h-5" />
@@ -194,7 +194,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={handleToggleSunlight}
-          className={`rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] border transition-all cursor-pointer active:scale-[0.98] ${
+          className={`rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] border transition-transform cursor-pointer active:scale-[0.98] ${
             sunlightMode
               ? 'bg-amber-400/22 border-amber-300/55 text-white'
               : 'glass-crystal-dark border-white/12 text-white hover:bg-white/[0.1]'
@@ -225,7 +225,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={handleToggleAutoVoice}
-          className={`rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] border transition-all cursor-pointer active:scale-[0.98] ${
+          className={`rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] border transition-transform cursor-pointer active:scale-[0.98] ${
             voiceSnap.autoPlayEnabled
               ? 'bg-emerald-500/20 border-emerald-400/45 text-white'
               : 'glass-crystal-dark border-white/12 text-white hover:bg-white/[0.1]'
@@ -260,7 +260,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={handleToggleOffline}
-          className={`rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] border transition-all cursor-pointer active:scale-[0.98] ${
+          className={`rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-2 text-center min-h-[96px] border transition-transform cursor-pointer active:scale-[0.98] ${
             offlineOnlyMode
               ? 'bg-amber-400/20 border-amber-300/50 text-white'
               : 'glass-crystal-dark border-white/12 text-white hover:bg-white/[0.1]'
@@ -874,7 +874,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectLanguage(item.id)}
-                    className={`w-full min-h-[48px] px-4 rounded-2xl border flex items-center justify-between text-left transition-all cursor-pointer ${
+                    className={`w-full min-h-[48px] px-4 rounded-2xl border flex items-center justify-between text-left transition-transform cursor-pointer ${
                       active
                         ? 'bg-emerald-500 border-emerald-300 text-[#041E11] font-bold'
                         : 'bg-white/[0.06] border-white/12 text-white hover:bg-white/[0.12]'

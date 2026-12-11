@@ -398,8 +398,8 @@ export const OfflineMediaPackManager: React.FC<OfflineMediaPackManagerProps> = (
                 </div>
                 <div className="w-full h-1.5 bg-white/12 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-amber-400 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.max(4, Math.min(100, audioDlProgress.percent))}%` }}
+                    className="h-full w-full bg-amber-400 rounded-full origin-left transition-transform duration-200"
+                    style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, audioDlProgress.percent / 100))})` }}
                   />
                 </div>
               </div>
@@ -417,7 +417,7 @@ export const OfflineMediaPackManager: React.FC<OfflineMediaPackManagerProps> = (
               type="button"
               onClick={() => void handleDownloadAudioPack(false)}
               disabled={isDownloadingAudio}
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[#1A1202] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
+              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[#1A1202] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-transform active:scale-[0.98]"
             >
               {isDownloadingAudio ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -607,8 +607,8 @@ export const OfflineMediaPackManager: React.FC<OfflineMediaPackManagerProps> = (
                 </div>
                 <div className="w-full h-1.5 bg-white/12 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-emerald-400 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.max(4, Math.min(100, photoDlProgress.percent))}%` }}
+                    className="h-full w-full bg-emerald-400 rounded-full origin-left transition-transform duration-200"
+                    style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, photoDlProgress.percent / 100))})` }}
                   />
                 </div>
               </div>
@@ -626,7 +626,7 @@ export const OfflineMediaPackManager: React.FC<OfflineMediaPackManagerProps> = (
               type="button"
               onClick={() => void handleDownloadPhotoPack(false)}
               disabled={isDownloadingPhoto}
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-[#041E11] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
+              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-[#041E11] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-transform active:scale-[0.98]"
             >
               {isDownloadingPhoto ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
