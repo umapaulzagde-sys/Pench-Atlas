@@ -23,6 +23,13 @@ import { isHerbariumOrDiagramAsset } from './src/utils/photoQualityFilter';
 dns.setDefaultResultOrder('ipv4first');
 dotenv.config();
 
+process.on('unhandledRejection', (reason) => {
+  console.error('[server] Unhandled promise rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[server] Uncaught exception:', err);
+});
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -2133,22 +2140,22 @@ async function getIncrementalDataSnapshot(): Promise<IncrementalSnapshot> {
   }
 
   let loadedSpecies: any[] = [];
-  // Prefer live TypeScript modules so all newly added grasses/trees always appear immediately
+  // Prefer lightweight pre-generated JSON catalog first to avoid heavy tsx re-transpilation in Node RAM
+  const generatedCatalogPath = path.resolve(__dirname, 'server-data/species-catalog.json');
   try {
-    const grassesMod: any = await import('./src/data/grasses.ts');
-    if (Array.isArray(grassesMod?.coreGrassSpecies) && grassesMod.coreGrassSpecies.length > 0) {
-      loadedSpecies = grassesMod.coreGrassSpecies.map((s: any) => ({ ...s }));
+    if (fs.existsSync(generatedCatalogPath)) {
+      const parsed = JSON.parse(fs.readFileSync(generatedCatalogPath, 'utf8'));
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        loadedSpecies = parsed;
+      }
     }
   } catch {}
 
   if (loadedSpecies.length === 0) {
-    const generatedCatalogPath = path.resolve(__dirname, 'server-data/species-catalog.json');
     try {
-      if (fs.existsSync(generatedCatalogPath)) {
-        const parsed = JSON.parse(fs.readFileSync(generatedCatalogPath, 'utf8'));
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          loadedSpecies = parsed;
-        }
+      const grassesMod: any = await import('./src/data/grasses.ts');
+      if (Array.isArray(grassesMod?.coreGrassSpecies) && grassesMod.coreGrassSpecies.length > 0) {
+        loadedSpecies = grassesMod.coreGrassSpecies.map((s: any) => ({ ...s }));
       }
     } catch {}
   }
@@ -6817,12 +6824,8 @@ async function startServer() {
       server: {
         middlewareMode: true,
         allowedHosts: true,
-        hmr: !isHmrDisabled,
-        ws: isHmrDisabled
-          ? false
-          : {
-              server: httpServer
-            }
+        hmr: isHmrDisabled ? false : { server: httpServer },
+        ws: isHmrDisabled ? false : undefined
       },
       appType: 'spa'
     });
@@ -7216,13 +7219,15 @@ self.addEventListener('fetch', (event) => {
     });
   }
 
+  httpServer.on('error', (err) => {
+    console.error('[server] HTTP server error:', err);
+  });
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Grass Field Notebook Server running on http://0.0.0.0:${PORT}`);
-    // Pre-warm incremental data snapshot in background
-    setTimeout(() => {
-      getIncrementalDataSnapshot().catch(() => {});
-    }, 2500);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('[server] Failed to start server:', err);
+});
