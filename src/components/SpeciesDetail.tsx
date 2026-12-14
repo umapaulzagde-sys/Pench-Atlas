@@ -67,6 +67,7 @@ import { OnlineEncyclopediaPanel } from './OnlineEncyclopediaPanel';
 import { SpeciesSafetyBanner } from './SpeciesSafetyBanner';
 import { ReportSpeciesImageModal } from './ReportSpeciesImageModal';
 import { SpeciesAudioControlBar } from './SpeciesAudioControlBar';
+import { SyncedNarrationReaderCard } from './SyncedNarrationReaderCard';
 import {
   SpeciesFieldSpotterStrip,
   SpeciesManagementAndReferencesSection
@@ -99,6 +100,8 @@ import {
   resolveActiveCueSegment,
   findBestPhotoIndexForCue,
   getNowNarratingBadgeText,
+  buildTimedNarrationTranscript,
+  resolveActiveNarrationCursor,
   NarrationCueSegment
 } from '../utils/narrationSectionSync';
 import { GrassSpecies, GrassPhoto, Language } from '../types';
@@ -968,23 +971,58 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
   }, [species.id]);
 
   // ============================================================================
-  // Synchronized AI Narration Auto-Scroll, Active Section Glow & Photo Cue Engine
+  // Pinned Sticky Top Slideshow + Live Word/Sentence Synced Narration Engine
   // Works 100% offline with pre-recorded MP3/M4A voice packs & on-device TTS
   // ============================================================================
+  const speciesRootRef = React.useRef<HTMLDivElement | null>(null);
+  const stickySlideshowRef = React.useRef<HTMLDivElement | null>(null);
+  const stickySlideshowHeightRef = React.useRef<number>(260);
   const [autoFollowEnabled, setAutoFollowEnabled] = useState(true);
   const [activeNarrationDomId, setActiveNarrationDomId] = useState<string | null>(null);
   const isProgrammaticScrollRef = React.useRef(false);
   const programmaticScrollTimerRef = React.useRef<number | null>(null);
   const tabScrollTimerRef = React.useRef<number | null>(null);
-  const lastSyncedCueKeyRef = React.useRef<string>('');
   const lastSyncedPhotoBeatRef = React.useRef<string>('');
+  const lastAutoScrolledSentenceRef = React.useRef<number>(-1);
+  const lastObservedBeatIndexRef = React.useRef<number>(-1);
+  const manualScrollPausedRef = React.useRef<boolean>(false);
+  const userExplicitlyLockedFollowOffRef = React.useRef<boolean>(false);
+  const pendingSeekFractionRef = React.useRef<number | null>(null);
 
-  // Reset auto-follow cleanly whenever the user switches to a different species
+  // Measure sticky top slideshow height dynamically so scroll-margin-top & auto-scroll never clip underneath it
+  useEffect(() => {
+    const stickyEl = stickySlideshowRef.current;
+    const rootEl = speciesRootRef.current;
+    if (!stickyEl || !rootEl) return;
+
+    const syncHeight = () => {
+      const h = Math.ceil(stickyEl.getBoundingClientRect().height || 260);
+      if (h > 40) {
+        stickySlideshowHeightRef.current = h;
+        rootEl.style.setProperty('--sticky-slideshow-height', `${h}px`);
+      }
+    };
+
+    syncHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncHeight);
+      ro.observe(stickyEl);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [species.id, realPhotos.length]);
+
+  // Reset auto-follow & sync cursors cleanly whenever the user switches to a different species
   useEffect(() => {
     setAutoFollowEnabled(true);
     setActiveNarrationDomId(null);
-    lastSyncedCueKeyRef.current = '';
     lastSyncedPhotoBeatRef.current = '';
+    lastAutoScrolledSentenceRef.current = -1;
+    lastObservedBeatIndexRef.current = -1;
+    manualScrollPausedRef.current = false;
+    userExplicitlyLockedFollowOffRef.current = false;
+    pendingSeekFractionRef.current = null;
   }, [species.id]);
 
   const isThisSpeciesVoiceActive =
@@ -1016,10 +1054,32 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     ]
   );
 
+  const timedNarrationTranscript = React.useMemo(
+    () =>
+      buildTimedNarrationTranscript(
+        narrationTimeline,
+        activeSpokenParagraphs,
+        isThisSpeciesVoiceActive ? voiceSnap.durationSec : 0
+      ),
+    [narrationTimeline, activeSpokenParagraphs, isThisSpeciesVoiceActive, voiceSnap.durationSec]
+  );
+
+  const activeNarrationCursor = React.useMemo(() => {
+    if (!isThisSpeciesVoiceActive) return null;
+    return resolveActiveNarrationCursor(timedNarrationTranscript, voiceSnap);
+  }, [isThisSpeciesVoiceActive, timedNarrationTranscript, voiceSnap]);
+
   const activeNarrationCue = React.useMemo<NarrationCueSegment | null>(() => {
     if (!isThisSpeciesVoiceActive) return null;
+    if (
+      activeNarrationCursor &&
+      activeNarrationCursor.paragraphIndex >= 0 &&
+      activeNarrationCursor.paragraphIndex < narrationTimeline.length
+    ) {
+      return narrationTimeline[activeNarrationCursor.paragraphIndex];
+    }
     return resolveActiveCueSegment(narrationTimeline, voiceSnap);
-  }, [isThisSpeciesVoiceActive, narrationTimeline, voiceSnap]);
+  }, [isThisSpeciesVoiceActive, activeNarrationCursor, narrationTimeline, voiceSnap]);
 
   const nowNarratingBadgeText = getNowNarratingBadgeText(currentLang);
 
@@ -1037,48 +1097,105 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     []
   );
 
-  const scrollToNarrationCue = React.useCallback(
-    (cue: NarrationCueSegment | null, forceScroll = false) => {
-      if (!cue || typeof document === 'undefined') return;
+  const scrollElementBelowStickySlideshow = React.useCallback(
+    (targetEl: HTMLElement | null, forceScroll = false) => {
+      if (!targetEl || typeof document === 'undefined') return;
+      if (!forceScroll && (showLightbox || showQrTagModal || Boolean(reportImageTarget))) {
+        return;
+      }
 
-      const performScroll = () => {
+      const container = document.querySelector('.app-scroll-content') as HTMLElement | null;
+      isProgrammaticScrollRef.current = true;
+      if (programmaticScrollTimerRef.current !== null) {
+        window.clearTimeout(programmaticScrollTimerRef.current);
+      }
+
+      const stickyClearance = (stickySlideshowHeightRef.current || 260) + 16;
+
+      if (container) {
+        const cRect = container.getBoundingClientRect();
+        const eRect = targetEl.getBoundingClientRect();
+        const desiredTop = Math.max(
+          0,
+          container.scrollTop + (eRect.top - cRect.top) - stickyClearance
+        );
+        container.scrollTo({ top: desiredTop, behavior: 'smooth' });
+      } else {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      programmaticScrollTimerRef.current = window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+        programmaticScrollTimerRef.current = null;
+      }, 850);
+    },
+    [reportImageTarget, showLightbox, showQrTagModal]
+  );
+
+  const syncSlideToCue = React.useCallback(
+    (cue: NarrationCueSegment | null) => {
+      if (
+        !cue ||
+        realPhotos.length <= 1 ||
+        showLightbox ||
+        loupeEnabled ||
+        customLightboxPhoto
+      ) {
+        return;
+      }
+      const descriptors = realPhotos.map((p) => {
+        const meta = getUniquePhotoMeta(p);
+        return [
+          meta?.category || '',
+          meta?.caption || '',
+          p.attribution?.caption || '',
+          p.attribution?.source || ''
+        ]
+          .filter(Boolean)
+          .join(' ');
+      });
+      const matchedIdx = findBestPhotoIndexForCue(cue, descriptors, safeSelectedIndex);
+      if (matchedIdx !== null && matchedIdx !== safeSelectedIndex) {
+        setSelectedPhotoIndex(matchedIdx);
+        setActivePhotoOverrideSrc('');
+        setHeroImageFailed(false);
+      }
+    },
+    [
+      realPhotos,
+      showLightbox,
+      loupeEnabled,
+      customLightboxPhoto,
+      getUniquePhotoMeta,
+      safeSelectedIndex
+    ]
+  );
+
+  const scrollToActiveSentenceOrCue = React.useCallback(
+    (cue: NarrationCueSegment | null, sentenceIndex: number | null, forceScroll = false) => {
+      if (typeof document === 'undefined') return;
+      if (sentenceIndex !== null && sentenceIndex >= 0) {
+        const sentEl = document.getElementById(`narration-sent-${sentenceIndex}`);
+        if (sentEl && sentEl.getBoundingClientRect().height > 4) {
+          scrollElementBelowStickySlideshow(sentEl, forceScroll);
+          if (cue) {
+            const resolved = resolveFirstVisibleCueElement(cue);
+            setActiveNarrationDomId(resolved?.domId || cue.domIds[0] || null);
+          }
+          return;
+        }
+      }
+      if (!cue) return;
+      const performSectionScroll = () => {
         const resolved = resolveFirstVisibleCueElement(cue);
         if (!resolved) {
           setActiveNarrationDomId(cue.domIds[0] || null);
           return;
         }
         setActiveNarrationDomId(resolved.domId);
-
-        if (!forceScroll && (showLightbox || showQrTagModal || Boolean(reportImageTarget))) {
-          return;
-        }
-
-        const container = document.querySelector('.app-scroll-content') as HTMLElement | null;
-        isProgrammaticScrollRef.current = true;
-        if (programmaticScrollTimerRef.current !== null) {
-          window.clearTimeout(programmaticScrollTimerRef.current);
-        }
-
-        if (container) {
-          const cRect = container.getBoundingClientRect();
-          const eRect = resolved.el.getBoundingClientRect();
-          const stickyCaptionClearance = 68;
-          const desiredTop = Math.max(
-            0,
-            container.scrollTop + (eRect.top - cRect.top) - stickyCaptionClearance
-          );
-          container.scrollTo({ top: desiredTop, behavior: 'smooth' });
-        } else {
-          resolved.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-
-        programmaticScrollTimerRef.current = window.setTimeout(() => {
-          isProgrammaticScrollRef.current = false;
-          programmaticScrollTimerRef.current = null;
-        }, 950);
+        scrollElementBelowStickySlideshow(resolved.el, forceScroll);
       };
 
-      // Automatically switch sub-tab if the narrated section lives inside another detail tab
       if (cue.requiredTab && activeDetailTab !== cue.requiredTab) {
         setActiveDetailTab(cue.requiredTab);
         if (tabScrollTimerRef.current !== null) {
@@ -1086,13 +1203,13 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         }
         tabScrollTimerRef.current = window.setTimeout(() => {
           tabScrollTimerRef.current = null;
-          performScroll();
+          performSectionScroll();
         }, 85);
       } else {
-        performScroll();
+        performSectionScroll();
       }
     },
-    [activeDetailTab, reportImageTarget, resolveFirstVisibleCueElement, showLightbox, showQrTagModal]
+    [activeDetailTab, resolveFirstVisibleCueElement, scrollElementBelowStickySlideshow]
   );
 
   // Clean up timers on unmount
@@ -1107,7 +1224,18 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     };
   }, []);
 
-  // Smart Pause-Follow: pause auto-follow immediately when the user manually scrolls or drags vertically
+  // Apply deferred tap-to-seek fraction once playback begins from an idle state
+  useEffect(() => {
+    if (pendingSeekFractionRef.current === null) return;
+    if (!isVoicePlaying) return;
+    if (voiceSnap.durationSec > 0.25) {
+      const targetFrac = pendingSeekFractionRef.current;
+      pendingSeekFractionRef.current = null;
+      aiVoicePlayer.seekToFraction(targetFrac);
+    }
+  }, [isVoicePlaying, voiceSnap.durationSec]);
+
+  // Manual Scroll Override: temporarily pause auto-scroll when user scrolls/swipes vertically
   useEffect(() => {
     if (!isVoicePlaying || !autoFollowEnabled || typeof window === 'undefined') return;
     const container =
@@ -1119,6 +1247,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       if (isProgrammaticScrollRef.current) return;
       const we = e as WheelEvent;
       if (Math.abs(we.deltaY) >= 4) {
+        manualScrollPausedRef.current = true;
         setAutoFollowEnabled(false);
       }
     };
@@ -1134,6 +1263,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
       const curY = te.touches?.[0]?.clientY;
       if (typeof curY === 'number' && Math.abs(curY - touchStartY) > 12) {
         touchStartY = null;
+        manualScrollPausedRef.current = true;
         setAutoFollowEnabled(false);
       }
     };
@@ -1149,85 +1279,145 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
     };
   }, [isVoicePlaying, autoFollowEnabled]);
 
-  // Keep active card glow synced even when Follow is paused; auto-scroll & sync hero photo when Follow is ON
+  // Synchronize live sentence auto-scroll, section highlight glow, auto-resume on next section, and sticky slideshow image
   useEffect(() => {
-    if (!activeNarrationCue) {
+    if (!activeNarrationCue || !activeNarrationCursor) {
       setActiveNarrationDomId(null);
-      lastSyncedCueKeyRef.current = '';
       lastSyncedPhotoBeatRef.current = '';
+      lastAutoScrolledSentenceRef.current = -1;
+      lastObservedBeatIndexRef.current = -1;
       return;
     }
 
-    const cueKey = `${species.id}:${activeNarrationCue.index}:${activeNarrationCue.id}`;
+    const currentBeatIdx = activeNarrationCue.index;
+    const beatChanged =
+      lastObservedBeatIndexRef.current !== -1 &&
+      lastObservedBeatIndexRef.current !== currentBeatIdx;
+    lastObservedBeatIndexRef.current = currentBeatIdx;
 
-    if (autoFollowEnabled && isVoicePlaying) {
-      if (lastSyncedCueKeyRef.current !== cueKey) {
-        lastSyncedCueKeyRef.current = cueKey;
-        scrollToNarrationCue(activeNarrationCue);
-      }
-    } else {
-      const resolved = resolveFirstVisibleCueElement(activeNarrationCue);
-      setActiveNarrationDomId(resolved?.domId || activeNarrationCue.domIds[0] || null);
+    // Automatically re-enable auto-scroll when the next major section starts (unless explicitly locked off)
+    let effectiveAutoFollow = autoFollowEnabled;
+    if (
+      beatChanged &&
+      manualScrollPausedRef.current &&
+      !userExplicitlyLockedFollowOffRef.current &&
+      isVoicePlaying
+    ) {
+      manualScrollPausedRef.current = false;
+      effectiveAutoFollow = true;
+      setAutoFollowEnabled(true);
     }
 
-    // Gentle synchronized hero slideshow photo cue when transitioning narration beats
-    if (
-      autoFollowEnabled &&
-      isVoicePlaying &&
-      realPhotos.length > 1 &&
-      !showLightbox &&
-      !loupeEnabled &&
-      !customLightboxPhoto &&
-      lastSyncedPhotoBeatRef.current !== cueKey
-    ) {
-      lastSyncedPhotoBeatRef.current = cueKey;
-      const descriptors = realPhotos.map((p) => {
-        const meta = getUniquePhotoMeta(p);
-        return [
-          meta?.category || '',
-          meta?.caption || '',
-          p.attribution?.caption || '',
-          p.attribution?.source || ''
-        ]
-          .filter(Boolean)
-          .join(' ');
-      });
-      const matchedIdx = findBestPhotoIndexForCue(
-        activeNarrationCue,
-        descriptors,
-        safeSelectedIndex
-      );
-      if (matchedIdx !== null && matchedIdx !== safeSelectedIndex) {
-        setSelectedPhotoIndex(matchedIdx);
-        setActivePhotoOverrideSrc('');
-        setHeroImageFailed(false);
+    // Update active botanical card highlight glow
+    const resolved = resolveFirstVisibleCueElement(activeNarrationCue);
+    setActiveNarrationDomId(resolved?.domId || activeNarrationCue.domIds[0] || null);
+
+    // Smoothly auto-scroll active sentence right below the pinned sticky slideshow
+    if (effectiveAutoFollow && isVoicePlaying) {
+      if (lastAutoScrolledSentenceRef.current !== activeNarrationCursor.sentenceIndex) {
+        lastAutoScrolledSentenceRef.current = activeNarrationCursor.sentenceIndex;
+        scrollToActiveSentenceOrCue(activeNarrationCue, activeNarrationCursor.sentenceIndex);
       }
+    }
+
+    // Sync top sticky slideshow photo to the narrated section beat
+    const cueKey = `${species.id}:${activeNarrationCue.index}:${activeNarrationCue.id}`;
+    if (isVoicePlaying && lastSyncedPhotoBeatRef.current !== cueKey) {
+      lastSyncedPhotoBeatRef.current = cueKey;
+      syncSlideToCue(activeNarrationCue);
     }
   }, [
     activeNarrationCue,
+    activeNarrationCursor,
     autoFollowEnabled,
     isVoicePlaying,
     species.id,
-    realPhotos,
-    safeSelectedIndex,
-    showLightbox,
-    loupeEnabled,
-    customLightboxPhoto,
-    getUniquePhotoMeta,
     resolveFirstVisibleCueElement,
-    scrollToNarrationCue
+    scrollToActiveSentenceOrCue,
+    syncSlideToCue
   ]);
+
+  const handleResumeAutoSync = React.useCallback(() => {
+    manualScrollPausedRef.current = false;
+    userExplicitlyLockedFollowOffRef.current = false;
+    setAutoFollowEnabled(true);
+    if (activeNarrationCursor) {
+      lastAutoScrolledSentenceRef.current = activeNarrationCursor.sentenceIndex;
+    }
+    window.setTimeout(() => {
+      scrollToActiveSentenceOrCue(
+        activeNarrationCue,
+        activeNarrationCursor?.sentenceIndex ?? null,
+        true
+      );
+    }, 20);
+  }, [activeNarrationCue, activeNarrationCursor, scrollToActiveSentenceOrCue]);
 
   const handleToggleAutoFollow = React.useCallback(() => {
     setAutoFollowEnabled((prev) => {
       const next = !prev;
-      if (next && activeNarrationCue) {
-        lastSyncedCueKeyRef.current = `${species.id}:${activeNarrationCue.index}:${activeNarrationCue.id}`;
-        window.setTimeout(() => scrollToNarrationCue(activeNarrationCue, true), 20);
+      if (next) {
+        manualScrollPausedRef.current = false;
+        userExplicitlyLockedFollowOffRef.current = false;
+        if (activeNarrationCursor) {
+          lastAutoScrolledSentenceRef.current = activeNarrationCursor.sentenceIndex;
+        }
+        window.setTimeout(() => {
+          scrollToActiveSentenceOrCue(
+            activeNarrationCue,
+            activeNarrationCursor?.sentenceIndex ?? null,
+            true
+          );
+        }, 20);
+      } else {
+        manualScrollPausedRef.current = false;
+        userExplicitlyLockedFollowOffRef.current = true;
       }
       return next;
     });
-  }, [activeNarrationCue, scrollToNarrationCue, species.id]);
+  }, [activeNarrationCue, activeNarrationCursor, scrollToActiveSentenceOrCue]);
+
+  // Tap any sentence or word to seek AI audio AND sync the pinned top slideshow immediately
+  const handleSeekToNarrationToken = React.useCallback(
+    (startFrac: number, startTimeSec: number, paragraphIndex: number) => {
+      manualScrollPausedRef.current = false;
+      userExplicitlyLockedFollowOffRef.current = false;
+      setAutoFollowEnabled(true);
+      lastAutoScrolledSentenceRef.current = -1;
+
+      const targetCue = narrationTimeline[paragraphIndex] || null;
+      if (targetCue) {
+        lastSyncedPhotoBeatRef.current = `${species.id}:${targetCue.index}:${targetCue.id}`;
+        syncSlideToCue(targetCue);
+      }
+
+      if (isVoicePlaying) {
+        if (voiceSnap.durationSec > 0.25) {
+          aiVoicePlayer.seekToFraction(startFrac);
+        } else {
+          aiVoicePlayer.seekTo(startTimeSec);
+        }
+      } else if (isVoicePaused) {
+        if (voiceSnap.durationSec > 0.25) {
+          aiVoicePlayer.seekToFraction(startFrac);
+        } else {
+          aiVoicePlayer.seekTo(startTimeSec);
+        }
+        aiVoicePlayer.resume();
+      } else {
+        pendingSeekFractionRef.current = startFrac;
+        startSpeciesVoicePlayback();
+      }
+    },
+    [
+      isVoicePaused,
+      isVoicePlaying,
+      narrationTimeline,
+      species.id,
+      syncSlideToCue,
+      voiceSnap.durationSec
+    ]
+  );
 
   const isNarratingSection = (domId: string): boolean =>
     Boolean(isThisSpeciesVoiceActive && activeNarrationDomId === domId);
@@ -1361,7 +1551,8 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
 
   return (
     <div
-      className="w-full max-w-5xl mx-auto space-y-4 sm:space-y-5 animate-in fade-in duration-200 pb-4 min-w-0"
+      ref={speciesRootRef}
+      className="w-full max-w-5xl mx-auto space-y-3.5 sm:space-y-4 animate-in fade-in duration-200 pb-4 min-w-0"
       onTouchStart={(e) => {
         if (!onSelectSpecies || showLightbox || showQrTagModal || e.touches.length !== 1) {
           pageSwipeStartRef.current = null;
@@ -1397,61 +1588,6 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         <div className="fixed bottom-[calc(8.25rem+var(--app-safe-bottom,0px))] left-1/2 -translate-x-1/2 z-50 glass-crystal-dark border border-emerald-400/45 text-white text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center space-x-2 shadow-xl max-w-[92vw] truncate">
           <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
           <span className="truncate">{currentLang === 'mr' ? 'प्रजाती माहिती क्लिपबोर्डवर कॉपी केली!' : currentLang === 'hi' ? 'प्रजाति जानकारी कॉपी हो गई!' : 'Species info copied to clipboard!'}</span>
-        </div>
-      )}
-
-      {/* Floating Sticky Mini Spoken-Section Caption Pill (Active during AI Narration) */}
-      {isThisSpeciesVoiceActive && activeNarrationCue && (
-        <div
-          data-no-species-swipe="true"
-          className="sticky top-1.5 z-30 print:hidden flex items-center justify-between gap-2 px-3 py-1.5 rounded-full bg-[#061D13]/95 border border-emerald-400/45 shadow-[0_6px_20px_rgba(0,0,0,0.42)] text-white"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setAutoFollowEnabled(true);
-              scrollToNarrationCue(activeNarrationCue, true);
-            }}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
-          >
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                isVoicePlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'
-              }`}
-            />
-            <span className="text-[11px] font-extrabold text-emerald-300 shrink-0">
-              {nowNarratingBadgeText}
-            </span>
-            <span className="text-emerald-200/50 text-[11px] shrink-0">·</span>
-            <span className="text-[11px] font-bold text-white truncate">
-              {activeNarrationCue.label}
-            </span>
-          </button>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {narrationTimeline.length > 1 && (
-              <span className="text-[10px] font-mono font-bold text-emerald-200/80 tabular-nums px-1.5 py-0.5 rounded-full bg-white/8">
-                {activeNarrationCue.index + 1}/{narrationTimeline.length}
-              </span>
-            )}
-            {!autoFollowEnabled && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setAutoFollowEnabled(true);
-                  lastSyncedCueKeyRef.current = `${species.id}:${activeNarrationCue.index}:${activeNarrationCue.id}`;
-                  scrollToNarrationCue(activeNarrationCue, true);
-                }}
-                className="px-2.5 py-0.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-[#041B0F] text-[10px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
-              >
-                <Navigation className="w-2.5 h-2.5 fill-current shrink-0" />
-                <span>
-                  {currentLang === 'mr' ? 'पहा' : currentLang === 'hi' ? 'देखें' : 'Follow'}
-                </span>
-              </button>
-            )}
-          </div>
         </div>
       )}
 
@@ -1503,13 +1639,16 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         </div>
       )}
 
-      {/* Full-Bleed 4:3 Hero Image Carousel (Zero Letterbox Bars, Floating Back & Overflow Menu) */}
-      <div className="field-card rounded-[24px] overflow-hidden">
+      {/* STICKY PINNED TOP SLIDESHOW HEADER (Solid opaque #061810 surface + bottom shadow so scrolling text passes cleanly underneath) */}
+      <div
+        ref={stickySlideshowRef}
+        className="species-sticky-slideshow rounded-[22px] border border-white/15 overflow-hidden"
+      >
         <div
           ref={heroStageRef}
           data-no-species-swipe="true"
           data-photo-overlay="true"
-          className={`relative w-full aspect-[4/3] sm:aspect-[16/10] min-h-[260px] max-h-[460px] bg-[#06120B] flex items-center justify-center overflow-hidden group ${
+          className={`relative w-full h-[210px] sm:h-[270px] max-h-[35dvh] bg-[#06120B] flex items-center justify-center overflow-hidden group ${
             loupeEnabled ? 'touch-none cursor-crosshair' : ''
           }`}
           onClick={() => {
@@ -2002,12 +2141,12 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
           })()}
         </div>
 
-        {/* Clean 56x56px Thumbnail Strip with Active Green Border Ring */}
+        {/* Compact Opaque Thumbnail Strip inside Sticky Slideshow Header */}
         {realPhotos.length > 1 && (
           <div
             ref={thumbStripRef}
             data-no-species-swipe="true"
-            className="bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-3 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar"
+            className="bg-[#061810] border-t border-white/10 px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
           >
             {realPhotos.map((p, idx) => {
               const isSelected = safeSelectedIndex === idx;
@@ -2022,10 +2161,10 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                     setActivePhotoOverrideSrc('');
                     setHeroImageFailed(false);
                   }}
-                  className={`relative w-14 h-14 rounded-[12px] overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-[var(--bg-surface-muted)] ${
+                  className={`relative w-11 h-11 rounded-[10px] overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-[#0A2016] ${
                     isSelected
                       ? 'border-[var(--brand-primary)] ring-2 ring-[var(--brand-primary)]/35 scale-[1.03] shadow-sm z-10'
-                      : 'border-transparent opacity-75 hover:opacity-100 hover:border-[var(--border-subtle)]'
+                      : 'border-transparent opacity-75 hover:opacity-100 hover:border-white/25'
                   }`}
                   title={`${getLocalizedSpeciesName(species, currentLang)} (${idx + 1})`}
                 >
@@ -2060,12 +2199,66 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
                   {ready && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-black/60"
+                      className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-black/60"
                     />
                   )}
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Integrated Live Narration Status & "Resume Auto-Sync" Bar pinned to the bottom of the sticky slideshow */}
+        {isThisSpeciesVoiceActive && activeNarrationCue && (
+          <div
+            data-no-species-swipe="true"
+            className="print:hidden bg-[#072016] border-t border-emerald-400/25 px-3 py-1.5 flex items-center justify-between gap-2 text-white"
+          >
+            <button
+              type="button"
+              onClick={handleResumeAutoSync}
+              className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isVoicePlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'
+                }`}
+              />
+              <span className="text-[11px] font-extrabold text-emerald-300 shrink-0">
+                {nowNarratingBadgeText}
+              </span>
+              <span className="text-emerald-200/45 text-[11px] shrink-0">·</span>
+              <span className="text-[11px] font-bold text-white truncate">
+                {activeNarrationCue.label}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {narrationTimeline.length > 1 && (
+                <span className="text-[10px] font-mono font-bold text-emerald-200/80 tabular-nums px-1.5 py-0.5 rounded-full bg-white/8">
+                  {activeNarrationCue.index + 1}/{narrationTimeline.length}
+                </span>
+              )}
+              {!autoFollowEnabled && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleResumeAutoSync();
+                  }}
+                  className="px-2.5 py-0.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-[#041B0F] text-[10px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer shadow-sm"
+                >
+                  <Navigation className="w-2.5 h-2.5 fill-current shrink-0" />
+                  <span>
+                    {currentLang === 'mr'
+                      ? 'ऑटो-सिंक सुरू करा'
+                      : currentLang === 'hi'
+                      ? 'ऑटो-सिंक शुरू करें'
+                      : 'Resume Auto-Sync'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -2539,53 +2732,15 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               </div>
             </div>
 
-            {/* Live Synced Reading Highlight Card (visible while speaking this species) */}
-            {isVoicePlaying &&
-              voiceSnap.activeParagraphIndex >= 0 &&
-              activeSpokenParagraphs.length > 0 && (() => {
-                const clampedIdx = Math.min(
-                  voiceSnap.activeParagraphIndex,
-                  activeSpokenParagraphs.length - 1
-                );
-                const activePara = activeSpokenParagraphs[clampedIdx];
-                if (!activePara) return null;
-                const isSafetyHighlight = activePara.id === 'safety_note';
-                return (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className={`rounded-2xl px-3.5 py-2.5 border transition-all ${
-                      isSafetyHighlight
-                        ? 'bg-amber-500/14 border-amber-300/45 text-amber-50'
-                        : 'bg-emerald-500/12 border-emerald-400/35 text-emerald-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`w-2 h-2 rounded-full shrink-0 animate-pulse ${
-                            isSafetyHighlight ? 'bg-amber-300' : 'bg-emerald-300'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span
-                          className={`text-[11px] font-bold truncate ${
-                            isSafetyHighlight ? 'text-amber-200' : 'text-emerald-200'
-                          }`}
-                        >
-                          {activePara.label}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-mono font-bold text-white/65 tabular-nums shrink-0">
-                        {clampedIdx + 1}/{activeSpokenParagraphs.length}
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-[13px] leading-relaxed text-white/95">
-                      {activePara.text}
-                    </p>
-                  </div>
-                );
-              })()}
+            {/* Live Real-Time Sentence & Word-by-Word Highlighted Narration Reader (Tap any word/sentence to seek audio & slideshow) */}
+            <SyncedNarrationReaderCard
+              transcript={timedNarrationTranscript}
+              cursor={activeNarrationCursor}
+              currentLang={currentLang}
+              isVoicePlaying={isVoicePlaying}
+              isVoicePaused={isVoicePaused}
+              onSeekToToken={handleSeekToNarrationToken}
+            />
           </div>
 
           {/* Host Trees / Support Info for Wild Vanda, Creepers & Parasitic Plants */}
@@ -2765,7 +2920,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {/* Toxicity, Look-Alike Poison Warning & Safe-Handling Banner */}
         <div
           id="sec-safety-banner"
-          className={`scroll-mt-20 rounded-2xl transition-all ${
+          className={`narration-scroll-target rounded-2xl transition-all ${
             isNarratingSection('sec-safety-banner') ? 'narration-active-section' : ''
           }`}
         >
@@ -2896,7 +3051,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {/* Grass Grazing Stage Guide: Starting/Tender Phase vs. Matured Phase */}
         <div
           id="sec-forage-grazing"
-          className={`scroll-mt-20 rounded-2xl transition-all ${
+          className={`narration-scroll-target rounded-2xl transition-all ${
             isNarratingSection('sec-forage-grazing') ? 'narration-active-section' : ''
           }`}
         >
@@ -2919,7 +3074,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {/* 100% Sure-Shot Unique Identity Check + Zoomable Identifying Part Photo */}
         <div
           id="sec-sureshot-id"
-          className={`scroll-mt-20 rounded-2xl transition-all ${
+          className={`narration-scroll-target rounded-2xl transition-all ${
             isNarratingSection('sec-sureshot-id') ? 'narration-active-section' : ''
           }`}
         >
@@ -2949,7 +3104,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         </div>
 
         {/* Living Forest Encyclopedia (Online Enhanced + Offline Image Vault): Wonders, Unique Photos, Voice Guide, Look-Alikes & Sighting Map */}
-        <div id="living-encyclopedia-section" className="scroll-mt-20">
+        <div id="living-encyclopedia-section" className="narration-scroll-target">
           <OnlineEncyclopediaPanel
             species={species}
             allSpecies={allSpecies}
@@ -2970,7 +3125,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {/* Visual 12-Month Species Phenology Calendar with Symbolic Representation */}
         <div
           id="sec-phenology-calendar"
-          className={`scroll-mt-20 rounded-2xl transition-all ${
+          className={`narration-scroll-target rounded-2xl transition-all ${
             isNarratingSection('sec-phenology-calendar') ? 'narration-active-section' : ''
           }`}
         >
@@ -3519,7 +3674,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {isTree && activeDetailTab === 'tree_id' && species.treeIdentification && (
           <div
             id="sec-id-anatomy"
-            className={`scroll-mt-20 bg-white/[0.05] rounded-2xl p-4 sm:p-5 border border-amber-400/25 space-y-3.5 animate-in fade-in duration-150 ${
+            className={`narration-scroll-target bg-white/[0.05] rounded-2xl p-4 sm:p-5 border border-amber-400/25 space-y-3.5 animate-in fade-in duration-150 ${
               isNarratingSection('sec-id-anatomy') ? 'narration-active-section' : ''
             }`}
           >
@@ -3653,7 +3808,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {isTree && activeDetailTab === 'tree_wildlife' && (
           <div
             id="sec-wildlife"
-            className={`scroll-mt-20 rounded-2xl transition-all ${
+            className={`narration-scroll-target rounded-2xl transition-all ${
               isNarratingSection('sec-wildlife') ? 'narration-active-section' : ''
             }`}
           >
@@ -3670,7 +3825,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {((isMedicinal && activeDetailTab === 'uses') || (hasTreeMedicinal && activeDetailTab === 'tree_medicinal')) && (
           <div
             id="sec-uses-seeds"
-            className={`scroll-mt-20 space-y-4 rounded-2xl animate-in fade-in duration-150 ${
+            className={`narration-scroll-target space-y-4 rounded-2xl animate-in fade-in duration-150 ${
               isNarratingSection('sec-uses-seeds') ? 'narration-active-section p-2' : ''
             }`}
           >
@@ -3802,7 +3957,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {isWeed && activeDetailTab === 'weed_control' && (
           <div
             id="sec-uses-seeds"
-            className={`scroll-mt-20 space-y-4 rounded-2xl animate-in fade-in duration-150 ${
+            className={`narration-scroll-target space-y-4 rounded-2xl animate-in fade-in duration-150 ${
               isNarratingSection('sec-uses-seeds') ? 'narration-active-section p-2' : ''
             }`}
           >
@@ -3933,7 +4088,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               return (
                 <div
                   id="sec-id-anatomy"
-                  className={`scroll-mt-20 bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-emerald-400/22 space-y-2.5 shadow-sm ${
+                  className={`narration-scroll-target bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-emerald-400/22 space-y-2.5 shadow-sm ${
                     isNarratingSection('sec-id-anatomy') ? 'narration-active-section' : ''
                   }`}
                 >
@@ -3964,7 +4119,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             {/* Dependent Wildlife (Animals, Birds, Reptiles & Amphibians, Insects) — Shown for ALL 5 Species Categories! */}
             <div
               id="sec-wildlife"
-              className={`scroll-mt-20 rounded-2xl transition-all ${
+              className={`narration-scroll-target rounded-2xl transition-all ${
                 isNarratingSection('sec-wildlife') ? 'narration-active-section' : ''
               }`}
             >
@@ -3993,7 +4148,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
         {(activeDetailTab === 'seed' || activeDetailTab === 'tree_overview') && (
           <div
             id="sec-uses-seeds"
-            className={`scroll-mt-20 bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-amber-400/22 space-y-3 animate-in fade-in duration-150 ${
+            className={`narration-scroll-target bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-amber-400/22 space-y-3 animate-in fade-in duration-150 ${
               isNarratingSection('sec-uses-seeds') ? 'narration-active-section' : ''
             }`}
           >
@@ -4149,7 +4304,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
           return (
             <div
               id="sec-taste-palatability"
-              className={`scroll-mt-20 bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-white/12 space-y-3.5 animate-in fade-in duration-150 ${
+              className={`narration-scroll-target bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-white/12 space-y-3.5 animate-in fade-in duration-150 ${
                 isNarratingSection('sec-taste-palatability') ? 'narration-active-section' : ''
               }`}
             >
@@ -4336,7 +4491,7 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
             )}
             <div
               id="sec-ecology-habitat"
-              className={`scroll-mt-20 bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-white/12 space-y-3.5 ${
+              className={`narration-scroll-target bg-white/[0.06] rounded-2xl p-4 sm:p-5 border border-white/12 space-y-3.5 ${
                 isNarratingSection('sec-ecology-habitat') ? 'narration-active-section' : ''
               }`}
             >
@@ -4704,11 +4859,21 @@ export const SpeciesDetail: React.FC<SpeciesDetailProps> = ({
               onResume={() => aiVoicePlayer.resume()}
               onStop={() => aiVoicePlayer.stop()}
               onSeekBy={(delta) => {
-                lastSyncedCueKeyRef.current = '';
+                lastSyncedPhotoBeatRef.current = '';
+                lastAutoScrolledSentenceRef.current = -1;
+                if (manualScrollPausedRef.current && !userExplicitlyLockedFollowOffRef.current) {
+                  manualScrollPausedRef.current = false;
+                  setAutoFollowEnabled(true);
+                }
                 aiVoicePlayer.seekBy(delta);
               }}
               onSeekTo={(sec) => {
-                lastSyncedCueKeyRef.current = '';
+                lastSyncedPhotoBeatRef.current = '';
+                lastAutoScrolledSentenceRef.current = -1;
+                if (manualScrollPausedRef.current && !userExplicitlyLockedFollowOffRef.current) {
+                  manualScrollPausedRef.current = false;
+                  setAutoFollowEnabled(true);
+                }
                 aiVoicePlayer.seekTo(sec);
               }}
               onChangeSpeed={handleChangeVoiceSpeed}

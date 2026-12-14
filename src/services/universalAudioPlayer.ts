@@ -93,6 +93,9 @@ export interface AiVoiceSnapshot {
   currentTimeSec: number;
   durationSec: number;
   canSeek: boolean;
+  activeWordCharIndex: number;
+  activeWordCharLength: number;
+  activeSpokenChunkText: string;
 }
 
 export interface AudioDiagnosticReport {
@@ -373,7 +376,10 @@ class UniversalAudioPlayerService {
     ttsQualityBlock: null,
     currentTimeSec: 0,
     durationSec: 0,
-    canSeek: false
+    canSeek: false,
+    activeWordCharIndex: -1,
+    activeWordCharLength: 0,
+    activeSpokenChunkText: ''
   };
 
   constructor() {
@@ -754,7 +760,7 @@ class UniversalAudioPlayerService {
         return;
       }
 
-      // 1. HTMLAudioElement progress
+      // 1. HTMLAudioElement high-resolution progress (~75ms for silky word-by-word sync)
       const sharedAudio = this.getSharedAudioElement();
       if (this.isHtmlAudioPlaying && sharedAudio && !sharedAudio.paused) {
         const cur = Number.isFinite(sharedAudio.currentTime) ? sharedAudio.currentTime : 0;
@@ -762,7 +768,7 @@ class UniversalAudioPlayerService {
           Number.isFinite(sharedAudio.duration) && sharedAudio.duration > 0
             ? sharedAudio.duration
             : this.state.durationSec;
-        if (Math.abs(cur - this.state.currentTimeSec) >= 0.15 || Math.abs(dur - this.state.durationSec) >= 0.25) {
+        if (Math.abs(cur - this.state.currentTimeSec) >= 0.05 || Math.abs(dur - this.state.durationSec) >= 0.2) {
           this.setState({ currentTimeSec: cur, durationSec: dur, canSeek: true });
         }
         return;
@@ -776,7 +782,7 @@ class UniversalAudioPlayerService {
           p.startOffsetSec + Math.max(0, this.audioCtx.currentTime - p.ctxStartTime) * p.playbackRate
         );
         const clamped = p.durationSec > 0 ? Math.min(p.durationSec, elapsed) : elapsed;
-        if (Math.abs(clamped - this.state.currentTimeSec) >= 0.15 || Math.abs(p.durationSec - this.state.durationSec) >= 0.25) {
+        if (Math.abs(clamped - this.state.currentTimeSec) >= 0.05 || Math.abs(p.durationSec - this.state.durationSec) >= 0.2) {
           this.setState({ currentTimeSec: clamped, durationSec: p.durationSec, canSeek: p.durationSec > 0 });
         }
         return;
@@ -788,8 +794,8 @@ class UniversalAudioPlayerService {
         const chunkBase = s.chunkStartSecs[s.currentChunkIdx] ?? 0;
         const nextBase = s.chunkStartSecs[s.currentChunkIdx + 1] ?? s.totalDurationSec;
         const elapsedInChunk = Math.max(0, (Date.now() - s.chunkStartedAtMs) / 1000);
-        const cur = Math.min(Math.max(chunkBase, nextBase - 0.15), chunkBase + elapsedInChunk);
-        if (Math.abs(cur - this.state.currentTimeSec) >= 0.2) {
+        const cur = Math.min(Math.max(chunkBase, nextBase - 0.06), chunkBase + elapsedInChunk);
+        if (Math.abs(cur - this.state.currentTimeSec) >= 0.06) {
           this.setState({
             currentTimeSec: cur,
             durationSec: s.totalDurationSec,
@@ -797,7 +803,7 @@ class UniversalAudioPlayerService {
           });
         }
       }
-    }, 250);
+    }, 75);
   }
 
   public setSpeechRateMultiplier(mult: AiSpeechSpeed) {
@@ -879,6 +885,7 @@ class UniversalAudioPlayerService {
     if (this.activeUtterance) {
       try {
         this.activeUtterance.onstart = null;
+        this.activeUtterance.onboundary = null;
         this.activeUtterance.onend = null;
         this.activeUtterance.onerror = null;
       } catch {}
@@ -1146,6 +1153,28 @@ class UniversalAudioPlayerService {
         }
       }
       this.seekTtsToChunk(targetIdx, wasPlaying);
+    }
+  }
+
+  /**
+   * Jumps to a normalized playback fraction [0..1] (ideal for tap-to-seek on any sentence or word).
+   */
+  public seekToFraction(fraction: number): void {
+    if (!Number.isFinite(fraction)) return;
+    const clampedFrac = Math.max(0, Math.min(0.995, fraction));
+    const sharedAudio = this.getSharedAudioElement();
+    const audioDur =
+      (this.isHtmlAudioPlaying || this.isHtmlAudioPaused) &&
+      sharedAudio &&
+      Number.isFinite(sharedAudio.duration) &&
+      sharedAudio.duration > 0
+        ? sharedAudio.duration
+        : this.activePcmPlayback?.durationSec ||
+          this.activeTtsSession?.totalDurationSec ||
+          this.state.durationSec ||
+          0;
+    if (audioDur > 0.2) {
+      this.seekTo(clampedFrac * audioDur);
     }
   }
 
@@ -3251,6 +3280,7 @@ class UniversalAudioPlayerService {
           let settled = false;
           const detachUtterance = () => {
             utter.onstart = null;
+            utter.onboundary = null;
             utter.onend = null;
             utter.onerror = null;
             if (this.activeUtterance === utter) {
@@ -3264,6 +3294,22 @@ class UniversalAudioPlayerService {
             if (this.ttsWatchdogTimer) {
               clearTimeout(this.ttsWatchdogTimer);
               this.ttsWatchdogTimer = null;
+            }
+            this.setState({
+              activeSpokenChunkText: currentPhrase.text,
+              activeWordCharIndex: 0,
+              activeWordCharLength: 0
+            });
+          };
+
+          utter.onboundary = (ev: SpeechSynthesisEvent) => {
+            if (token !== this.playbackToken || settled) return;
+            if (typeof ev.charIndex === 'number' && ev.charIndex >= 0) {
+              this.setState({
+                activeSpokenChunkText: currentPhrase.text,
+                activeWordCharIndex: ev.charIndex,
+                activeWordCharLength: typeof ev.charLength === 'number' && ev.charLength > 0 ? ev.charLength : 0
+              });
             }
           };
 
@@ -3285,6 +3331,9 @@ class UniversalAudioPlayerService {
                 activeSpeciesId: null,
                 activeSnippetId: null,
                 activeParagraphIndex: -1,
+                activeWordCharIndex: -1,
+                activeWordCharLength: 0,
+                activeSpokenChunkText: '',
                 engine: null
               });
               return;
@@ -3698,9 +3747,31 @@ class UniversalAudioPlayerService {
       if (chosenVoice) utter.voice = chosenVoice;
 
       let settled = false;
+      utter.onstart = () => {
+        if (token !== this.playbackToken || settled) return;
+        this.setState({
+          activeSpokenChunkText: phrase.text,
+          activeWordCharIndex: 0,
+          activeWordCharLength: 0
+        });
+      };
+      utter.onboundary = (ev: SpeechSynthesisEvent) => {
+        if (token !== this.playbackToken || settled) return;
+        if (typeof ev.charIndex === 'number' && ev.charIndex >= 0) {
+          this.setState({
+            activeSpokenChunkText: phrase.text,
+            activeWordCharIndex: ev.charIndex,
+            activeWordCharLength: typeof ev.charLength === 'number' && ev.charLength > 0 ? ev.charLength : 0
+          });
+        }
+      };
       utter.onend = () => {
         if (token !== this.playbackToken || settled) return;
         settled = true;
+        utter.onstart = null;
+        utter.onboundary = null;
+        utter.onend = null;
+        utter.onerror = null;
         idx += 1;
         const pauseMs = phrase.pauseAfterMs || 0;
         if (pauseMs > 0 && idx < session.chunks.length) {
@@ -3715,6 +3786,10 @@ class UniversalAudioPlayerService {
       utter.onerror = () => {
         if (token !== this.playbackToken || settled) return;
         settled = true;
+        utter.onstart = null;
+        utter.onboundary = null;
+        utter.onend = null;
+        utter.onerror = null;
         idx += 1;
         speakChunk();
       };
