@@ -6,7 +6,8 @@ import {
   RotateCcw,
   RotateCw,
   Loader2,
-  Volume2
+  Volume2,
+  Navigation
 } from 'lucide-react';
 import { Language } from '../types';
 import type { AiSpeechSpeed, AiVoiceSnapshot } from '../services/aiVoicePlayer';
@@ -22,6 +23,8 @@ interface SpeciesAudioControlBarProps {
   onSeekBy: (deltaSec: number) => void;
   onSeekTo: (targetSec: number) => void;
   onChangeSpeed: (speed: AiSpeechSpeed) => void;
+  autoFollowEnabled?: boolean;
+  onToggleAutoFollow?: () => void;
 }
 
 function formatClock(sec: number): string {
@@ -38,7 +41,7 @@ const SPEED_CYCLE: AiSpeechSpeed[] = [0.85, 1, 1.15];
  * Ultra-slim, minimal media control bar docked cleanly directly above the
  * Species Detail bottom navigation bar (and safely above the AdMob banner + Android nav bar).
  * Provides Play / Pause / Resume, Stop, Back 10s, Forward 10s, interactive progress scrub,
- * and 1-tap natural speed control in a compact ~42px footprint.
+ * 1-tap auto-scroll Follow toggle, and natural speed control in a compact ~42px footprint.
  */
 export const SpeciesAudioControlBar: React.FC<SpeciesAudioControlBarProps> = ({
   speciesId,
@@ -50,7 +53,9 @@ export const SpeciesAudioControlBar: React.FC<SpeciesAudioControlBarProps> = ({
   onStop,
   onSeekBy,
   onSeekTo,
-  onChangeSpeed
+  onChangeSpeed,
+  autoFollowEnabled = true,
+  onToggleAutoFollow
 }) => {
   const [dragSec, setDragSec] = useState<number | null>(null);
   const isDraggingRef = useRef(false);
@@ -327,8 +332,58 @@ export const SpeciesAudioControlBar: React.FC<SpeciesAudioControlBarProps> = ({
           </button>
         </div>
 
-        {/* Right: Minimal 1-tap Speed cycle (0.85x / 1x / 1.15x) */}
-        <div className="flex items-center justify-end flex-1 min-w-0">
+        {/* Right: Ultra-compact Auto-Follow toggle + 1-tap Speed cycle (0.85x / 1x / 1.15x) */}
+        <div className="flex items-center justify-end gap-1 flex-1 min-w-0">
+          {onToggleAutoFollow && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleAutoFollow();
+              }}
+              aria-pressed={autoFollowEnabled}
+              aria-label={
+                autoFollowEnabled
+                  ? currentLang === 'mr'
+                    ? 'ऑटो-स्क्रोल चालू आहे (बंद करा)'
+                    : currentLang === 'hi'
+                    ? 'ऑटो-स्क्रॉल चालू है (बंद करें)'
+                    : 'Auto-follow narration ON (tap to pause)'
+                  : currentLang === 'mr'
+                  ? 'ऑटो-स्क्रोल पुन्हा सुरू करा'
+                  : currentLang === 'hi'
+                  ? 'ऑटो-स्क्रॉल फिर शुरू करें'
+                  : 'Follow narrated section'
+              }
+              title={
+                autoFollowEnabled
+                  ? currentLang === 'mr'
+                    ? 'वाचनासोबत स्क्रोल चालू'
+                    : currentLang === 'hi'
+                    ? 'ऑडियो के साथ स्क्रॉल चालू'
+                    : 'Auto-follow ON'
+                  : currentLang === 'mr'
+                  ? 'वाचत असलेला भाग पहा'
+                  : currentLang === 'hi'
+                  ? 'सुनाया जा रहा भाग देखें'
+                  : 'Resume Auto-follow'
+              }
+              className={`h-6 px-1.5 rounded-md border text-[10px] font-bold inline-flex items-center gap-0.5 active:scale-95 transition-all cursor-pointer shrink-0 ${
+                autoFollowEnabled
+                  ? 'bg-emerald-400/20 border-emerald-400/45 text-emerald-200'
+                  : 'bg-white/6 hover:bg-white/14 border-white/15 text-emerald-100/60'
+              }`}
+            >
+              <Navigation
+                className={`w-2.5 h-2.5 shrink-0 ${
+                  autoFollowEnabled ? 'fill-current text-emerald-300' : ''
+                }`}
+              />
+              <span className="hidden xs:inline sm:inline leading-none">
+                {currentLang === 'mr' ? 'फॉलो' : currentLang === 'hi' ? 'फ़ॉलो' : 'Follow'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCycleSpeed}

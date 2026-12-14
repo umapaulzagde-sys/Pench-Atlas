@@ -181,31 +181,54 @@ jobs:
           fi
           npx cap sync android
 
-      - name: 10. Generate Adaptive Launcher Icons
+      - name: 10. Generate Adaptive Launcher Icons & Branded Splash Screens
         run: |
-          python3 - <<'PYEOF'
-          import os, struct, zlib
-          from pathlib import Path
+          if ! python3 -c "import PIL" >/dev/null 2>&1; then
+            echo "📦 Installing Pillow for Android launcher icon generation..."
+            python3 -m pip install --quiet --break-system-packages pillow || \
+              python3 -m pip install --quiet pillow || \
+              (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          fi
 
-          # Prefer bundled Pench app icons if present
+          python3 - <<'PYEOF'
+          import sys
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+
+          # Prefer our official Pench Flora Field Atlas logo (dark-forest matted 512px or raw attached asset)
           src_candidates = [
               Path("public/pwa-512x512.png"),
+              Path("public/assets/aistudio/Flora-and-Grassland-Pench-Logo_4f76919b.png"),
+              Path("public/assets/aistudio/Gallery_1795653336761_4f76919b.png"),
               Path("public/pwa-maskable-512x512.png"),
               Path("public/apple-touch-icon.png")
           ]
           icon_src = next((p for p in src_candidates if p.is_file()), None)
           if not icon_src:
-              print("ℹ️ No custom PNG icon found in public/ — keeping Capacitor default launcher icons.")
-              raise SystemExit(0)
-
-          try:
-              from PIL import Image
-          except ImportError:
-              print("ℹ️ Pillow not installed — keeping Capacitor default launcher icons.")
-              raise SystemExit(0)
+              print("❌ ERROR: Official Pench Flora logo PNG not found in public/!", file=sys.stderr)
+              raise SystemExit(1)
 
           res_dir = Path("android/app/src/main/res")
           base = Image.open(icon_src).convert("RGBA")
+          bg_color = (6, 24, 16, 255)  # #061810 deep forest background
+
+          # 1. REMOVE Capacitor's default vector launcher drawables that override PNGs on Android 8+ (API 26+)!
+          for obsolete in [
+              res_dir / "drawable" / "ic_launcher_foreground.xml",
+              res_dir / "drawable-v24" / "ic_launcher_foreground.xml",
+              res_dir / "drawable" / "ic_launcher_background.xml",
+              res_dir / "drawable-v24" / "ic_launcher_background.xml",
+          ]:
+              if obsolete.exists():
+                  obsolete.unlink()
+                  print(f"🧹 Removed default Capacitor icon vector: {obsolete}")
+
+          # Also remove any stray Capacitor vector foreground XMLs in drawable-* folders
+          for vec_xml in res_dir.glob("drawable*/ic_launcher_foreground.xml"):
+              vec_xml.unlink()
+              print(f"🧹 Removed stray vector icon: {vec_xml}")
+
+          # 2. Generate crisp legacy & round launcher PNGs across all 5 DPI buckets
           densities = {
               "mipmap-mdpi": 48,
               "mipmap-hdpi": 72,
@@ -213,6 +236,21 @@ jobs:
               "mipmap-xxhdpi": 144,
               "mipmap-xxxhdpi": 192,
           }
+          for folder, size in densities.items():
+              out_dir = res_dir / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = base.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png", format="PNG")
+
+              # Clean circular mask for ic_launcher_round.png
+              mask = Image.new("L", (size, size), 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+              round_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              round_img.paste(resized, (0, 0), mask)
+              round_img.save(out_dir / "ic_launcher_round.png", format="PNG")
+
+          # 3. Generate Android 8-16 Adaptive Icon Foreground PNGs (safe-zone padded inside 108dp canvas)
           fg_densities = {
               "mipmap-mdpi": 108,
               "mipmap-hdpi": 162,
@@ -220,23 +258,29 @@ jobs:
               "mipmap-xxhdpi": 324,
               "mipmap-xxxhdpi": 432,
           }
-
-          for folder, size in densities.items():
-              out_dir = res_dir / folder
-              out_dir.mkdir(parents=True, exist_ok=True)
-              resized = base.resize((size, size), Image.Resampling.LANCZOS)
-              resized.save(out_dir / "ic_launcher.png")
-              resized.save(out_dir / "ic_launcher_round.png")
-
           for folder, size in fg_densities.items():
               out_dir = res_dir / folder
               out_dir.mkdir(parents=True, exist_ok=True)
-              canvas = Image.new("RGBA", (size, size), (6, 24, 16, 255))
-              inner = int(size * 0.72)
+              canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              # 68% of 108dp keeps the entire Pench Flora emblem + text strictly inside the 66dp circular/squircle safe zone
+              inner = int(round(size * 0.68))
               logo = base.resize((inner, inner), Image.Resampling.LANCZOS)
               offset = (size - inner) // 2
               canvas.paste(logo, (offset, offset), logo)
-              canvas.save(out_dir / "ic_launcher_foreground.png")
+              canvas.save(out_dir / "ic_launcher_foreground.png", format="PNG")
+
+          # 4. Write Adaptive Icon XMLs pointing explicitly to @mipmap/ic_launcher_foreground + #061810 background
+          anydpi_dir = res_dir / "mipmap-anydpi-v26"
+          anydpi_dir.mkdir(parents=True, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background" />\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+          (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
 
           values_dir = res_dir / "values"
           values_dir.mkdir(parents=True, exist_ok=True)
@@ -247,7 +291,27 @@ jobs:
               '</resources>\n',
               encoding="utf-8"
           )
-          print(f"✅ Generated adaptive launcher icons from {icon_src}")
+
+          # 5. Replace ALL default Capacitor blue splash.png files with our branded dark-forest Pench Flora splash
+          splash_count = 0
+          for splash_path in res_dir.glob("drawable*/splash.png"):
+              try:
+                  with Image.open(splash_path) as existing:
+                      sw, sh = existing.size
+              except Exception:
+                  sw, sh = 480, 800
+              splash_canvas = Image.new("RGBA", (sw, sh), bg_color)
+              emblem_size = max(96, int(min(sw, sh) * 0.42))
+              emblem = base.resize((emblem_size, emblem_size), Image.Resampling.LANCZOS)
+              splash_canvas.paste(emblem, ((sw - emblem_size) // 2, (sh - emblem_size) // 2), emblem)
+              splash_canvas.convert("RGB").save(splash_path, format="PNG")
+              splash_count += 1
+
+          # 6. Hard verification so Capacitor default icon can NEVER slip into a build
+          assert (res_dir / "mipmap-xxxhdpi" / "ic_launcher.png").is_file()
+          assert (res_dir / "mipmap-xxxhdpi" / "ic_launcher_foreground.png").is_file()
+          assert not (res_dir / "drawable-v24" / "ic_launcher_foreground.xml").exists()
+          print(f"✅ Generated Pench Flora adaptive launcher icons from {icon_src} and replaced {splash_count} splash screens.")
           PYEOF
 
       - name: 11. Prepare Conditional Release Signing Keystore

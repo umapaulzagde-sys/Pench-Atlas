@@ -44,6 +44,14 @@ declare global {
         releaseNotes: string,
         githubPat: string
       ) => void;
+      stageUploadZipChunk?: (
+        requestId: string,
+        stagedRelPath: string,
+        base64Chunk: string,
+        append: boolean
+      ) => void;
+      deleteLocalStagedFile?: (relPath: string) => boolean;
+      getLocalFileInfo?: (relPath: string) => string;
       downloadAndExtractZipNative?: (
         requestId: string,
         zipUrl: string,

@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import JSZip from 'jszip';
 import {
@@ -403,14 +404,26 @@ const ADMIN_SESSION_HMAC_KEY =
   process.env.ADMIN_SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 
+const AUDIO_LANGUAGE_RELEASE_TAGS: Record<'mr' | 'hi' | 'en', string> = {
+  mr: 'audio-mr-v1',
+  hi: 'audio-hi-v1',
+  en: 'audio-en-v1'
+};
+
+const AUDIO_RELEASE_TAG_TO_LANG: Record<string, 'mr' | 'hi' | 'en'> = {
+  'audio-mr-v1': 'mr',
+  'audio-hi-v1': 'hi',
+  'audio-en-v1': 'en'
+};
+
+// STRICT POLICY: Partial audio publishing (`audio-update-v1`) is permanently disabled.
+// Only FULL single-language audio packs (`audio-mr-v1`, `audio-hi-v1`, `audio-en-v1`) are allowed.
 const ALLOWED_RELEASE_TAG_FILES: Record<string, string> = {
   'photos-v1': 'grass-hd-photos-pack.zip',
   'photos-update-v1': 'grass-hd-photos-update.zip',
   'audio-mr-v1': 'grass-ai-audio-mr-pack.zip',
   'audio-hi-v1': 'grass-ai-audio-hi-pack.zip',
-  'audio-en-v1': 'grass-ai-audio-en-pack.zip',
-  'audio-v1': 'grass-ai-audio-pack.zip',
-  'audio-update-v1': 'grass-ai-audio-update.zip'
+  'audio-en-v1': 'grass-ai-audio-en-pack.zip'
 };
 
 function getValidatedReleaseRepo(): { owner: string; repo: string; full: string } {
@@ -486,6 +499,205 @@ function getServerGithubToken(): string {
   return (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
 }
 
+/**
+ * Resolves a GitHub PAT for an ALREADY-AUTHENTICATED Admin request:
+ * 1. Explicit memory-only Admin PAT passed in `X-GitHub-Token` header (never logged, never stored)
+ * 2. Server secret `process.env.GITHUB_TOKEN` / `GH_TOKEN`
+ */
+function resolveAdminGithubToken(req: express.Request): string {
+  const headerRaw = String(req.headers['x-github-token'] || '').trim();
+  if (headerRaw.length >= 10 && headerRaw.length <= 256 && !/[\r\n\s]/.test(headerRaw)) {
+    return headerRaw;
+  }
+  return getServerGithubToken();
+}
+
+const SERVER_AUDIO_EXT_RE = /\.(m4a|mp3|wav|ogg|aac)$/i;
+const SERVER_MIN_FULL_PACK_FALLBACK = 340; // ~95% floor for full Pench Atlas catalog if client omits count
+
+function getServerMinFullClipThreshold(expectedSpeciesCount?: number): number {
+  const numeric = Number(expectedSpeciesCount || 0);
+  if (Number.isFinite(numeric) && numeric >= 20 && numeric <= 5000) {
+    return Math.max(1, Math.floor(numeric * 0.95));
+  }
+  return SERVER_MIN_FULL_PACK_FALLBACK;
+}
+
+async function readRangeFromFileOrBuffer(
+  source: { filePath?: string; buffer?: Buffer; totalBytes: number },
+  offset: number,
+  length: number
+): Promise<Buffer> {
+  if (offset < 0 || length <= 0 || offset + length > source.totalBytes) {
+    return Buffer.alloc(0);
+  }
+  if (source.buffer) {
+    return source.buffer.subarray(offset, offset + length);
+  }
+  if (!source.filePath) return Buffer.alloc(0);
+  const fh = await fs.promises.open(source.filePath, 'r');
+  try {
+    const out = Buffer.allocUnsafe(length);
+    let readTotal = 0;
+    while (readTotal < length) {
+      const { bytesRead } = await fh.read(out, readTotal, length - readTotal, offset + readTotal);
+      if (bytesRead <= 0) break;
+      readTotal += bytesRead;
+    }
+    return readTotal === length ? out : out.subarray(0, readTotal);
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Zero-decompression Central Directory validator on the server:
+ * Guarantees every published audio ZIP is a complete FULL pack for the exact target language
+ * (blocks partial batches, wrong-language archives, and mixed multi-language ZIPs).
+ */
+async function validateFullAudioPackZipOnServer(opts: {
+  releaseTag: string;
+  filePath?: string;
+  buffer?: Buffer;
+  sizeBytes: number;
+  expectedSpeciesCount?: number;
+}): Promise<{ ok: true; audioClipCount: number } | { ok: false; error: string }> {
+  const targetLang = AUDIO_RELEASE_TAG_TO_LANG[opts.releaseTag];
+  if (!targetLang) {
+    // Non-audio packs (e.g. photos) do not use audio full-pack validation
+    return { ok: true, audioClipCount: 0 };
+  }
+
+  if (opts.sizeBytes < 22) {
+    return { ok: false, error: 'Uploaded file is too small to be a valid ZIP archive.' };
+  }
+
+  const source = { filePath: opts.filePath, buffer: opts.buffer, totalBytes: opts.sizeBytes };
+  const head = await readRangeFromFileOrBuffer(source, 0, 4);
+  if (head.byteLength < 2 || head[0] !== 0x50 || head[1] !== 0x4b) {
+    return { ok: false, error: 'Uploaded payload is not a valid ZIP archive.' };
+  }
+
+  const tailLen = Math.min(opts.sizeBytes, 65536 + 22);
+  const tail = await readRangeFromFileOrBuffer(source, opts.sizeBytes - tailLen, tailLen);
+  let eocdPos = -1;
+  for (let i = tail.byteLength - 22; i >= 0; i--) {
+    if (tail.readUInt32LE(i) === 0x06054b50) {
+      eocdPos = i;
+      break;
+    }
+  }
+  if (eocdPos < 0) {
+    return { ok: false, error: 'Corrupt ZIP archive (missing End-of-Central-Directory).' };
+  }
+
+  const cdSize = tail.readUInt32LE(eocdPos + 12);
+  const cdOffset = tail.readUInt32LE(eocdPos + 16);
+  if (cdSize === 0xffffffff || cdOffset === 0xffffffff || cdOffset + cdSize > opts.sizeBytes || cdSize > 32 * 1024 * 1024) {
+    return { ok: false, error: 'Unsupported or malformed ZIP directory.' };
+  }
+
+  const cd = await readRangeFromFileOrBuffer(source, cdOffset, cdSize);
+  const uniqueStems = new Set<string>();
+  const langCounts: Record<'mr' | 'hi' | 'en', number> = { mr: 0, hi: 0, en: 0 };
+  let manifestMeta: { offset: number; compressedSize: number; method: number } | null = null;
+
+  let ptr = 0;
+  while (ptr + 46 <= cd.byteLength) {
+    if (cd.readUInt32LE(ptr) !== 0x02014b50) break;
+    const method = cd.readUInt16LE(ptr + 10);
+    const compressedSize = cd.readUInt32LE(ptr + 20);
+    const nameLen = cd.readUInt16LE(ptr + 28);
+    const extraLen = cd.readUInt16LE(ptr + 30);
+    const commentLen = cd.readUInt16LE(ptr + 32);
+    const localOffset = cd.readUInt32LE(ptr + 42);
+    if (ptr + 46 + nameLen > cd.byteLength) break;
+
+    const entryName = cd.subarray(ptr + 46, ptr + 46 + nameLen).toString('utf8');
+    const lower = entryName.toLowerCase();
+    if (
+      (lower === 'voice-manifest.json' || lower.endsWith('/voice-manifest.json')) &&
+      compressedSize > 0 &&
+      compressedSize < 2 * 1024 * 1024
+    ) {
+      manifestMeta = { offset: localOffset, compressedSize, method };
+    } else if (!lower.endsWith('/') && SERVER_AUDIO_EXT_RE.test(lower)) {
+      const base = lower.split('/').pop() || lower;
+      const stem = base.replace(SERVER_AUDIO_EXT_RE, '');
+      if (stem && !uniqueStems.has(stem)) {
+        uniqueStems.add(stem);
+        if (stem.endsWith('_hi') || lower.includes('/hi/')) langCounts.hi += 1;
+        else if (stem.endsWith('_en') || lower.includes('/en/')) langCounts.en += 1;
+        else langCounts.mr += 1;
+      }
+    }
+    ptr += 46 + nameLen + extraLen + commentLen;
+  }
+
+  // Optional manifest verification (blocks partial flag & cross-language mismatch)
+  if (manifestMeta) {
+    try {
+      const lfh = await readRangeFromFileOrBuffer(source, manifestMeta.offset, 30);
+      if (lfh.byteLength === 30) {
+        const fnLen = lfh.readUInt16LE(26);
+        const exLen = lfh.readUInt16LE(28);
+        const rawEntry = await readRangeFromFileOrBuffer(
+          source,
+          manifestMeta.offset + 30 + fnLen + exLen,
+          manifestMeta.compressedSize
+        );
+        const jsonBuf =
+          manifestMeta.method === 0
+            ? rawEntry
+            : manifestMeta.method === 8
+            ? zlib.inflateRawSync(rawEntry)
+            : null;
+        if (jsonBuf) {
+          const parsed = JSON.parse(jsonBuf.toString('utf8'));
+          const mMode = typeof parsed?.mode === 'string' ? parsed.mode.toLowerCase() : '';
+          if (parsed?.isPartialUpdate === true || mMode === 'partial') {
+            return {
+              ok: false,
+              error:
+                'Partial audio pack publish is not allowed. Only a complete FULL audio pack for one language can be published.'
+            };
+          }
+          const mLang =
+            typeof parsed?.lang === 'string'
+              ? parsed.lang.trim().toLowerCase()
+              : Array.isArray(parsed?.languages) && parsed.languages.length === 1
+              ? String(parsed.languages[0]).trim().toLowerCase()
+              : '';
+          if (mLang && mLang !== targetLang) {
+            return {
+              ok: false,
+              error: `Language mismatch: ZIP manifest is for ${mLang.toUpperCase()}, not ${targetLang.toUpperCase()}.`
+            };
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const activeLangs = (['mr', 'hi', 'en'] as const).filter((l) => langCounts[l] >= 25);
+  if (activeLangs.length > 1) {
+    return {
+      ok: false,
+      error: `Mixed multi-language ZIP blocked (${activeLangs.map((l) => l.toUpperCase()).join('+')}). Publish one full language pack at a time.`
+    };
+  }
+
+  const minRequired = getServerMinFullClipThreshold(opts.expectedSpeciesCount);
+  if (uniqueStems.size < minRequired) {
+    return {
+      ok: false,
+      error: `Partial audio pack blocked: found ${uniqueStems.size} audio clips (minimum ${minRequired} required for a Full ${targetLang.toUpperCase()} Pack). Only full language audio packs may be published.`
+    };
+  }
+
+  return { ok: true, audioClipCount: uniqueStems.size };
+}
+
 app.get('/api/admin/github-release-status', async (req, res) => {
   if (!verifyAdminBearerToken(req)) {
     return res.status(401).json({ error: 'Admin authentication required' });
@@ -512,21 +724,18 @@ app.get('/api/admin/github-release-status', async (req, res) => {
     }
   };
 
-  const [photos_full, photos_update, audio_mr, audio_hi, audio_en, audio_full, audio_update] =
-    await Promise.all([
-      checkAsset('photos-v1', 'grass-hd-photos-pack.zip'),
-      checkAsset('photos-update-v1', 'grass-hd-photos-update.zip'),
-      checkAsset('audio-mr-v1', 'grass-ai-audio-mr-pack.zip'),
-      checkAsset('audio-hi-v1', 'grass-ai-audio-hi-pack.zip'),
-      checkAsset('audio-en-v1', 'grass-ai-audio-en-pack.zip'),
-      checkAsset('audio-v1', 'grass-ai-audio-pack.zip'),
-      checkAsset('audio-update-v1', 'grass-ai-audio-update.zip')
-    ]);
+  const [photos_full, photos_update, audio_mr, audio_hi, audio_en] = await Promise.all([
+    checkAsset('photos-v1', 'grass-hd-photos-pack.zip'),
+    checkAsset('photos-update-v1', 'grass-hd-photos-update.zip'),
+    checkAsset('audio-mr-v1', 'grass-ai-audio-mr-pack.zip'),
+    checkAsset('audio-hi-v1', 'grass-ai-audio-hi-pack.zip'),
+    checkAsset('audio-en-v1', 'grass-ai-audio-en-pack.zip')
+  ]);
 
   return res.json({
     repo,
     hasServerToken,
-    assets: { photos_full, photos_update, audio_mr, audio_hi, audio_en, audio_full, audio_update }
+    assets: { photos_full, photos_update, audio_mr, audio_hi, audio_en }
   });
 });
 
@@ -544,6 +753,7 @@ interface PendingZipUpload {
   totalChunks: number;
   receivedChunks: number;
   receivedBytes: number;
+  expectedSpeciesCount?: number;
   tempPath: string;
   createdAt: number;
 }
@@ -637,7 +847,7 @@ async function publishZipPayloadToGitHubRelease(opts: {
     'User-Agent': 'FloraGrasslandPench-ReleasePublisher/1.0'
   };
 
-  // 1. Find or create target GitHub Release
+  // 1. Find or create target GitHub Release (strictly scoped to opts.releaseTag ONLY)
   let releaseData: any = null;
   const existingResp = await fetch(
     `https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(opts.releaseTag)}`,
@@ -646,36 +856,64 @@ async function publishZipPayloadToGitHubRelease(opts: {
   if (existingResp.ok) {
     releaseData = await existingResp.json();
   } else if (existingResp.status === 404) {
-    const createResp = await fetch(
-      `https://api.github.com/repos/${owner}/${repo}/releases`,
-      {
-        method: 'POST',
-        headers: { ...ghHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tag_name: opts.releaseTag,
-          name: `Flora and Grassland (Pench) — ${opts.releaseTag}`,
-          body: `Automated offline media pack (${opts.fileName}) published from Flora and Grassland (Pench).`,
-          draft: false,
-          prerelease: false
-        }),
-        signal: AbortSignal.timeout(20_000)
+    // Also check draft/untagged releases list for matching tag_name before creating (avoids 422 collision)
+    try {
+      const listResp = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/releases?per_page=100`,
+        { headers: ghHeaders, signal: AbortSignal.timeout(15_000) }
+      );
+      if (listResp.ok) {
+        const listArr = await listResp.json();
+        if (Array.isArray(listArr)) {
+          const found = listArr.find((r: any) => r?.tag_name === opts.releaseTag);
+          if (found?.id) {
+            releaseData = found;
+          }
+        }
       }
-    );
-    if (!createResp.ok) {
-      const errTxt = await createResp.text().catch(() => '');
-      return {
-        ok: false,
-        status: 424,
-        error: `Could not create GitHub release (${createResp.status}). Check GITHUB_TOKEN permissions.`,
-        detail: errTxt.slice(0, 180)
-      };
+    } catch {}
+
+    if (!releaseData) {
+      const createResp = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/releases`,
+        {
+          method: 'POST',
+          headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tag_name: opts.releaseTag,
+            name: `Flora and Grassland (Pench) — ${opts.releaseTag}`,
+            body: `Full offline media pack (${opts.fileName}) published from Flora and Grassland (Pench).`,
+            draft: false,
+            prerelease: false
+          }),
+          signal: AbortSignal.timeout(20_000)
+        }
+      );
+      if (!createResp.ok) {
+        const errTxt = await createResp.text().catch(() => '');
+        let ghMsg = '';
+        try {
+          ghMsg = JSON.parse(errTxt)?.message || '';
+        } catch {}
+        return {
+          ok: false,
+          status: 424,
+          error: `Could not create GitHub release ${opts.releaseTag} (HTTP ${createResp.status}${ghMsg ? `: ${ghMsg}` : ''}). Ensure token has Contents: Read & Write permission.`,
+          detail: errTxt.slice(0, 180)
+        };
+      }
+      releaseData = await createResp.json();
     }
-    releaseData = await createResp.json();
   } else {
+    const errTxt = await existingResp.text().catch(() => '');
+    let ghMsg = '';
+    try {
+      ghMsg = JSON.parse(errTxt)?.message || '';
+    } catch {}
     return {
       ok: false,
       status: 424,
-      error: `GitHub API returned HTTP ${existingResp.status}. Verify GITHUB_TOKEN has Contents Read & Write access to ${full}.`
+      error: `GitHub API returned HTTP ${existingResp.status}${ghMsg ? `: ${ghMsg}` : ''}. Verify token has Contents: Read & Write access to ${full}.`
     };
   }
 
@@ -684,18 +922,31 @@ async function publishZipPayloadToGitHubRelease(opts: {
     return { ok: false, status: 424, error: 'GitHub release ID missing from API response.' };
   }
 
-  // 2. Delete any previous asset with the same filename so upload never collides
+  // 2. Language-isolated auto-delete of previous published asset(s):
+  //    - For an audio language release (`audio-mr-v1`, `audio-hi-v1`, `audio-en-v1`), delete ALL
+  //      previous `.zip` assets on THIS language release ONLY — NEVER touching other languages!
+  //    - For non-audio releases, delete any previous asset with the exact same filename.
+  const isSingleLangAudioRelease = Boolean(AUDIO_RELEASE_TAG_TO_LANG[opts.releaseTag]);
   const existingAssets = Array.isArray(releaseData?.assets) ? releaseData.assets : [];
-  const matchingAsset = existingAssets.find((a: any) => a?.name === opts.fileName);
-  if (matchingAsset?.id) {
-    await fetch(
-      `https://api.github.com/repos/${owner}/${repo}/releases/assets/${matchingAsset.id}`,
-      {
-        method: 'DELETE',
-        headers: ghHeaders,
-        signal: AbortSignal.timeout(20_000)
+  let deletedOldCount = 0;
+  for (const a of existingAssets) {
+    const assetName = String(a?.name || '');
+    const shouldDelete = isSingleLangAudioRelease
+      ? assetName.toLowerCase().endsWith('.zip') || assetName === opts.fileName
+      : assetName === opts.fileName;
+    if (shouldDelete && a?.id) {
+      const delResp = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/releases/assets/${a.id}`,
+        {
+          method: 'DELETE',
+          headers: ghHeaders,
+          signal: AbortSignal.timeout(20_000)
+        }
+      ).catch(() => null);
+      if (delResp && (delResp.ok || delResp.status === 204 || delResp.status === 404)) {
+        deletedOldCount += 1;
       }
-    ).catch(() => {});
+    }
   }
 
   // 3. Stream ZIP binary directly to uploads.github.com
@@ -711,10 +962,14 @@ async function publishZipPayloadToGitHubRelease(opts: {
   });
 
   if (uploadResult.status < 200 || uploadResult.status >= 300) {
+    let ghMsg = '';
+    try {
+      ghMsg = JSON.parse(uploadResult.bodyText)?.message || '';
+    } catch {}
     return {
       ok: false,
       status: 424,
-      error: `GitHub asset upload failed (HTTP ${uploadResult.status}).`,
+      error: `GitHub asset upload failed (HTTP ${uploadResult.status}${ghMsg ? `: ${ghMsg}` : ''}).`,
       detail: uploadResult.bodyText.slice(0, 180)
     };
   }
@@ -730,10 +985,11 @@ async function publishZipPayloadToGitHubRelease(opts: {
     releaseTag: opts.releaseTag,
     fileName: opts.fileName,
     sizeBytes: opts.sizeBytes,
+    deletedOldCount,
     downloadUrl:
       assetJson?.browser_download_url ||
       `https://github.com/${full}/releases/download/${opts.releaseTag}/${opts.fileName}`
-  };
+  } as any;
 }
 
 // Step 1 of Chunked Upload: initialize session (bypasses Cloud Run 32 MB HTTP 413 limit)
@@ -742,12 +998,12 @@ app.post('/api/admin/publish-github-release/init', async (req, res) => {
     if (!verifyAdminBearerToken(req)) {
       return res.status(401).json({ error: 'Admin authentication required' });
     }
-    const ghToken = getServerGithubToken();
+    const ghToken = resolveAdminGithubToken(req);
     if (!ghToken) {
       return res.status(428).json({
         code: 'GITHUB_TOKEN_MISSING',
         error:
-          'GITHUB_TOKEN is not set in server Secrets yet. Add GITHUB_TOKEN in AI Studio Settings → Secrets, OR use Download and upload the ZIP on GitHub Releases (or run GitHub Actions for photos).'
+          'No GitHub PAT available. Paste your GitHub Personal Access Token (Contents: Read & Write) in the Control Panel, or set GITHUB_TOKEN in AI Studio Settings → Secrets.'
       });
     }
 
@@ -757,7 +1013,14 @@ app.post('/api/admin/publish-github-release/init', async (req, res) => {
     const fileName = String(req.body?.fileName || '').trim();
     const totalBytes = Number(req.body?.totalBytes || 0);
     const totalChunks = Number(req.body?.totalChunks || 0);
+    const expectedSpeciesCount = Number(req.body?.expectedSpeciesCount || 0) || undefined;
 
+    if (releaseTag === 'audio-update-v1' || releaseTag === 'audio-v1') {
+      return res.status(400).json({
+        error:
+          'Partial or mixed audio publishing is disabled. Only a complete FULL audio pack for one specific language (MR, HI, or EN) can be published.'
+      });
+    }
     if (!releaseTag || ALLOWED_RELEASE_TAG_FILES[releaseTag] !== fileName) {
       return res.status(400).json({ error: 'Invalid release tag or filename pairing.' });
     }
@@ -784,6 +1047,7 @@ app.post('/api/admin/publish-github-release/init', async (req, res) => {
       totalChunks,
       receivedChunks: 0,
       receivedBytes: 0,
+      expectedSpeciesCount,
       tempPath,
       createdAt: Date.now()
     });
@@ -850,7 +1114,7 @@ app.post(
   }
 );
 
-// Step 3 of Chunked Upload: stream reassembled ZIP file directly to GitHub Release and delete temp file
+// Step 3 of Chunked Upload: validate FULL language pack, stream ZIP to GitHub Release, delete temp file
 app.post('/api/admin/publish-github-release/complete', async (req, res) => {
   const uploadId = String(req.body?.uploadId || '').trim();
   const session = UUID_RE.test(uploadId) ? pendingZipUploads.get(uploadId) : undefined;
@@ -858,11 +1122,11 @@ app.post('/api/admin/publish-github-release/complete', async (req, res) => {
     if (!verifyAdminBearerToken(req)) {
       return res.status(401).json({ error: 'Admin authentication required' });
     }
-    const ghToken = getServerGithubToken();
+    const ghToken = resolveAdminGithubToken(req);
     if (!ghToken) {
       return res.status(428).json({
         code: 'GITHUB_TOKEN_MISSING',
-        error: 'GITHUB_TOKEN is not set in server Secrets yet.'
+        error: 'No GitHub PAT provided and GITHUB_TOKEN is not set in server Secrets.'
       });
     }
     if (!session) {
@@ -870,6 +1134,16 @@ app.post('/api/admin/publish-github-release/complete', async (req, res) => {
     }
     if (session.receivedChunks !== session.totalChunks || session.receivedBytes !== session.totalBytes) {
       return res.status(400).json({ error: 'Upload incomplete. Please retry publishing.' });
+    }
+
+    const fullPackCheck = await validateFullAudioPackZipOnServer({
+      releaseTag: session.releaseTag,
+      filePath: session.tempPath,
+      sizeBytes: session.receivedBytes,
+      expectedSpeciesCount: session.expectedSpeciesCount
+    });
+    if (!fullPackCheck.ok) {
+      return res.status(400).json({ error: fullPackCheck.error });
     }
 
     const result = await publishZipPayloadToGitHubRelease({
@@ -883,7 +1157,7 @@ app.post('/api/admin/publish-github-release/complete', async (req, res) => {
     if (!result.ok) {
       return res.status(result.status).json({ error: result.error, detail: result.detail });
     }
-    return res.json(result);
+    return res.json({ ...result, audioClipCount: fullPackCheck.audioClipCount });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Failed to publish ZIP to GitHub Release.' });
   } finally {
@@ -907,17 +1181,24 @@ app.post(
         return res.status(401).json({ error: 'Admin authentication required' });
       }
 
-      const ghToken = getServerGithubToken();
+      const ghToken = resolveAdminGithubToken(req);
       if (!ghToken) {
         return res.status(428).json({
           code: 'GITHUB_TOKEN_MISSING',
           error:
-            'GITHUB_TOKEN is not set in server Secrets yet. Add GITHUB_TOKEN in AI Studio Settings → Secrets, OR use Download and upload the ZIP on GitHub Releases.'
+            'No GitHub PAT available. Paste your GitHub Personal Access Token in Control Panel, or set GITHUB_TOKEN in AI Studio Settings → Secrets.'
         });
       }
 
       const releaseTag = String(req.headers['x-release-tag'] || '').trim();
       const fileName = String(req.headers['x-file-name'] || '').trim();
+      const expectedSpeciesCount = Number(req.headers['x-expected-species-count'] || 0) || undefined;
+      if (releaseTag === 'audio-update-v1' || releaseTag === 'audio-v1') {
+        return res.status(400).json({
+          error:
+            'Partial or mixed audio publishing is disabled. Only a complete FULL audio pack for one specific language (MR, HI, or EN) can be published.'
+        });
+      }
       if (!releaseTag || ALLOWED_RELEASE_TAG_FILES[releaseTag] !== fileName) {
         return res.status(400).json({ error: 'Invalid release tag or filename pairing.' });
       }
@@ -925,6 +1206,16 @@ app.post(
       const zipBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       if (zipBuf.byteLength < 22 || zipBuf[0] !== 0x50 || zipBuf[1] !== 0x4b) {
         return res.status(400).json({ error: 'Uploaded payload is not a valid ZIP archive.' });
+      }
+
+      const fullPackCheck = await validateFullAudioPackZipOnServer({
+        releaseTag,
+        buffer: zipBuf,
+        sizeBytes: zipBuf.byteLength,
+        expectedSpeciesCount
+      });
+      if (!fullPackCheck.ok) {
+        return res.status(400).json({ error: fullPackCheck.error });
       }
 
       const result = await publishZipPayloadToGitHubRelease({
@@ -938,7 +1229,7 @@ app.post(
       if (!result.ok) {
         return res.status(result.status).json({ error: result.error, detail: result.detail });
       }
-      return res.json(result);
+      return res.json({ ...result, audioClipCount: fullPackCheck.audioClipCount });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Failed to publish ZIP to GitHub Release.' });
     }
@@ -1366,8 +1657,9 @@ async function buildMergedAudioBankZipToFile(
 ): Promise<{ fileName: string; releaseTag: string; totalClips: number; sizeBytes: number }> {
   migrateLegacyDiskPcmCacheToBank();
   const targetLangs: AudioBankLang[] = langMode === 'all' ? ['mr', 'hi', 'en'] : [langMode];
-  const releaseTag = langMode === 'all' ? 'audio-v1' : `audio-${langMode}-v1`;
-  const fileName = ALLOWED_RELEASE_TAG_FILES[releaseTag];
+  const releaseTag = langMode === 'all' ? 'audio-v1' : AUDIO_LANGUAGE_RELEASE_TAGS[langMode];
+  const fileName =
+    langMode === 'all' ? 'grass-ai-audio-pack.zip' : ALLOWED_RELEASE_TAG_FILES[releaseTag];
 
   const zip = new JSZip();
   const manifestFiles: Array<{
@@ -1588,8 +1880,8 @@ app.get('/api/admin/audio-bank/download/:lang', async (req, res) => {
   }
 });
 
-// 5. ONE-CLICK MERGE + PUBLISH directly from Server Audio Bank -> GitHub Releases!
-// Automatically preserves & merges any clips already published on GitHub for that language!
+// 5. FULL-LANGUAGE-ONLY PUBLISH directly from Server Audio Bank -> GitHub Releases!
+// Strictly rejects partial packs and deletes ONLY previous assets of THAT specific language!
 app.post('/api/admin/audio-bank/publish/:lang', async (req, res) => {
   const lang = String(req.params.lang || '').toLowerCase() as AudioBankLang;
   if (!VALID_BANK_LANGS.has(lang)) {
@@ -1598,16 +1890,18 @@ app.post('/api/admin/audio-bank/publish/:lang', async (req, res) => {
   if (!verifyAdminBearerToken(req)) {
     return res.status(401).json({ error: 'Admin authentication required' });
   }
-  const ghToken = getServerGithubToken();
+  const ghToken = resolveAdminGithubToken(req);
   if (!ghToken) {
     return res.status(428).json({
       code: 'GITHUB_TOKEN_MISSING',
       error:
-        'GITHUB_TOKEN is not set in server Secrets yet. Add GITHUB_TOKEN in AI Studio Settings → Secrets, OR use Download Merged ZIP and upload it on GitHub Releases.'
+        'No GitHub PAT available. Paste your GitHub PAT in the Control Panel or set GITHUB_TOKEN in AI Studio Settings → Secrets.'
     });
   }
 
   const mergeExistingGitHub = req.body?.mergeExistingGitHub !== false;
+  const expectedSpeciesCount = Number(req.body?.expectedSpeciesCount || 0) || undefined;
+  const minRequired = getServerMinFullClipThreshold(expectedSpeciesCount);
   const tmpPath = path.resolve(ZIP_UPLOAD_TMP_DIR, `bank_pub_${lang}_${crypto.randomUUID()}.zip`);
   try {
     let mergedFromGitHub = 0;
@@ -1619,7 +1913,12 @@ app.post('/api/admin/audio-bank/publish/:lang', async (req, res) => {
     const built = await buildMergedAudioBankZipToFile(lang, tmpPath);
     if (built.totalClips === 0) {
       return res.status(400).json({
-        error: `No ${lang.toUpperCase()} Kore clips saved yet. Generate a batch or import partial ZIPs first.`
+        error: `No ${lang.toUpperCase()} clips saved yet. Generate all species clips first.`
+      });
+    }
+    if (built.totalClips < minRequired) {
+      return res.status(400).json({
+        error: `Partial ${lang.toUpperCase()} publish blocked: only ${built.totalClips} clips ready (minimum ${minRequired} required for a Full Pack). Complete all species before publishing.`
       });
     }
 

@@ -1102,7 +1102,8 @@ export async function downloadMergedZipFromServerBank(
 export async function publishMergedLanguageFromServerBank(
   adminBearerToken: string,
   lang: 'mr' | 'hi' | 'en',
-  onStatus?: (msg: string) => void
+  onStatus?: (msg: string) => void,
+  options?: { githubPat?: string; expectedSpeciesCount?: number }
 ): Promise<{
   ok: boolean;
   totalClips: number;
@@ -1115,14 +1116,22 @@ export async function publishMergedLanguageFromServerBank(
   onStatus?.('Step 1/2: Syncing browser Vault clips to Server Audio Bank...');
   await syncBrowserVaultToServerBank(adminBearerToken, null, onStatus);
 
-  onStatus?.(`Step 2/2: Merging & publishing ${lang.toUpperCase()} ZIP directly to GitHub (${releaseTag})...`);
+  onStatus?.(`Step 2/2: Replacing full ${lang.toUpperCase()} pack on GitHub (${releaseTag})...`);
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${adminBearerToken}`,
+    'Content-Type': 'application/json'
+  };
+  const cleanPat = (options?.githubPat || '').trim();
+  if (cleanPat.length >= 10) {
+    headers['X-GitHub-Token'] = cleanPat;
+  }
   const resp = await fetch(`/api/admin/audio-bank/publish/${lang}`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${adminBearerToken}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ mergeExistingGitHub: true })
+    headers,
+    body: JSON.stringify({
+      mergeExistingGitHub: true,
+      expectedSpeciesCount: options?.expectedSpeciesCount
+    })
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
@@ -1141,7 +1150,7 @@ export async function publishMergedLanguageFromServerBank(
     totalClips: Number(data.totalClips || 0),
     mergedFromGitHub: Number(data.mergedFromGitHub || 0),
     releaseTag: data.releaseTag || releaseTag,
-    message: `Published ${data.fileName} live to GitHub ${releaseTag} — ${data.totalClips} clips (${mb} MB)${ghNote}!`,
+    message: `Published full ${lang.toUpperCase()} pack (${data.fileName}) live to GitHub ${releaseTag} — ${data.totalClips} clips (${mb} MB)${ghNote}. Previous ${lang.toUpperCase()} pack replaced.`,
     status: data.status
   };
 }

@@ -954,9 +954,78 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
+        @JavascriptInterface
+        public String getLocalFileInfo(final String relPath) {
+            JSONObject info = new JSONObject();
+            try {
+                File f = resolveConfinedAppDataFile(relPath);
+                boolean exists = f.exists() && f.isFile() && f.length() > 100;
+                info.put("exists", exists);
+                info.put("sizeBytes", exists ? f.length() : 0L);
+                info.put("lastModified", exists ? f.lastModified() : 0L);
+            } catch (Throwable ignored) {
+                try {
+                    info.put("exists", false);
+                    info.put("sizeBytes", 0L);
+                } catch (Throwable ignored2) {}
+            }
+            return info.toString();
+        }
+
+        @JavascriptInterface
+        public boolean deleteLocalStagedFile(final String relPath) {
+            try {
+                File f = resolveConfinedAppDataFile(relPath);
+                return !f.exists() || f.delete();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        /**
+         * Stages a backup ZIP file selected by the publisher in small base64 chunks into confined
+         * app storage so arbitrary downloaded ZIPs can be streamed to GitHub via native HttpURLConnection
+         * without WebView CORS errors or memory crashes.
+         */
+        @JavascriptInterface
+        public void stageUploadZipChunk(
+            final String requestId,
+            final String stagedRelPath,
+            final String base64Chunk,
+            final boolean append
+        ) {
+            nativeBridgeExecutor.execute(() -> {
+                JSONObject res = new JSONObject();
+                try {
+                    if (stagedRelPath == null || !stagedRelPath.startsWith("upload_staging/")) {
+                        throw new SecurityException("Staged upload path must reside under upload_staging/");
+                    }
+                    File dest = resolveConfinedAppDataFile(stagedRelPath);
+                    File parent = dest.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    byte[] raw = android.util.Base64.decode(base64Chunk == null ? "" : base64Chunk, android.util.Base64.DEFAULT);
+                    try (FileOutputStream fos = new FileOutputStream(dest, append)) {
+                        fos.write(raw);
+                        fos.flush();
+                    }
+                    res.put("ok", true);
+                    res.put("sizeBytes", dest.length());
+                } catch (Throwable err) {
+                    try {
+                        res.put("ok", false);
+                        res.put("error", err.getMessage() != null ? err.getMessage() : "Could not stage ZIP chunk");
+                    } catch (Throwable ignored) {}
+                } finally {
+                    dispatchBridgeResult(requestId, res);
+                }
+            });
+        }
+
         /**
          * Option 2 (Direct from APK): Streams a local ZIP file directly to GitHub Releases
          * using an Admin-entered PAT (never hardcoded, never logged, strict host allowlist).
+         * Language-isolated: when uploading to audio-mr-v1 / audio-hi-v1 / audio-en-v1,
+         * deletes ALL previous .zip assets on THAT language release ONLY before uploading.
          */
         @JavascriptInterface
         public void uploadLocalZipToGitHubRelease(
@@ -983,6 +1052,9 @@ public class MainActivity extends BridgeActivity {
                     }
                     if (!cleanTag.matches("^[a-zA-Z0-9._-]+$")) {
                         throw new IllegalArgumentException("Invalid release tag format");
+                    }
+                    if ("audio-update-v1".equals(cleanTag) || "audio-v1".equals(cleanTag)) {
+                        throw new IllegalArgumentException("Partial or mixed audio publishing is disabled. Publish a full language pack (audio-mr-v1, audio-hi-v1, or audio-en-v1).");
                     }
                     if (!cleanAsset.matches("^[a-zA-Z0-9._-]+\\\\.zip$")) {
                         throw new IllegalArgumentException("Invalid ZIP asset filename");
@@ -1014,45 +1086,77 @@ public class MainActivity extends BridgeActivity {
                     String tagBody = readHttpResponseString(tagConn);
                     tagConn.disconnect();
 
-                    JSONObject releaseJson;
+                    JSONObject releaseJson = null;
                     if (tagStatus == 200) {
                         releaseJson = new JSONObject(tagBody);
                     } else if (tagStatus == 404) {
-                        dispatchBridgeProgress(requestId, 10, "Creating release " + cleanTag + "...");
-                        URL createUrl = new URL("https://api.github.com/repos/" + cleanRepo + "/releases");
-                        HttpURLConnection createConn = (HttpURLConnection) createUrl.openConnection();
-                        createConn.setRequestMethod("POST");
-                        createConn.setDoOutput(true);
-                        createConn.setConnectTimeout(15000);
-                        createConn.setReadTimeout(20000);
-                        createConn.setRequestProperty("Authorization", authHeader);
-                        createConn.setRequestProperty("Accept", "application/vnd.github+json");
-                        createConn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-                        createConn.setRequestProperty("Content-Type", "application/json");
-                        createConn.setRequestProperty("User-Agent", "Pench-Atlas-Android");
+                        // Scan existing releases (including drafts) to avoid 422 tag collision
+                        try {
+                            URL listUrl = new URL("https://api.github.com/repos/" + cleanRepo + "/releases?per_page=100");
+                            HttpURLConnection listConn = (HttpURLConnection) listUrl.openConnection();
+                            listConn.setRequestMethod("GET");
+                            listConn.setConnectTimeout(15000);
+                            listConn.setReadTimeout(20000);
+                            listConn.setRequestProperty("Authorization", authHeader);
+                            listConn.setRequestProperty("Accept", "application/vnd.github+json");
+                            listConn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                            listConn.setRequestProperty("User-Agent", "Pench-Atlas-Android");
+                            int listStatus = listConn.getResponseCode();
+                            String listBody = readHttpResponseString(listConn);
+                            listConn.disconnect();
+                            if (listStatus == 200) {
+                                JSONArray rels = new JSONArray(listBody);
+                                for (int rIdx = 0; rIdx < rels.length(); rIdx++) {
+                                    JSONObject candidate = rels.optJSONObject(rIdx);
+                                    if (candidate != null && cleanTag.equals(candidate.optString("tag_name", ""))) {
+                                        releaseJson = candidate;
+                                        break;
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {}
 
-                        JSONObject createPayload = new JSONObject();
-                        createPayload.put("tag_name", cleanTag);
-                        createPayload.put("name", releaseTitle != null && !releaseTitle.isEmpty() ? releaseTitle : cleanTag);
-                        createPayload.put("body", releaseNotes != null ? releaseNotes : "Published from Pench Atlas Admin.");
-                        createPayload.put("draft", false);
-                        createPayload.put("prerelease", false);
+                        if (releaseJson == null) {
+                            dispatchBridgeProgress(requestId, 10, "Creating release " + cleanTag + "...");
+                            URL createUrl = new URL("https://api.github.com/repos/" + cleanRepo + "/releases");
+                            HttpURLConnection createConn = (HttpURLConnection) createUrl.openConnection();
+                            createConn.setRequestMethod("POST");
+                            createConn.setDoOutput(true);
+                            createConn.setConnectTimeout(15000);
+                            createConn.setReadTimeout(20000);
+                            createConn.setRequestProperty("Authorization", authHeader);
+                            createConn.setRequestProperty("Accept", "application/vnd.github+json");
+                            createConn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                            createConn.setRequestProperty("Content-Type", "application/json");
+                            createConn.setRequestProperty("User-Agent", "Pench-Atlas-Android");
 
-                        byte[] bodyBytes = createPayload.toString().getBytes(StandardCharsets.UTF_8);
-                        try (OutputStream os = createConn.getOutputStream()) {
-                            os.write(bodyBytes);
+                            JSONObject createPayload = new JSONObject();
+                            createPayload.put("tag_name", cleanTag);
+                            createPayload.put("name", releaseTitle != null && !releaseTitle.isEmpty() ? releaseTitle : cleanTag);
+                            createPayload.put("body", releaseNotes != null ? releaseNotes : "Full language audio pack published from Pench Atlas Admin.");
+                            createPayload.put("draft", false);
+                            createPayload.put("prerelease", false);
+
+                            byte[] bodyBytes = createPayload.toString().getBytes(StandardCharsets.UTF_8);
+                            try (OutputStream os = createConn.getOutputStream()) {
+                                os.write(bodyBytes);
+                            }
+                            int createStatus = createConn.getResponseCode();
+                            String createResp = readHttpResponseString(createConn);
+                            createConn.disconnect();
+                            if (createStatus < 200 || createStatus >= 300) {
+                                String ghMsg = "";
+                                try { ghMsg = new JSONObject(createResp).optString("message", ""); } catch (Throwable ignored) {}
+                                throw new IllegalStateException("GitHub release create failed (HTTP " + createStatus + (ghMsg.isEmpty() ? "" : ": " + ghMsg) + ")");
+                            }
+                            releaseJson = new JSONObject(createResp);
                         }
-                        int createStatus = createConn.getResponseCode();
-                        String createResp = readHttpResponseString(createConn);
-                        createConn.disconnect();
-                        if (createStatus < 200 || createStatus >= 300) {
-                            throw new IllegalStateException("GitHub release create failed (HTTP " + createStatus + ")");
-                        }
-                        releaseJson = new JSONObject(createResp);
                     } else if (tagStatus == 401 || tagStatus == 403) {
                         throw new IllegalStateException("GitHub token unauthorized (HTTP " + tagStatus + "). Ensure Contents: Read & Write permission.");
                     } else {
-                        throw new IllegalStateException("GitHub release lookup failed (HTTP " + tagStatus + ")");
+                        String ghMsg = "";
+                        try { ghMsg = new JSONObject(tagBody).optString("message", ""); } catch (Throwable ignored) {}
+                        throw new IllegalStateException("GitHub release lookup failed (HTTP " + tagStatus + (ghMsg.isEmpty() ? "" : ": " + ghMsg) + ")");
                     }
 
                     long releaseId = releaseJson.optLong("id", 0L);
@@ -1060,15 +1164,22 @@ public class MainActivity extends BridgeActivity {
                         throw new IllegalStateException("Invalid GitHub release ID returned");
                     }
 
-                    // 2. Delete existing asset with identical name before replacing
+                    // 2. Language-isolated auto-delete: remove ALL previous .zip assets attached to THIS release ONLY
+                    boolean isSingleLangAudio = "audio-mr-v1".equals(cleanTag) || "audio-hi-v1".equals(cleanTag) || "audio-en-v1".equals(cleanTag);
                     JSONArray assets = releaseJson.optJSONArray("assets");
+                    int deletedOldCount = 0;
                     if (assets != null) {
                         for (int i = 0; i < assets.length(); i++) {
                             JSONObject a = assets.optJSONObject(i);
-                            if (a != null && cleanAsset.equals(a.optString("name", ""))) {
+                            if (a == null) continue;
+                            String existingName = a.optString("name", "");
+                            boolean shouldDelete = isSingleLangAudio
+                                ? (existingName.toLowerCase(Locale.US).endsWith(".zip") || cleanAsset.equals(existingName))
+                                : cleanAsset.equals(existingName);
+                            if (shouldDelete) {
                                 long assetId = a.optLong("id", 0L);
                                 if (assetId > 0L) {
-                                    dispatchBridgeProgress(requestId, 15, "Replacing existing " + cleanAsset + "...");
+                                    dispatchBridgeProgress(requestId, 14, "Deleting old " + existingName + " on " + cleanTag + "...");
                                     URL delUrl = new URL("https://api.github.com/repos/" + cleanRepo + "/releases/assets/" + assetId);
                                     HttpURLConnection delConn = (HttpURLConnection) delUrl.openConnection();
                                     delConn.setRequestMethod("DELETE");
@@ -1078,14 +1189,17 @@ public class MainActivity extends BridgeActivity {
                                     delConn.setRequestProperty("Accept", "application/vnd.github+json");
                                     delConn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
                                     delConn.setRequestProperty("User-Agent", "Pench-Atlas-Android");
-                                    delConn.getResponseCode();
+                                    int delCode = delConn.getResponseCode();
                                     delConn.disconnect();
+                                    if (delCode == 204 || delCode == 200 || delCode == 404) {
+                                        deletedOldCount++;
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // 3. Stream local ZIP directly to uploads.github.com (0 RAM spike)
+                    // 3. Stream local ZIP directly to uploads.github.com (0 RAM spike, 0 CORS)
                     String encodedName = URLEncoder.encode(cleanAsset, "UTF-8");
                     URL uploadUrl = new URL(
                         "https://uploads.github.com/repos/" + cleanRepo + "/releases/" + releaseId + "/assets?name=" + encodedName
@@ -1100,7 +1214,7 @@ public class MainActivity extends BridgeActivity {
                     upConn.setDoOutput(true);
                     upConn.setFixedLengthStreamingMode(totalBytes);
                     upConn.setConnectTimeout(20000);
-                    upConn.setReadTimeout(180000);
+                    upConn.setReadTimeout(240000);
                     upConn.setRequestProperty("Authorization", authHeader);
                     upConn.setRequestProperty("Accept", "application/vnd.github+json");
                     upConn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
@@ -1109,7 +1223,7 @@ public class MainActivity extends BridgeActivity {
 
                     long sentBytes = 0L;
                     int lastReportedPct = 18;
-                    dispatchBridgeProgress(requestId, 18, "Uploading " + cleanAsset + " to GitHub...");
+                    dispatchBridgeProgress(requestId, 18, "Uploading " + cleanAsset + " to GitHub (" + cleanTag + ")...");
                     try (InputStream fis = new BufferedInputStream(new FileInputStream(zipFile));
                          OutputStream os = upConn.getOutputStream()) {
                         byte[] buf = new byte[32768];
@@ -1131,7 +1245,9 @@ public class MainActivity extends BridgeActivity {
                     upConn.disconnect();
 
                     if (upStatus < 200 || upStatus >= 300) {
-                        throw new IllegalStateException("GitHub asset upload failed (HTTP " + upStatus + ")");
+                        String ghMsg = "";
+                        try { ghMsg = new JSONObject(upBody).optString("message", ""); } catch (Throwable ignored) {}
+                        throw new IllegalStateException("GitHub asset upload failed (HTTP " + upStatus + (ghMsg.isEmpty() ? "" : ": " + ghMsg) + ")");
                     }
 
                     String downloadUrl = "https://github.com/" + cleanRepo + "/releases/download/" + cleanTag + "/" + cleanAsset;
@@ -1141,12 +1257,13 @@ public class MainActivity extends BridgeActivity {
                         if (!browserUrl.isEmpty()) downloadUrl = browserUrl;
                     } catch (Throwable ignored) {}
 
-                    dispatchBridgeProgress(requestId, 100, "Published live to GitHub!");
+                    dispatchBridgeProgress(requestId, 100, "Published live to GitHub (" + cleanTag + ")!");
                     res.put("ok", true);
                     res.put("downloadUrl", downloadUrl);
                     res.put("sizeBytes", totalBytes);
                     res.put("tag", cleanTag);
                     res.put("assetName", cleanAsset);
+                    res.put("deletedOldCount", deletedOldCount);
                 } catch (Throwable err) {
                     try {
                         res.put("ok", false);
@@ -1623,6 +1740,8 @@ function updateAndroidManifest() {
         updated += `\n        ${name}="${value}"`;
       }
     };
+    ensureAttr('android:icon', '@mipmap/ic_launcher');
+    ensureAttr('android:roundIcon', '@mipmap/ic_launcher_round');
     ensureAttr('android:hardwareAccelerated', 'true');
     ensureAttr('android:largeHeap', 'true');
     ensureAttr('android:usesCleartextTraffic', 'false');
@@ -1703,6 +1822,7 @@ function updateStylesAndStrings() {
         <item name="android:background">#061810</item>
         <item name="android:windowBackground">#061810</item>
         <item name="windowSplashScreenBackground">#061810</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>
@@ -1727,13 +1847,47 @@ function updateStylesAndStrings() {
         <item name="android:background">#061810</item>
         <item name="android:windowBackground">#061810</item>
         <item name="windowSplashScreenBackground">#061810</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>
 `;
   fs.writeFileSync(stylesV28Path, stylesV28Xml, 'utf8');
-  console.log('✅ Configured strings.xml, values/styles.xml, and values-v28/styles.xml');
+
+  // 4. Neutralize Capacitor's default vector launcher XMLs so Android 8-16 ALWAYS uses our Pench Flora mipmap PNGs
+  const resDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res');
+  for (const rel of [
+    'drawable/ic_launcher_foreground.xml',
+    'drawable-v24/ic_launcher_foreground.xml',
+    'drawable/ic_launcher_background.xml',
+    'drawable-v24/ic_launcher_background.xml'
+  ]) {
+    const full = path.join(resDir, rel);
+    if (fs.existsSync(full)) {
+      fs.unlinkSync(full);
+    }
+  }
+  const hasCustomFgPng = fs.existsSync(path.join(resDir, 'mipmap-xxxhdpi', 'ic_launcher_foreground.png'));
+  if (hasCustomFgPng) {
+    const anydpiDir = path.join(resDir, 'mipmap-anydpi-v26');
+    ensureDir(anydpiDir);
+    const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+`;
+    fs.writeFileSync(path.join(anydpiDir, 'ic_launcher.xml'), adaptiveXml, 'utf8');
+    fs.writeFileSync(path.join(anydpiDir, 'ic_launcher_round.xml'), adaptiveXml, 'utf8');
+    fs.writeFileSync(
+      path.join(valuesDir, 'ic_launcher_background.xml'),
+      `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#061810</color>\n</resources>\n`,
+      'utf8'
+    );
+  }
+
+  console.log('✅ Configured strings.xml, values/styles.xml, values-v28/styles.xml, and adaptive launcher XMLs');
 }
 
 function updateVariablesGradle() {

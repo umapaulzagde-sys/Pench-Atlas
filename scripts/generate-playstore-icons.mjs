@@ -7,7 +7,7 @@ const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const TMP_DIR = path.join(ROOT, '.tmp-icon-gen');
 const SCREENSHOTS_DIR = path.join(PUBLIC_DIR, 'screenshots');
-const CUSTOM_LOGO_PATH = path.join(PUBLIC_DIR, 'assets/aistudio/Gallery_1795653336761_4f76919b.png');
+const CUSTOM_LOGO_PATH = path.join(PUBLIC_DIR, 'assets/aistudio/Flora-and-Grassland-Pench-Logo_4f76919b.png');
 
 fs.mkdirSync(TMP_DIR, { recursive: true });
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });

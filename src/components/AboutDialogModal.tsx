@@ -27,7 +27,10 @@ import {
   RefreshCw,
   AlertCircle,
   Layers,
-  FolderUp
+  FolderUp,
+  FileText,
+  Upload,
+  ShieldAlert
 } from 'lucide-react';
 import { GrassSpecies, Language } from '../types';
 import { PenchTigerReserveLogo } from './PenchTigerReserveLogo';
@@ -93,15 +96,28 @@ import { extractAudioZipBuffer, extractPhotoZipBuffer } from '../services/native
 import {
   ApkAudioPackProgress,
   ApkGeneratedAudioZipInfo,
+  checkExistingApkGeneratedZip,
   clearApkRecordedHistory,
   DEFAULT_GITHUB_REPO,
   generatePhoneAudioPackOnApk,
   getApkRecordedSpeciesCount,
+  getLanguageAudioPackMeta,
   hasNativeApkAudioPackBridge,
+  hasNativeBackupZipUploaderBridge,
+  publishFullLanguageBackupZipToGitHub,
   publishLocalApkZipToGitHubDirect,
-  publishZipBlobToGitHubDirect,
   saveApkZipToDownloads
 } from '../services/apkDirectPackPublisher';
+import {
+  FullPackValidationResult,
+  getMinFullPackClipCount,
+  validateFullLanguageAudioZip
+} from '../utils/zipInspector';
+import {
+  downloadPublisherAppLogo,
+  downloadPublisherBrochure,
+  downloadPublisherFeatureGraphic
+} from '../utils/publisherAssetDownloader';
 
 interface AboutDialogModalProps {
   allSpecies: GrassSpecies[];
@@ -255,14 +271,69 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
   const [apkGithubPat, setApkGithubPat] = useState('');
   const [showApkGithubPat, setShowApkGithubPat] = useState(false);
 
+  // Publisher Brand Kit Downloads (App Logo, Official Brochure, Feature Graphic)
+  const [brandDownloadBusy, setBrandDownloadBusy] = useState<'logo' | 'brochure' | 'banner' | null>(null);
+  const [brandDownloadMsg, setBrandDownloadMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Backup Full Audio ZIP -> GitHub Uploader (Works on both Desktop Web & Android APK; Full Pack Only)
+  const backupZipInputRef = useRef<HTMLInputElement>(null);
+  const [backupUploadLang, setBackupUploadLang] = useState<Language>('mr');
+  const [backupUploadFile, setBackupUploadFile] = useState<File | null>(null);
+  const [backupValidation, setBackupValidation] = useState<FullPackValidationResult | null>(null);
+  const [backupValidating, setBackupValidating] = useState(false);
+  const [backupUploading, setBackupUploading] = useState(false);
+  const [backupUploadPct, setBackupUploadPct] = useState(0);
+  const [backupUploadMsg, setBackupUploadMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const minFullPackClips = getMinFullPackClipCount(allSpecies.length);
+
   useEffect(() => {
     setApkRecordedCount(getApkRecordedSpeciesCount(apkAudioLang));
-  }, [apkAudioLang]);
+    if (stage === 'admin' && !canExportPacks) {
+      setApkGeneratedZip(checkExistingApkGeneratedZip(apkAudioLang, allSpecies.length));
+    }
+  }, [apkAudioLang, stage, canExportPacks, allSpecies.length]);
+
+  useEffect(() => {
+    let active = true;
+    if (!backupUploadFile) {
+      setBackupValidation(null);
+      setBackupValidating(false);
+      return;
+    }
+    setBackupValidating(true);
+    setBackupUploadMsg(null);
+    void validateFullLanguageAudioZip(
+      backupUploadFile,
+      backupUploadLang,
+      allSpecies.length,
+      backupUploadFile.name
+    )
+      .then((res) => {
+        if (active) setBackupValidation(res);
+      })
+      .catch(() => {
+        if (active) {
+          setBackupValidation(null);
+          setBackupUploadMsg({ ok: false, text: 'Could not read selected ZIP file.' });
+        }
+      })
+      .finally(() => {
+        if (active) setBackupValidating(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [backupUploadFile, backupUploadLang, allSpecies.length]);
 
   useEffect(() => {
     if (stage !== 'admin') {
       setApkGithubPat('');
       setShowApkGithubPat(false);
+      setBackupUploadFile(null);
+      setBackupValidation(null);
+      setBackupUploadMsg(null);
+      setBrandDownloadMsg(null);
     }
   }, [stage]);
 
@@ -272,6 +343,137 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
       setApkGithubPat('');
     };
   }, []);
+
+  const handleDownloadPublisherAsset = async (kind: 'logo' | 'brochure' | 'banner') => {
+    if (brandDownloadBusy) return;
+    setBrandDownloadBusy(kind);
+    setBrandDownloadMsg({
+      ok: true,
+      text:
+        kind === 'brochure'
+          ? 'Rendering high-resolution Publisher Brochure PNG...'
+          : kind === 'logo'
+          ? 'Preparing App Logo PNG...'
+          : 'Preparing Feature Banner PNG...'
+    });
+    try {
+      const res =
+        kind === 'logo'
+          ? await downloadPublisherAppLogo()
+          : kind === 'brochure'
+          ? await downloadPublisherBrochure(allSpecies)
+          : await downloadPublisherFeatureGraphic();
+      const label =
+        kind === 'logo'
+          ? 'App Logo PNG'
+          : kind === 'brochure'
+          ? 'Official App Brochure PNG'
+          : 'Feature Banner PNG';
+      if (res.status === 'failed') {
+        setBrandDownloadMsg({
+          ok: false,
+          text: `Could not save ${label}. Please check storage permissions and retry.`
+        });
+      } else if (res.status === 'saved_native') {
+        setBrandDownloadMsg({
+          ok: true,
+          text: `Saved ${label} to Documents/PenchFloraAtlas/exports/`
+        });
+      } else {
+        setBrandDownloadMsg({
+          ok: true,
+          text: `Downloaded ${label} cleanly.`
+        });
+      }
+    } catch (err: any) {
+      setBrandDownloadMsg({
+        ok: false,
+        text: err?.message || 'Could not download publisher asset.'
+      });
+    } finally {
+      setBrandDownloadBusy(null);
+    }
+  };
+
+  const handleBackupZipPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    e.target.value = '';
+    if (!file) return;
+    setBackupUploadFile(file);
+    setBackupUploadPct(0);
+    setBackupUploadMsg(null);
+  };
+
+  const handleUploadBackupZipToGitHub = async () => {
+    if (backupUploading || !backupUploadFile) return;
+    if (!backupValidation?.ok) {
+      setBackupUploadMsg({
+        ok: false,
+        text:
+          backupValidation?.reason ||
+          'Only a complete FULL audio pack for the selected language can be uploaded.'
+      });
+      return;
+    }
+
+    const hasPat = apkGithubPat.trim().length >= 10;
+    if (!adminBearerToken && !hasPat) {
+      setBackupUploadMsg({
+        ok: false,
+        text: 'Paste your GitHub PAT (Contents: Read & Write) above first to publish.'
+      });
+      return;
+    }
+    if (!canExportPacks && !adminBearerToken && !hasNativeBackupZipUploaderBridge()) {
+      setBackupUploadMsg({
+        ok: false,
+        text: 'Rebuild the APK via GitHub Actions once to enable direct backup ZIP upload from Android.'
+      });
+      return;
+    }
+
+    const langCfg = getLanguageAudioPackMeta(backupUploadLang);
+    setBackupUploading(true);
+    setBackupUploadPct(4);
+    setBackupUploadMsg({
+      ok: true,
+      text: `Uploading Full ${langCfg.label} Audio Pack to GitHub (${langCfg.releaseTag})...`
+    });
+    try {
+      const res = await publishFullLanguageBackupZipToGitHub({
+        fileOrBlob: backupUploadFile,
+        fileName: backupUploadFile.name,
+        lang: backupUploadLang,
+        totalSpeciesCount: allSpecies.length,
+        adminBearerToken,
+        githubPat: apkGithubPat,
+        repo: DEFAULT_GITHUB_REPO,
+        onProgress: (pct, detail) => {
+          setBackupUploadPct(pct);
+          setBackupUploadMsg({ ok: true, text: detail });
+        }
+      });
+      setBackupUploadPct(100);
+      const replaceNote =
+        res.deletedOldCount > 0
+          ? ` Previous ${langCfg.label} pack (${res.deletedOldCount}) auto-deleted & replaced.`
+          : '';
+      setBackupUploadMsg({
+        ok: true,
+        text: `Published live! ${res.assetName} (${res.audioClipCount} clips · ${formatMb(res.sizeBytes)}) on ${res.tag}.${replaceNote} Other languages were not touched.`
+      });
+      if (canExportPacks && adminBearerToken) {
+        void refreshReleaseStatus(adminBearerToken);
+      }
+    } catch (err: any) {
+      setBackupUploadMsg({
+        ok: false,
+        text: err?.message || 'GitHub upload failed. Check token permissions and network.'
+      });
+    } finally {
+      setBackupUploading(false);
+    }
+  };
 
   const handleStartApkPhoneAudioPack = async () => {
     if (apkGenRunning) return;
@@ -330,10 +532,17 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
 
   const handleDirectPublishApkZipToGitHub = async () => {
     if (!apkGeneratedZip || apkActionBusy) return;
+    if (!apkGeneratedZip.isFullPack || apkGeneratedZip.fileCount < minFullPackClips) {
+      setApkActionMsg({
+        ok: false,
+        text: `Partial audio publish is blocked. Generated ZIP has ${apkGeneratedZip.fileCount}/${allSpecies.length} clips (minimum ${minFullPackClips} required for Full ${apkGeneratedZip.lang.toUpperCase()} Pack). Record all remaining species first.`
+      });
+      return;
+    }
     if (apkGithubPat.trim().length < 10) {
       setApkActionMsg({
         ok: false,
-        text: 'Enter your GitHub Personal Access Token (Contents: Read & Write) above first.'
+        text: 'Enter your GitHub Personal Access Token (Contents: Read & Write) below first.'
       });
       return;
     }
@@ -341,7 +550,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
     setApkUploadPercent(5);
     setApkActionMsg({
       ok: true,
-      text: `Publishing ${apkGeneratedZip.assetName} to ${DEFAULT_GITHUB_REPO} (${apkGeneratedZip.releaseTag})...`
+      text: `Publishing Full ${apkGeneratedZip.assetName} to ${DEFAULT_GITHUB_REPO} (${apkGeneratedZip.releaseTag})...`
     });
     try {
       const langTitle =
@@ -355,8 +564,8 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
         repo: DEFAULT_GITHUB_REPO,
         tag: apkGeneratedZip.releaseTag,
         assetName: apkGeneratedZip.assetName,
-        releaseTitle: `Pench Atlas Offline Voice Pack — ${langTitle}`,
-        releaseNotes: `Compact 24 kbps AAC offline voice pack (${apkGeneratedZip.fileCount} species clips) published directly from Pench Atlas Admin.`,
+        releaseTitle: `Pench Atlas Full Voice Pack — ${langTitle}`,
+        releaseNotes: `Complete full ${langTitle} 24 kbps AAC offline voice pack (${apkGeneratedZip.fileCount} species clips) published directly from Pench Atlas Admin.`,
         githubPat: apkGithubPat,
         onProgress: (pct, detail) => {
           setApkUploadPercent(pct);
@@ -364,9 +573,13 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
         }
       });
       setApkUploadPercent(100);
+      const replacedText =
+        res.deletedOldCount && res.deletedOldCount > 0
+          ? ` Old ${langTitle} pack auto-deleted & replaced.`
+          : '';
       setApkActionMsg({
         ok: true,
-        text: `Published live! ${res.assetName} (${formatMb(res.sizeBytes)}) is now live on GitHub Release ${res.tag}.`
+        text: `Published live! ${res.assetName} (${formatMb(res.sizeBytes)}) is now live on ${res.tag}.${replacedText} Other languages were not touched.`
       });
     } catch (err: any) {
       setApkActionMsg({
@@ -616,11 +829,24 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
       setVaultPackMsg('Lock and unlock Admin Panel in desktop preview to publish.');
       return;
     }
+    const bankCount = serverBankStatus?.byLang?.[lang]?.count || 0;
+    if (bankCount < minFullPackClips) {
+      setVaultPackMsg(
+        `Partial publish blocked: ${lang.toUpperCase()} bank has ${bankCount}/${allSpecies.length} clips (minimum ${minFullPackClips} required for a Full Pack).`
+      );
+      return;
+    }
     setIsPackingVault(true);
-    setVaultPackMsg(`Merging & publishing ${lang.toUpperCase()} pack to GitHub...`);
+    setVaultPackMsg(`Publishing FULL ${lang.toUpperCase()} pack to GitHub (replacing old ${lang.toUpperCase()} only)...`);
     try {
-      const res = await publishMergedLanguageFromServerBank(adminBearerToken, lang, (msg) =>
-        setVaultPackMsg(msg)
+      const res = await publishMergedLanguageFromServerBank(
+        adminBearerToken,
+        lang,
+        (msg) => setVaultPackMsg(msg),
+        {
+          githubPat: apkGithubPat,
+          expectedSpeciesCount: allSpecies.length
+        }
       );
       setVaultPackMsg(res.message);
       if (res.status) setServerBankStatus(res.status);
@@ -761,19 +987,31 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
 
   const handlePublishSavedZip = async (slot: ExportedZipSlot) => {
     if (activeZipAction) return;
+
+    // Strict Full-Pack-Only rule for Audio
+    if (slot === 'audio_update' || slot === 'audio_full') {
+      setSlotFeedback(
+        slot,
+        false,
+        'Partial or mixed audio publishing is disabled. Publish a full single-language pack (MR, HI, or EN) only.'
+      );
+      return;
+    }
+
     const hasMemoryPat = apkGithubPat.trim().length >= 10;
     if (!adminBearerToken && !hasMemoryPat) {
       setSlotFeedback(
         slot,
         false,
         canExportPacks
-          ? 'Lock and unlock again in desktop preview to publish.'
-          : 'Enter your optional Admin GitHub PAT in the Audio tab first to publish directly from APK.'
+          ? 'Lock and unlock again in desktop preview or paste a GitHub PAT above to publish.'
+          : 'Enter your Admin GitHub PAT in the Audio tab first to publish directly from APK.'
       );
       return;
     }
+
     setActiveZipAction({ slot, action: 'publish' });
-    setSlotFeedback(slot, true, 'Preparing upload...');
+    setSlotFeedback(slot, true, 'Validating & preparing upload...');
     try {
       const rec = await getSavedExportedZip(slot);
       if (!rec) {
@@ -781,30 +1019,55 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
         return;
       }
 
-      // Option 2 (Direct from APK via memory-only Admin GitHub PAT)
-      if (!adminBearerToken && hasMemoryPat) {
-        await publishZipBlobToGitHubDirect({
-          blob: rec.blob,
-          repo: DEFAULT_GITHUB_REPO,
-          tag: rec.releaseTag,
-          assetName: rec.filename,
-          releaseTitle: `Pench Atlas Pack (${rec.releaseTag})`,
+      // Single-language Full Audio Slots (MR / HI / EN) -> unified validated pipeline (works on Web & APK, 0 CORS!)
+      if (slot === 'audio_mr' || slot === 'audio_hi' || slot === 'audio_en') {
+        const slotLang: Language = slot === 'audio_hi' ? 'hi' : slot === 'audio_en' ? 'en' : 'mr';
+        const res = await publishFullLanguageBackupZipToGitHub({
+          fileOrBlob: rec.blob,
+          fileName: rec.filename,
+          lang: slotLang,
+          totalSpeciesCount: allSpecies.length,
+          adminBearerToken,
           githubPat: apkGithubPat,
-          onProgress: (msg) => setSlotFeedback(slot, true, msg)
+          repo: DEFAULT_GITHUB_REPO,
+          onProgress: (_pct, detail) => setSlotFeedback(slot, true, detail)
         });
-        setSlotFeedback(slot, true, `Published live to GitHub (${rec.releaseTag})!`);
+        const replaceNote =
+          res.deletedOldCount > 0
+            ? ` Previous ${slotLang.toUpperCase()} pack replaced; other languages untouched.`
+            : '';
+        setSlotFeedback(
+          slot,
+          true,
+          `Published live (${res.audioClipCount} clips) on ${res.tag}!${replaceNote}`
+        );
+        if (canExportPacks && adminBearerToken) {
+          void refreshReleaseStatus(adminBearerToken);
+        }
+        return;
+      }
+
+      // Photo Packs -> Server-proxied chunked upload (Desktop Web Preview)
+      if (!adminBearerToken) {
+        setSlotFeedback(slot, false, 'Photo ZIP publishing requires desktop web preview.');
         return;
       }
 
       const CHUNK_SIZE = 6 * 1024 * 1024; // 6 MB per chunk (safely below 32 MB proxy limit)
       const totalBytes = rec.blob.size;
       const totalChunks = Math.max(1, Math.ceil(totalBytes / CHUNK_SIZE));
+      const baseHeaders: Record<string, string> = {
+        Authorization: `Bearer ${adminBearerToken}`
+      };
+      if (hasMemoryPat) {
+        baseHeaders['X-GitHub-Token'] = apkGithubPat.trim();
+      }
 
       // 1. Initialize server upload session
       const initResp = await fetch('/api/admin/publish-github-release/init', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${adminBearerToken}`,
+          ...baseHeaders,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
@@ -821,7 +1084,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
           false,
           initData?.error ||
             (initResp.ok
-              ? 'Server is still starting or GITHUB_TOKEN is missing in Secrets. Wait 5 seconds, refresh, and try again.'
+              ? 'Server is still starting or GITHUB_TOKEN is missing in Secrets. Paste a PAT or retry in 5 seconds.'
               : `Upload init failed (HTTP ${initResp.status}).`)
         );
         return;
@@ -848,7 +1111,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
           const chunkResp = await fetch('/api/admin/publish-github-release/chunk', {
             method: 'POST',
             headers: {
-              Authorization: `Bearer ${adminBearerToken}`,
+              ...baseHeaders,
               'Content-Type': 'application/octet-stream',
               'X-Upload-Id': uploadId,
               'X-Chunk-Index': String(i)
@@ -877,7 +1140,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
       const completeResp = await fetch('/api/admin/publish-github-release/complete', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${adminBearerToken}`,
+          ...baseHeaders,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ uploadId })
@@ -917,7 +1180,7 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
     const slots: ExportedZipSlot[] =
       kind === 'photos'
         ? ['photos_full', 'photos_update']
-        : ['audio_mr', 'audio_hi', 'audio_en', 'audio_full', 'audio_update'];
+        : ['audio_mr', 'audio_hi', 'audio_en'];
     const repo = releaseStatus?.repo || 'umapaulzagde-sys/Pench-Atlas';
 
     return (
@@ -1001,19 +1264,31 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
                         )}
                         <span>Install</span>
                       </button>
-                      {canExportPacks && (
+                      {(canExportPacks || (kind === 'audio' && apkGithubPat.trim().length >= 10)) && (
                         <button
                           type="button"
                           onClick={() => void handlePublishSavedZip(slot)}
-                          disabled={isBusy}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#1A1202] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          disabled={
+                            isBusy ||
+                            (kind === 'audio' && saved.fileCount < minFullPackClips)
+                          }
+                          title={
+                            kind === 'audio' && saved.fileCount < minFullPackClips
+                              ? `Partial pack (${saved.fileCount}/${minFullPackClips} min) cannot be published. Full language pack required.`
+                              : `Publish & replace ${cfg.releaseTag} on GitHub`
+                          }
+                          className="min-h-[32px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#1A1202] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                         >
                           {isBusy && activeZipAction?.action === 'publish' ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           ) : (
                             <CloudUpload className="w-3 h-3" />
                           )}
-                          <span>Publish</span>
+                          <span>
+                            {kind === 'audio' && saved.fileCount < minFullPackClips
+                              ? 'Partial (Blocked)'
+                              : 'Publish Full'}
+                          </span>
                         </button>
                       )}
                       <button
@@ -1397,12 +1672,280 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
               })}
             </div>
 
-            {/* Tab 1: Audio ZIP Exporter (Full + Partial Update + Cloud Kore Sync) */}
+            {/* Publisher Quick Brand Kit Strip (Logo & Official Brochure — always 1 tap away) */}
+            <div className="rounded-2xl bg-emerald-500/[0.08] border border-emerald-400/20 px-3 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-emerald-200 tracking-wide">
+                  Publisher Brand Kit
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadPublisherAsset('logo')}
+                    disabled={Boolean(brandDownloadBusy)}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-white/10 hover:bg-white/18 disabled:opacity-50 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {brandDownloadBusy === 'logo' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <ImageIcon className="w-3 h-3 text-emerald-300" />
+                    )}
+                    <span>App Logo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadPublisherAsset('brochure')}
+                    disabled={Boolean(brandDownloadBusy)}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1A1202] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {brandDownloadBusy === 'brochure' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <FileText className="w-3 h-3" />
+                    )}
+                    <span>Brochure</span>
+                  </button>
+                </div>
+              </div>
+              {brandDownloadMsg && (
+                <p
+                  className={`text-[11px] leading-snug ${
+                    brandDownloadMsg.ok ? 'text-emerald-200/90' : 'text-rose-200'
+                  }`}
+                >
+                  {brandDownloadMsg.text}
+                </p>
+              )}
+            </div>
+
+            {/* Tab 1: Audio ZIP Exporter & Full-Pack GitHub Publisher */}
             {adminTab === 'audio' && (
               <div className="space-y-3">
+                {/* Unified Full-Pack Backup ZIP -> GitHub Publisher (Works on Mobile APK & Desktop Web) */}
+                <div className="rounded-2xl bg-white/[0.05] border border-emerald-400/25 p-4 space-y-3 text-xs">
+                  <input
+                    ref={backupZipInputRef}
+                    type="file"
+                    accept=".zip,application/zip,application/x-zip-compressed"
+                    className="hidden"
+                    onChange={handleBackupZipPicked}
+                  />
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-sm font-bold text-white inline-flex items-center gap-1.5">
+                        <CloudUpload className="w-4 h-4 text-emerald-300 shrink-0" />
+                        <span>Upload Full Audio Backup ZIP to GitHub</span>
+                      </span>
+                      <p className="text-[11px] text-emerald-100/75 mt-0.5 leading-snug">
+                        Upload any complete backup <code className="font-mono text-emerald-200">.zip</code> generated on mobile or PC. Automatically deletes &amp; replaces ONLY the selected language on GitHub — other languages stay untouched.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Strict Full-Pack + Language Isolation Notice */}
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-400/25 px-2.5 py-2 flex items-start gap-2 text-[11px] text-amber-100/90 leading-snug">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Full Pack Only:</strong> Partial audio packs are blocked (minimum{' '}
+                      <span className="font-mono font-bold text-amber-200">{minFullPackClips}</span> of{' '}
+                      <span className="font-mono">{allSpecies.length}</span> species required).
+                    </span>
+                  </div>
+
+                  {/* Target Language Selector (Strict 1-Language Isolation) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-emerald-200/85">Target Language on GitHub</span>
+                      <span className="font-mono text-[10px] text-emerald-300">
+                        {getLanguageAudioPackMeta(backupUploadLang).releaseTag}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'mr', label: 'Marathi (MR)' },
+                          { id: 'hi', label: 'Hindi (HI)' },
+                          { id: 'en', label: 'English (EN)' }
+                        ] as const
+                      ).map((opt) => {
+                        const selected = backupUploadLang === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={backupUploading}
+                            onClick={() => setBackupUploadLang(opt.id)}
+                            className={`min-h-[36px] px-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                              selected
+                                ? 'bg-emerald-500 text-[#041E11]'
+                                : 'bg-black/40 border border-white/15 text-emerald-100/80 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Shared Memory-Only Admin GitHub PAT Input (Used across APK & Desktop Web) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-amber-200">
+                        GitHub PAT {canExportPacks ? '(Optional if Server Secret set)' : '(Required on APK)'}
+                      </span>
+                      {apkGithubPat && (
+                        <button
+                          type="button"
+                          onClick={() => setApkGithubPat('')}
+                          className="text-[10px] font-semibold text-rose-300 hover:underline cursor-pointer"
+                        >
+                          Clear Token
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showApkGithubPat ? 'text' : 'password'}
+                        value={apkGithubPat}
+                        onChange={(e) => setApkGithubPat(e.target.value)}
+                        placeholder="github_pat_... (Contents: Read & Write · memory only)"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="w-full min-h-[38px] pl-3 pr-9 rounded-xl bg-black/45 border border-white/15 text-white text-xs font-mono placeholder:text-emerald-100/35 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApkGithubPat((v) => !v)}
+                        aria-label="Toggle token visibility"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-200/70 hover:text-white cursor-pointer"
+                      >
+                        {showApkGithubPat ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Pick Backup ZIP File */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => backupZipInputRef.current?.click()}
+                      disabled={backupUploading}
+                      className="flex-1 min-h-[38px] px-3 rounded-xl bg-white/[0.09] hover:bg-white/[0.16] border border-white/15 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-emerald-300" />
+                      <span className="truncate">
+                        {backupUploadFile ? 'Change Backup ZIP' : 'Choose Backup Audio .zip File'}
+                      </span>
+                    </button>
+                    {backupUploadFile && !backupUploading && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBackupUploadFile(null);
+                          setBackupValidation(null);
+                          setBackupUploadMsg(null);
+                        }}
+                        aria-label="Remove selected ZIP"
+                        className="min-h-[38px] px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 text-rose-200 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Selected ZIP Inspection & Validation Card */}
+                  {backupUploadFile && (
+                    <div
+                      className={`rounded-xl p-2.5 border space-y-1.5 text-[11px] ${
+                        backupValidating
+                          ? 'bg-black/35 border-white/15 text-emerald-100/80'
+                          : backupValidation?.ok
+                          ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-100'
+                          : 'bg-rose-500/12 border-rose-400/35 text-rose-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold truncate text-white">{backupUploadFile.name}</span>
+                        <span className="font-mono shrink-0 tabular-nums text-emerald-200">
+                          {formatMb(backupUploadFile.size)}
+                        </span>
+                      </div>
+                      {backupValidating ? (
+                        <div className="inline-flex items-center gap-1.5 text-emerald-200">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Inspecting ZIP clips &amp; language...</span>
+                        </div>
+                      ) : backupValidation?.ok ? (
+                        <div className="flex items-start gap-1.5 text-emerald-200">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-300" />
+                          <span>
+                            Verified Full {backupUploadLang.toUpperCase()} Pack:{' '}
+                            <strong>{backupValidation.summary.audioClipCount}</strong> audio clips. Ready to replace{' '}
+                            <code className="font-mono">{getLanguageAudioPackMeta(backupUploadLang).releaseTag}</code> only.
+                          </span>
+                        </div>
+                      ) : backupValidation ? (
+                        <div className="flex items-start gap-1.5 text-rose-200">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-300" />
+                          <span>{backupValidation.reason}</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {backupUploading && backupUploadPct > 0 && (
+                    <div className="w-full h-1.5 bg-white/12 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-400 rounded-full transition-all"
+                        style={{ width: `${Math.min(100, Math.max(4, backupUploadPct))}%` }}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleUploadBackupZipToGitHub()}
+                    disabled={
+                      backupUploading ||
+                      backupValidating ||
+                      !backupUploadFile ||
+                      !backupValidation?.ok ||
+                      (!adminBearerToken && apkGithubPat.trim().length < 10)
+                    }
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-[#041E11] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {backupUploading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CloudUpload className="w-4 h-4" />
+                    )}
+                    <span>
+                      {backupUploading
+                        ? `Uploading Full ${backupUploadLang.toUpperCase()} Pack (${backupUploadPct}%)...`
+                        : `Upload & Replace Full ${backupUploadLang.toUpperCase()} Pack on GitHub`}
+                    </span>
+                  </button>
+
+                  {backupUploadMsg && (
+                    <p
+                      className={`text-[11px] leading-relaxed rounded-lg px-2.5 py-2 border break-words ${
+                        backupUploadMsg.ok
+                          ? 'bg-emerald-500/12 border-emerald-400/25 text-emerald-200'
+                          : 'bg-rose-500/12 border-rose-400/30 text-rose-200'
+                      }`}
+                    >
+                      {backupUploadMsg.text}
+                    </p>
+                  )}
+                </div>
+
                 <div className="rounded-2xl bg-white/[0.05] border border-white/10 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-white">Kore Audio ZIP (WAV)</span>
+                    <span className="text-sm font-bold text-white">
+                      {canExportPacks ? 'Kore Audio ZIP Builder' : 'On-Phone Voice Pack Builder'}
+                    </span>
                     <span className="text-xs font-mono text-emerald-300 tabular-nums">
                       {allSpecies.length} species
                     </span>
@@ -1535,105 +2078,83 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
                         )}
                       </div>
 
-                      {/* Option 2 (Direct from APK): Optional Memory-Only Admin GitHub PAT */}
-                      <div className="pt-2.5 border-t border-white/10 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-amber-200 inline-flex items-center gap-1.5">
-                            <CloudUpload className="w-3.5 h-3.5" />
-                            <span>Direct GitHub Release Upload (Admin PAT)</span>
-                          </span>
-                          {apkGithubPat && (
-                            <button
-                              type="button"
-                              onClick={() => setApkGithubPat('')}
-                              className="text-[10px] font-semibold text-rose-300 hover:underline cursor-pointer"
+                      {/* Generated Phone ZIP Actions (Save Backup or Publish Full Pack Only) */}
+                      {(apkGeneratedZip || apkActionMsg) && (
+                        <div className="pt-2.5 border-t border-white/10 space-y-2">
+                          {apkGeneratedZip && (
+                            <div className="rounded-xl bg-black/35 border border-emerald-400/25 p-2.5 space-y-2">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-bold text-white truncate">{apkGeneratedZip.assetName}</span>
+                                <span className="font-mono text-emerald-300 shrink-0 tabular-nums">
+                                  {apkGeneratedZip.fileCount}/{allSpecies.length} clips · {formatMb(apkGeneratedZip.sizeBytes)}
+                                </span>
+                              </div>
+                              {!apkGeneratedZip.isFullPack && (
+                                <p className="text-[10px] text-amber-200/90 leading-snug">
+                                  Partial pack ({apkGeneratedZip.fileCount}/{minFullPackClips} min) — Save to Downloads for backup, or record all remaining species before publishing to GitHub.
+                                </p>
+                              )}
+                              {apkActionBusy === 'github' && apkUploadPercent > 0 && (
+                                <div className="w-full h-1.5 bg-white/12 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-emerald-400 rounded-full transition-all"
+                                    style={{ width: `${Math.min(100, Math.max(5, apkUploadPercent))}%` }}
+                                  />
+                                </div>
+                              )}
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSaveApkZipToDownloads()}
+                                  disabled={Boolean(apkActionBusy)}
+                                  className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-white/10 hover:bg-white/18 disabled:opacity-45 text-white font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                >
+                                  {apkActionBusy === 'downloads' ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Download className="w-3.5 h-3.5 text-emerald-300" />
+                                  )}
+                                  <span>Save Backup ZIP</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDirectPublishApkZipToGitHub()}
+                                  disabled={
+                                    Boolean(apkActionBusy) ||
+                                    !apkGeneratedZip.isFullPack ||
+                                    apkGeneratedZip.fileCount < minFullPackClips ||
+                                    apkGithubPat.trim().length < 10
+                                  }
+                                  className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-[#041E11] font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                >
+                                  {apkActionBusy === 'github' ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <CloudUpload className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>
+                                    {apkGeneratedZip.isFullPack
+                                      ? `Publish Full (${apkGeneratedZip.releaseTag})`
+                                      : 'Full Pack Required'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {apkActionMsg && (
+                            <p
+                              className={`text-[11px] leading-relaxed rounded-lg px-2.5 py-2 border ${
+                                apkActionMsg.ok
+                                  ? 'bg-emerald-500/12 border-emerald-400/25 text-emerald-200'
+                                  : 'bg-rose-500/12 border-rose-400/30 text-rose-200'
+                              }`}
                             >
-                              Clear Token
-                            </button>
+                              {apkActionMsg.text}
+                            </p>
                           )}
                         </div>
-                        <p className="text-[11px] text-emerald-100/70 leading-snug">
-                          Optional: paste a fine-grained GitHub PAT (Repository: <span className="font-mono text-emerald-200">{DEFAULT_GITHUB_REPO}</span>, Contents: Read &amp; Write). Kept in memory only—never saved or bundled in the APK.
-                        </p>
-                        <div className="relative">
-                          <input
-                            type={showApkGithubPat ? 'text' : 'password'}
-                            value={apkGithubPat}
-                            onChange={(e) => setApkGithubPat(e.target.value)}
-                            placeholder="github_pat_... (memory only)"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="w-full min-h-[38px] pl-3 pr-9 rounded-xl bg-black/45 border border-white/15 text-white text-xs font-mono placeholder:text-emerald-100/35 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowApkGithubPat((v) => !v)}
-                            aria-label="Toggle token visibility"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-200/70 hover:text-white cursor-pointer"
-                          >
-                            {showApkGithubPat ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-
-                        {apkGeneratedZip && (
-                          <div className="rounded-xl bg-black/35 border border-emerald-400/25 p-2.5 space-y-2">
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className="font-bold text-white truncate">{apkGeneratedZip.assetName}</span>
-                              <span className="font-mono text-emerald-300 shrink-0 tabular-nums">
-                                {apkGeneratedZip.fileCount} clips · {formatMb(apkGeneratedZip.sizeBytes)}
-                              </span>
-                            </div>
-                            {apkActionBusy === 'github' && apkUploadPercent > 0 && (
-                              <div className="w-full h-1.5 bg-white/12 rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-emerald-400 rounded-full transition-all"
-                                  style={{ width: `${Math.min(100, Math.max(5, apkUploadPercent))}%` }}
-                                />
-                              </div>
-                            )}
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveApkZipToDownloads()}
-                                disabled={Boolean(apkActionBusy)}
-                                className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-white/10 hover:bg-white/18 disabled:opacity-45 text-white font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                {apkActionBusy === 'downloads' ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Download className="w-3.5 h-3.5 text-emerald-300" />
-                                )}
-                                <span>Save to Downloads</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDirectPublishApkZipToGitHub()}
-                                disabled={Boolean(apkActionBusy) || apkGithubPat.trim().length < 10}
-                                className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-[#041E11] font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                {apkActionBusy === 'github' ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <CloudUpload className="w-3.5 h-3.5" />
-                                )}
-                                <span>Publish to GitHub ({apkGeneratedZip.releaseTag})</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {apkActionMsg && (
-                          <p
-                            className={`text-[11px] leading-relaxed rounded-lg px-2.5 py-2 border ${
-                              apkActionMsg.ok
-                                ? 'bg-emerald-500/12 border-emerald-400/25 text-emerald-200'
-                                : 'bg-rose-500/12 border-rose-400/30 text-rose-200'
-                            }`}
-                          >
-                            {apkActionMsg.text}
-                          </p>
-                        )}
-                      </div>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -1903,12 +2424,20 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => void handlePublishMergedLanguageToGitHub(item.lang)}
-                                    disabled={isPackingVault || audioIsRunning || mergedCount === 0}
-                                    title={`Auto-merges with any existing ${item.tag} on GitHub and publishes 1 unified ZIP`}
+                                    disabled={isPackingVault || audioIsRunning || bankCount < minFullPackClips}
+                                    title={
+                                      bankCount < minFullPackClips
+                                        ? `Partial publish disabled: need at least ${minFullPackClips}/${allSpecies.length} clips in ${item.lang.toUpperCase()} bank to publish Full Pack.`
+                                        : `Replaces old ${item.tag} on GitHub with this FULL ${item.lang.toUpperCase()} pack only`
+                                    }
                                     className="min-h-[30px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#1A1202] font-bold inline-flex items-center gap-1 cursor-pointer"
                                   >
                                     <CloudUpload className="w-3 h-3" />
-                                    <span>Merge &amp; Publish GH</span>
+                                    <span>
+                                      {bankCount >= minFullPackClips
+                                        ? 'Publish Full GH'
+                                        : `Need Full (${bankCount}/${minFullPackClips})`}
+                                    </span>
                                   </button>
                                   {adminBearerToken && (
                                     <button
@@ -2265,9 +2794,72 @@ export const AboutDialogModal: React.FC<AboutDialogModalProps> = ({
               </div>
             )}
 
-            {/* Tab 4: System Controls */}
+            {/* Tab 4: System Controls & Publisher Brand Kit */}
             {adminTab === 'system' && (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
+                {/* Publisher Brand Kit Card */}
+                <div className="rounded-2xl bg-white/[0.05] border border-emerald-400/25 p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-white">Publisher Brand Kit</span>
+                    <span className="text-[10px] font-mono text-emerald-300">HD PNG Assets</span>
+                  </div>
+                  <p className="text-[11px] text-emerald-100/75 leading-snug">
+                    Download official high-resolution application assets for Play Store listings, field workshops, and promotional sharing.
+                  </p>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadPublisherAsset('logo')}
+                      disabled={Boolean(brandDownloadBusy)}
+                      className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-50 border border-white/12 flex items-center justify-between text-xs font-semibold text-white cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        {brandDownloadBusy === 'logo' ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-emerald-300" />
+                        ) : (
+                          <ImageIcon className="w-4 h-4 text-emerald-300" />
+                        )}
+                        <span>Download App Logo (PNG)</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-emerald-300" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadPublisherAsset('brochure')}
+                      disabled={Boolean(brandDownloadBusy)}
+                      className="w-full min-h-[42px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 flex items-center justify-between text-xs font-bold text-[#1A1202] cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        {brandDownloadBusy === 'brochure' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <FileText className="w-4 h-4" />
+                        )}
+                        <span>Download Official App Brochure (A4 HD PNG)</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadPublisherAsset('banner')}
+                      disabled={Boolean(brandDownloadBusy)}
+                      className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-50 border border-white/10 flex items-center justify-between text-xs font-semibold text-emerald-100 cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        {brandDownloadBusy === 'banner' ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-emerald-300" />
+                        ) : (
+                          <ImageIcon className="w-4 h-4 text-amber-300" />
+                        )}
+                        <span>Download Play Store Feature Banner (PNG)</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-emerald-300" />
+                    </button>
+                  </div>
+                </div>
+
                 {onOpenMonitor && (
                   <button
                     type="button"

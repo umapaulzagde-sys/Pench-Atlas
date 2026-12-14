@@ -435,7 +435,7 @@ class OfflineBrowserCacheService {
           `${origin}/pwa-512x512.png`,
           `${origin}/pwa-maskable-512x512.png`,
           `${origin}/apple-touch-icon.png`,
-          `${origin}/assets/aistudio/Gallery_1795653336761_4f76919b.png`
+          `${origin}/assets/aistudio/Flora-and-Grassland-Pench-Logo_4f76919b.png`
         ]);
 
         document
